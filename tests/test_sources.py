@@ -1,0 +1,232 @@
+"""Sources: local indexing, adaptive pacing, and the batched remote client.
+
+The remote tests use a fake service and a fake clock, so they exercise the
+batching, caching, and 429 handling without a network or a real delay.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from calltrees import Lookup, RateLimited, SourceError
+from calltrees.models import Call
+from calltrees.sources import AdaptiveLimiter, LocalCallSource, RemoteCallSource
+
+
+def call(call_id: str, caller: str, receiver: str, start: float, end: float) -> Call:
+    return Call(start=start, end=end, call_id=call_id, caller=caller, receiver=receiver)
+
+
+class FakeClock:
+    """Monotonic time we control, so pacing tests run instantly."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class TestLocalSource(unittest.TestCase):
+    def setUp(self):
+        self.calls = [
+            call("a", "1", "2", 0, 100),
+            call("b", "3", "2", 500, 600),
+            call("c", "2", "4", 1000, 1100),
+        ]
+        self.source = LocalCallSource(self.calls)
+
+    def test_indexes_both_sides(self):
+        received = self.source.fetch(["2"], Lookup.TO, -1e9, 1e9)
+        placed = self.source.fetch(["2"], Lookup.FROM, -1e9, 1e9)
+        self.assertEqual({c.call_id for c in received["2"]}, {"a", "b"})
+        self.assertEqual({c.call_id for c in placed["2"]}, {"c"})
+
+    def test_missing_number_returns_empty_list(self):
+        found = self.source.fetch(["999"], Lookup.TO, -1e9, 1e9)
+        self.assertEqual(found, {"999": []})
+
+    def test_every_requested_number_is_keyed(self):
+        found = self.source.fetch(["2", "999"], Lookup.TO, -1e9, 1e9)
+        self.assertEqual(set(found), {"2", "999"})
+
+    def test_time_bounds_applied(self):
+        found = self.source.fetch(["2"], Lookup.TO, 400, 700)
+        self.assertEqual([c.call_id for c in found["2"]], ["b"])
+
+    def test_call_overlapping_lower_bound_included(self):
+        # 'a' runs 0..100; a window starting at 50 still overlaps it
+        found = self.source.fetch(["2"], Lookup.TO, 50, 200)
+        self.assertEqual([c.call_id for c in found["2"]], ["a"])
+
+
+class TestAdaptiveLimiter(unittest.TestCase):
+    def limiter(self, **kw):
+        clock = FakeClock()
+        defaults = dict(start_rate=4.0, burst=1.0, sleeper=clock.sleep, clock=clock)
+        defaults.update(kw)
+        return AdaptiveLimiter(**defaults), clock
+
+    def test_burst_then_paced(self):
+        limiter, clock = self.limiter()
+        limiter.acquire()               # consumes the single burst token
+        start = clock.now
+        limiter.acquire()               # must wait for a refill
+        self.assertGreater(clock.now, start)
+        self.assertEqual(limiter.stats.requests, 2)
+
+    def test_throttle_halves_the_rate(self):
+        limiter, _ = self.limiter(start_rate=8.0)
+        limiter.on_throttle(retry_after=1.0)
+        self.assertEqual(limiter.rate, 4.0)
+        limiter.on_throttle(retry_after=1.0)
+        self.assertEqual(limiter.rate, 2.0)
+
+    def test_rate_never_falls_below_floor(self):
+        limiter, _ = self.limiter(start_rate=1.0, min_rate=0.5)
+        for _ in range(10):
+            limiter.on_throttle(retry_after=0.1)
+        self.assertEqual(limiter.rate, 0.5)
+
+    def test_successes_raise_the_rate(self):
+        limiter, _ = self.limiter(start_rate=1.0, increase=0.5, successes_per_step=3)
+        for _ in range(3):
+            limiter.on_success()
+        self.assertEqual(limiter.rate, 1.5)
+
+    def test_rate_never_exceeds_ceiling(self):
+        limiter, _ = self.limiter(start_rate=1.0, max_rate=2.0,
+                                  increase=1.0, successes_per_step=1)
+        for _ in range(10):
+            limiter.on_success()
+        self.assertEqual(limiter.rate, 2.0)
+
+    def test_retry_after_is_honoured(self):
+        limiter, _ = self.limiter()
+        delay = limiter.on_throttle(retry_after=10.0)
+        self.assertGreaterEqual(delay, 10.0)     # jitter only ever adds
+        self.assertLessEqual(delay, 12.5)
+
+    def test_throttle_pauses_the_bucket(self):
+        limiter, clock = self.limiter()
+        limiter.on_throttle(retry_after=5.0)
+        limiter.acquire()
+        self.assertGreaterEqual(clock.now, 5.0)
+
+
+class FakeService:
+    """Records every request so batching and caching can be asserted."""
+
+    def __init__(self, records_by_number: dict[str, list[dict]] | None = None,
+                 throttle_first: int = 0):
+        self.records = records_by_number or {}
+        self.throttle_first = throttle_first
+        self.requests: list[list[str]] = []
+
+    def __call__(self, numbers, lookup, since, until):
+        self.requests.append(list(numbers))
+        if self.throttle_first > 0:
+            self.throttle_first -= 1
+            raise RateLimited(retry_after=0.01)
+        out = []
+        for number in numbers:
+            out.extend(self.records.get(number, []))
+        return out
+
+
+def record(call_id: str, caller: str, receiver: str, start=0, end=60) -> dict:
+    return {"call_id": call_id, "caller": caller, "receiver": receiver,
+            "start_time": start, "end_time": end}
+
+
+class TestRemoteSource(unittest.TestCase):
+    def make(self, service, **kw):
+        clock = FakeClock()
+        limiter = AdaptiveLimiter(start_rate=1e6, burst=1e6,
+                                  sleeper=clock.sleep, clock=clock)
+        defaults = dict(limiter=limiter, chunk_size=2, max_workers=1)
+        defaults.update(kw)
+        return RemoteCallSource(service, **defaults)
+
+    def test_numbers_are_batched(self):
+        service = FakeService()
+        source = self.make(service)
+        source.fetch(["1", "2", "3", "4", "5"], Lookup.TO, 0, 1e9)
+        self.assertEqual([len(r) for r in service.requests], [2, 2, 1])
+
+    def test_results_grouped_by_party(self):
+        service = FakeService({"2": [record("a", "1", "2")]})
+        source = self.make(service)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual([c.call_id for c in found["2"]], ["a"])
+
+    def test_unrequested_numbers_discarded(self):
+        # the service volunteers a call for a number we did not ask about
+        service = FakeService({"2": [record("a", "1", "2"), record("b", "1", "9")]})
+        source = self.make(service)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(set(found), {"2"})
+        self.assertEqual([c.call_id for c in found["2"]], ["a"])
+
+    def test_second_lookup_is_cached(self):
+        service = FakeService({"2": [record("a", "1", "2")]})
+        source = self.make(service)
+        source.fetch(["2"], Lookup.TO, 0, 1e9)
+        source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(len(service.requests), 1)
+        self.assertEqual(source.stats.cache_hits, 1)
+
+    def test_empty_results_are_cached_too(self):
+        """A number with no calls must not be asked about twice."""
+        service = FakeService()
+        source = self.make(service)
+        source.fetch(["7"], Lookup.TO, 0, 1e9)
+        source.fetch(["7"], Lookup.TO, 0, 1e9)
+        self.assertEqual(len(service.requests), 1)
+
+    def test_directions_cached_separately(self):
+        service = FakeService()
+        source = self.make(service)
+        source.fetch(["2"], Lookup.TO, 0, 1e9)
+        source.fetch(["2"], Lookup.FROM, 0, 1e9)
+        self.assertEqual(len(service.requests), 2)
+
+    def test_duplicate_numbers_fetched_once(self):
+        service = FakeService()
+        source = self.make(service, chunk_size=50)
+        source.fetch(["2", "2", "2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(service.requests, [["2"]])
+
+    def test_throttle_is_retried(self):
+        service = FakeService({"2": [record("a", "1", "2")]}, throttle_first=2)
+        source = self.make(service)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual([c.call_id for c in found["2"]], ["a"])
+        self.assertEqual(len(service.requests), 3)
+        self.assertEqual(source.limiter.stats.throttles, 2)
+
+    def test_persistent_throttle_gives_up(self):
+        service = FakeService(throttle_first=99)
+        source = self.make(service, max_retries=2)
+        with self.assertRaises(SourceError):
+            source.fetch(["2"], Lookup.TO, 0, 1e9)
+
+    def test_short_calls_filtered(self):
+        service = FakeService({"2": [record("a", "1", "2", 0, 5)]})
+        source = self.make(service, minimal_call_length=30)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(found["2"], [])
+
+    def test_bad_records_counted_not_raised(self):
+        service = FakeService({"2": [{"call_id": "broken"}]})
+        source = self.make(service)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(found["2"], [])
+        self.assertEqual(source.stats.records_rejected, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

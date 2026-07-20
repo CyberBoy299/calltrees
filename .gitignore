@@ -1,0 +1,48 @@
+# --- real data must never be committed ---------------------------------
+# Call records identify people. Keep exports, extracts, and rendered output
+# out of the repository; only the synthetic sample belongs here.
+*.cdr
+records.json
+records*.json
+*_records.json
+call_trees.*
+trees.html
+out/
+data/
+exports/
+# the generated sample is reproducible, so it is not tracked either
+sample_calls.json
+
+# --- secrets -----------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+secrets.json
+job.local.json
+
+# --- python ------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- vendored wheels (populate locally, do not commit binaries) --------
+vendor/*.whl
+vendor/*.tar.gz
+
+# --- editors / os ------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

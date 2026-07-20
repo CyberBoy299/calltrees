@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { color-scheme: light; --plane:#f9f9f7; --ink:#0b0b0b; }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) { color-scheme: dark; --plane:#0d0d0d; --ink:#fff; }
+  }
+  :root[data-theme="dark"] { color-scheme: dark; --plane:#0d0d0d; --ink:#fff; }
+  body { margin:0; background:var(--plane); color:var(--ink); padding:24px;
+    font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .page { max-width:1180px; margin:0 auto; }
+  h1 { font-size:19px; font-weight:600; margin:0 0 12px; letter-spacing:-.01em; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>__TITLE__</h1>
+  <div id="app"></div>
+</div>
+
+<!-- viewer.js is inlined here by render/html.py, keeping the output one file -->
+<script>/*__VIEWER__*/</script>
+<script>renderViewer(/*__DATA__*/ null, document.getElementById("app"));</script>
+</body>
+</html>

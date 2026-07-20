@@ -1,0 +1,88 @@
+"""Terminal rendering.
+
+Defaults to pure ASCII, because Windows consoles and CI logs still mangle box
+drawing often enough that a readable fallback is worth having.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from ..builder import BuildResult, Forest
+from ..metrics import ForestMetrics, measure
+from ..models import Call, TreeNode
+
+__all__ = ["render_text", "render_tree", "render_metrics"]
+
+_GLYPHS = {
+    "ascii": {"tee": "|-- ", "elbow": "`-- ", "pipe": "|   ", "gap": "    ", "arrow": "->"},
+    "unicode": {"tee": "├── ", "elbow": "└── ", "pipe": "│   ", "gap": "    ", "arrow": "→"},
+}
+
+
+def _clock(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%H:%M:%S")
+
+
+def _label(call: Call, arrow: str) -> str:
+    return (
+        f"{call.caller} {arrow} {call.receiver}"
+        f"  [{_clock(call.start)}-{_clock(call.end)}, {call.duration:.0f}s]"
+        f"  #{call.call_id}"
+    )
+
+
+def render_tree(
+    node: TreeNode,
+    prefix: str = "",
+    is_last: bool = True,
+    is_root: bool = True,
+    style: str = "ascii",
+) -> list[str]:
+    glyphs = _GLYPHS[style]
+    if is_root:
+        lines = [_label(node.call, glyphs["arrow"])]
+        child_prefix = ""
+    else:
+        branch = glyphs["elbow"] if is_last else glyphs["tee"]
+        lines = [prefix + branch + _label(node.call, glyphs["arrow"])]
+        child_prefix = prefix + (glyphs["gap"] if is_last else glyphs["pipe"])
+
+    if node.truncated:
+        lines.append(child_prefix + "... truncated (fan_out_limit reached)")
+
+    for index, child in enumerate(node.children):
+        lines += render_tree(
+            child, child_prefix, index == len(node.children) - 1, False, style
+        )
+    return lines
+
+
+def _render_forest(forest: Forest, direction: str, style: str) -> str:
+    header = f"=== {forest.seed}  [{direction}]  {len(forest.trees)} tree(s) ==="
+    if not forest.trees:
+        return header + "\n  (no calls anchored at this timestamp)"
+    body = "\n\n".join("\n".join(render_tree(t, style=style)) for t in forest.trees)
+    return f"{header}\n{body}\n  -- {forest.size()} call(s), depth {forest.depth()}"
+
+
+def render_metrics(metrics: ForestMetrics) -> str:
+    return "--- summary ---\n" + "\n".join("  " + line for line in metrics.lines())
+
+
+def render_text(
+    result: BuildResult,
+    style: str = "ascii",
+    with_metrics: bool = True,
+) -> str:
+    if style not in _GLYPHS:
+        raise ValueError(f"unknown style {style!r}; use 'ascii' or 'unicode'")
+
+    direction = "many -> one (up)" if result.params.is_tree_up else "one -> many (down)"
+    if style == "unicode":
+        direction = direction.replace("->", "→")
+
+    blocks = [_render_forest(f, direction, style) for f in result.forests]
+    if with_metrics and result.size():
+        blocks.append(render_metrics(measure(result)))
+    return "\n\n".join(blocks)

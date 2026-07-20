@@ -1,0 +1,211 @@
+"""Tree construction: shape, filters, direction, limits, and cycle safety."""
+
+from __future__ import annotations
+
+import unittest
+
+from calltrees import ConfigError, build_trees
+
+from .fixtures import (
+    ALL_RECORDS, SINK, children_of, ids, number, record, source_for, up_params,
+)
+
+
+class TestCascade(unittest.TestCase):
+    def setUp(self):
+        self.result = build_trees(source_for(), up_params())
+
+    def test_two_roots(self):
+        self.assertEqual(len(self.result.forests), 1)
+        self.assertEqual(len(self.result.forests[0].trees), 2)
+
+    def test_only_cascade_calls(self):
+        self.assertEqual(ids(self.result),
+                         ["c001", "c002", "c003", "c004", "c005", "c006", "c007", "c008"])
+
+    def tree(self, call_id: str):
+        """Look trees up by id, not index -- ordering is asserted separately."""
+        return next(t for t in self.result.forests[0].trees
+                    if t.call.call_id == call_id)
+
+    def test_shape(self):
+        c001 = self.tree("c001")
+        self.assertEqual(children_of(c001), ["c003", "c004"])
+        self.assertEqual(children_of(c001.children[0]), ["c006"])
+        self.assertEqual(children_of(c001.children[0].children[0]), ["c008"])
+        self.assertEqual(children_of(c001.children[1]), ["c007"])
+        self.assertEqual(children_of(self.tree("c002")), ["c005"])
+
+    def test_roots_sorted_chronologically(self):
+        """Pins root ordering, which web/builder.js must match exactly."""
+        trees = self.result.forests[0].trees
+        self.assertEqual([t.call.call_id for t in trees], ["c002", "c001"])
+        starts = [t.call.start for t in trees]
+        self.assertEqual(starts, sorted(starts))
+
+    def test_depth_and_layers(self):
+        self.assertEqual(self.result.depth(), 4)
+        self.assertEqual(max(n.layer for n in self.result.walk()), 3)
+
+    def test_children_sorted_by_time(self):
+        for node in self.result.walk():
+            starts = [c.call.start for c in node.children]
+            self.assertEqual(starts, sorted(starts))
+
+
+class TestDecoys(unittest.TestCase):
+    """Each decoy must be rejected for its own distinct reason."""
+
+    def setUp(self):
+        self.found = ids(build_trees(source_for(), up_params()))
+
+    def test_too_short_excluded(self):
+        self.assertNotIn("d001", self.found)
+
+    def test_only_length_excludes_d001(self):
+        loose = build_trees(source_for(minimal_call_length=0),
+                            up_params(minimal_call_length=0))
+        self.assertIn("d001", ids(loose))
+
+    def test_gap_beyond_window_excluded(self):
+        self.assertNotIn("d002", self.found)
+        loose = build_trees(source_for(minimal_call_length=0),
+                            up_params(minimal_call_length=0))
+        self.assertNotIn("d002", ids(loose))
+
+    def test_off_anchor_excluded(self):
+        self.assertNotIn("d003", self.found)
+
+    def test_wrong_direction_excluded(self):
+        self.assertNotIn("d004", self.found)
+
+
+class TestLayerCap(unittest.TestCase):
+    def test_one_layer(self):
+        result = build_trees(source_for(), up_params(max_layers=1))
+        self.assertEqual(len(ids(result)), 5)
+        self.assertEqual(max(n.layer for n in result.walk()), 1)
+
+    def test_zero_layers_is_roots_only(self):
+        result = build_trees(source_for(), up_params(max_layers=0))
+        self.assertEqual(len(ids(result)), 2)
+
+    def test_layers_expanded_reported(self):
+        result = build_trees(source_for(), up_params(max_layers=4))
+        self.assertEqual(result.layers_expanded, 3)  # nothing left to expand after 3
+
+
+class TestDirection(unittest.TestCase):
+    def setUp(self):
+        self.result = build_trees(source_for(), up_params(
+            time_stamp="2026-07-20T11:30:00Z",
+            phone_numbers_expansion=[number(9)],
+            is_tree_up=False,
+        ))
+
+    def test_diverging_chain(self):
+        # d004 belongs here: it is a decoy for UP trees only. Read forwards,
+        # the sink calling onwards is a genuine fifth layer.
+        self.assertEqual(ids(self.result), ["c001", "c003", "c006", "c008", "d004"])
+
+    def test_starts_at_origin(self):
+        self.assertEqual(self.result.forests[0].trees[0].call.call_id, "c008")
+
+    def test_layer_cap_still_governs(self):
+        capped = build_trees(source_for(), up_params(
+            time_stamp="2026-07-20T11:30:00Z",
+            phone_numbers_expansion=[number(9)],
+            is_tree_up=False,
+            max_layers=3,
+        ))
+        self.assertNotIn("d004", ids(capped))
+
+
+class TestOverlap(unittest.TestCase):
+    def test_overlapping_calls_link(self):
+        records = [
+            record("p", 20, 10, 0, 2),
+            record("q", 30, 20, -1, 1),   # still running when p starts
+        ]
+        result = build_trees(
+            source_for(records), up_params(phone_numbers_expansion=[number(10)])
+        )
+        self.assertEqual(children_of(result.forests[0].trees[0]), ["q"])
+
+
+class TestCycleSafety(unittest.TestCase):
+    def test_cycle_stops_the_branch(self):
+        records = [
+            record("x1", 41, 40, -5, -4),    # B -> A
+            record("x2", 40, 41, -10, -9),   # A -> B, earlier
+        ]
+        result = build_trees(source_for(records), up_params(
+            phone_numbers_expansion=[number(40)], max_layers=6,
+        ))
+        self.assertEqual(len(ids(result)), 2)
+        self.assertEqual(max(n.layer for n in result.walk()), 1)
+
+
+class TestFanOutLimit(unittest.TestCase):
+    """A hub number must not be allowed to explode the forest."""
+
+    def setUp(self):
+        # one hub receiving twelve calls, all of which link
+        self.records = [record("root", 60, 10, 0, 2)]
+        self.records += [
+            record(f"h{i:02d}", 100 + i, 60, -6 - i * 0.1, -3)
+            for i in range(12)
+        ]
+
+    def test_uncapped_takes_everything(self):
+        result = build_trees(source_for(self.records),
+                             up_params(phone_numbers_expansion=[number(10)]))
+        self.assertEqual(len(result.forests[0].trees[0].children), 12)
+        self.assertEqual(result.truncated_nodes, 0)
+
+    def test_capped_truncates_and_flags(self):
+        result = build_trees(source_for(self.records), up_params(
+            phone_numbers_expansion=[number(10)], fan_out_limit=5,
+        ))
+        root = result.forests[0].trees[0]
+        self.assertEqual(len(root.children), 5)
+        self.assertTrue(root.truncated)
+        self.assertEqual(result.truncated_nodes, 1)
+
+    def test_truncation_keeps_earliest(self):
+        result = build_trees(source_for(self.records), up_params(
+            phone_numbers_expansion=[number(10)], fan_out_limit=3,
+        ))
+        kept = children_of(result.forests[0].trees[0])
+        self.assertEqual(kept, ["h11", "h10", "h09"])  # earliest starts first
+
+
+class TestValidation(unittest.TestCase):
+    def test_negative_window_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(time_difference_between_calls=-1))
+
+    def test_no_seeds_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(phone_numbers_expansion=[]))
+
+    def test_zero_fan_out_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(fan_out_limit=0))
+
+
+class TestDeterminism(unittest.TestCase):
+    def test_repeated_builds_match(self):
+        first = build_trees(source_for(), up_params()).as_dict()
+        second = build_trees(source_for(), up_params()).as_dict()
+        self.assertEqual(first, second)
+
+    def test_record_order_does_not_matter(self):
+        forward = build_trees(source_for(ALL_RECORDS), up_params()).as_dict()
+        backward = build_trees(source_for(list(reversed(ALL_RECORDS))),
+                               up_params()).as_dict()
+        self.assertEqual(forward, backward)
+
+
+if __name__ == "__main__":
+    unittest.main()

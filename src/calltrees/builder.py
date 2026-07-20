@@ -1,0 +1,183 @@
+"""Breadth-first expansion of call trees.
+
+Why breadth-first
+-----------------
+The obvious implementation is depth-first: for each node, look up the next
+number. Against a remote service that is pathological -- request count scales
+with tree SIZE, requests are strictly sequential, and a number appearing on
+several branches is fetched once per branch.
+
+Expanding a whole layer at a time turns that into one batched request per
+layer, with a cache keyed by number. Requests then scale with max_layers, not
+with the size of the result. See sources/remote.py.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable, Iterator, Sequence
+
+from .linking import is_root_call, links, pivot, search_bounds
+from .models import Call, TreeNode, TreeParams
+from .parsing import normalize_number, to_epoch
+from .sources.base import CallSource
+
+__all__ = ["Forest", "BuildResult", "build_trees"]
+
+Progress = Callable[[str], None]
+
+
+@dataclass
+class Forest:
+    """Every tree grown from one seed number."""
+
+    seed: str
+    trees: list[TreeNode] = field(default_factory=list)
+
+    def walk(self) -> Iterator[TreeNode]:
+        for tree in self.trees:
+            yield from tree.walk()
+
+    def size(self) -> int:
+        return sum(tree.size() for tree in self.trees)
+
+    def depth(self) -> int:
+        return max((tree.depth() for tree in self.trees), default=0)
+
+    def calls(self) -> list[Call]:
+        return [node.call for node in self.walk()]
+
+    def as_dict(self) -> dict:
+        return {"seed": self.seed, "trees": [tree.as_dict() for tree in self.trees]}
+
+
+@dataclass
+class BuildResult:
+    """The forests plus what it took to produce them."""
+
+    forests: list[Forest]
+    params: TreeParams
+    layers_expanded: int = 0
+    truncated_nodes: int = 0
+
+    def walk(self) -> Iterator[TreeNode]:
+        for forest in self.forests:
+            yield from forest.walk()
+
+    def size(self) -> int:
+        return sum(forest.size() for forest in self.forests)
+
+    def depth(self) -> int:
+        return max((forest.depth() for forest in self.forests), default=0)
+
+    def tree_count(self) -> int:
+        return sum(len(forest.trees) for forest in self.forests)
+
+    def as_dict(self) -> dict:
+        return {
+            "meta": {
+                "anchor": str(self.params.time_stamp),
+                "window": self.params.time_difference_between_calls,
+                "max_layers": self.params.max_layers,
+                "minimal_call_length": self.params.minimal_call_length,
+                "fan_out_limit": self.params.fan_out_limit,
+                "direction": self.params.direction,
+                "layers_expanded": self.layers_expanded,
+                "truncated_nodes": self.truncated_nodes,
+            },
+            "forests": [forest.as_dict() for forest in self.forests],
+        }
+
+
+def build_trees(
+    source: CallSource,
+    params: TreeParams,
+    progress: Progress | None = None,
+) -> BuildResult:
+    """Grow one forest per seed, one layer at a time.
+
+    Root calls are those touching a seed whose interval overlaps
+    [time_stamp +/- window]. For an up-tree the seed is the sink, so roots are
+    calls it received; for a down-tree the seed is the source.
+    """
+    params.validate()
+    say = progress or (lambda message: None)
+
+    anchor = to_epoch(params.time_stamp)
+    window = float(params.time_difference_between_calls)
+    lookup = params.lookup
+    since, until = search_bounds(params, anchor)
+
+    seeds = _unique(normalize_number(n) for n in params.phone_numbers_expansion)
+    say(f"seeding {len(seeds)} number(s), direction {params.direction}")
+
+    seeded = source.fetch(seeds, lookup, since, until)
+    result = BuildResult(forests=[], params=params)
+    frontier: list[tuple[TreeNode, frozenset[str]]] = []
+
+    for seed in seeds:
+        roots = sorted(c for c in seeded.get(seed, ()) if is_root_call(c, anchor, window))
+        nodes = [TreeNode(call=call, layer=0) for call in roots]
+        result.forests.append(Forest(seed=seed, trees=nodes))
+        frontier += [(node, frozenset({seed})) for node in nodes]
+
+    say(f"layer 0: {len(frontier)} root call(s)")
+
+    for layer in range(params.max_layers):
+        if not frontier:
+            break
+
+        # A number already on this branch would form a cycle; stop that branch
+        # rather than looping. Other branches may still legitimately use it.
+        pending = [
+            (node, seen) for node, seen in frontier
+            if pivot(node.call, params.is_tree_up) not in seen
+        ]
+        if not pending:
+            break
+
+        pivots = _unique(pivot(node.call, params.is_tree_up) for node, _ in pending)
+        found = source.fetch(pivots, lookup, since, until)
+
+        next_frontier: list[tuple[TreeNode, frozenset[str]]] = []
+        for node, seen in pending:
+            number = pivot(node.call, params.is_tree_up)
+            branch_seen = seen | {number}
+
+            candidates = sorted(
+                child for child in found.get(number, ())
+                if child.call_id != node.call.call_id
+                and links(node.call, child, window, params.is_tree_up)
+            )
+
+            if params.fan_out_limit is not None and len(candidates) > params.fan_out_limit:
+                node.truncated = True
+                result.truncated_nodes += 1
+                candidates = candidates[: params.fan_out_limit]
+
+            for child in candidates:
+                child_node = TreeNode(call=child, layer=node.layer + 1)
+                node.children.append(child_node)
+                next_frontier.append((child_node, branch_seen))
+
+        frontier = next_frontier
+        if next_frontier:  # a barren step is not a layer of the tree
+            result.layers_expanded = layer + 1
+        say(f"layer {layer + 1}: {len(frontier)} call(s) from {len(pivots)} number(s)")
+
+    if result.truncated_nodes:
+        say(f"note: {result.truncated_nodes} node(s) hit fan_out_limit"
+            f"={params.fan_out_limit} and were truncated")
+
+    return result
+
+
+def _unique(values) -> list[str]:
+    """Order-preserving dedupe; keeps output stable across runs."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for value in values:
+        if value and value not in seen:
+            seen.add(value)
+            out.append(value)
+    return out

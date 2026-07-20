@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call tree sandbox</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    color-scheme: light;
+    --surface:#fcfcfb; --plane:#f9f9f7; --ink:#0b0b0b; --ink2:#52514e;
+    --muted:#898781; --grid:#e1e0d9; --border:rgba(11,11,11,0.10);
+    --accent:#2a78d6; --bad:#d03b3b; --good:#0ca30c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --surface:#1a1a19; --plane:#0d0d0d; --ink:#fff; --ink2:#c3c2b7;
+      --muted:#898781; --grid:#2c2c2a; --border:rgba(255,255,255,0.10);
+      --accent:#3987e5;
+    }
+  }
+  body { margin:0; background:var(--plane); color:var(--ink);
+    font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; padding:24px; }
+  .page { max-width:1180px; margin:0 auto; }
+  h1 { font-size:19px; font-weight:600; margin:0 0 4px; letter-spacing:-.01em; }
+  .lead { color:var(--ink2); font-size:13px; margin:0 0 18px; }
+  .card { background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:16px; margin-bottom:18px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:12px; }
+  label { display:flex; flex-direction:column; gap:3px; font-size:11px;
+    color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  input, select, textarea, button { font:inherit; color:var(--ink);
+    background:var(--plane); border:1px solid var(--border); border-radius:8px; padding:6px 10px; }
+  input, select { font-size:13px; }
+  input[type="number"] { width:104px; }
+  #anchor { width:210px; } #seeds { width:250px; }
+  textarea { width:100%; min-height:190px; font:12.5px/1.55 ui-monospace,"Cascadia Code",Consolas,monospace;
+    resize:vertical; white-space:pre; }
+  button { cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--muted); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button.primary:hover { filter:brightness(1.08); }
+  details { margin-bottom:12px; }
+  summary { cursor:pointer; font-size:12px; color:var(--ink2); }
+  details .row { margin:10px 0 0; }
+  .fieldmap input { width:130px; }
+  .status { font-size:12.5px; margin-top:10px; min-height:20px; }
+  .status .line { display:flex; gap:7px; align-items:baseline; }
+  .status .bad { color:var(--bad); }
+  .status .good { color:var(--good); }
+  .status ul { margin:5px 0 0; padding-left:18px; color:var(--bad); font-size:12px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:8px; }
+  .hint code { background:var(--plane); border:1px solid var(--border);
+    border-radius:4px; padding:1px 5px; font-size:11.5px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Call tree sandbox</h1>
+  <p class="lead">Paste or load call records, set the parameters, build the trees.
+    Everything runs in this page — no records leave your machine.</p>
+
+  <div class="card">
+    <div class="row">
+      <label>Anchor (time_stamp)<input id="anchor" value="2026-07-20T12:00:00Z"></label>
+      <label>Window (s)<input id="window" type="number" value="300" min="0"></label>
+      <label>Seeds<input id="seeds" value="+15550100001"></label>
+      <label>Max layers<input id="layers" type="number" value="4" min="0"></label>
+      <label>Min length (s)<input id="minlen" type="number" value="30" min="0"></label>
+      <label title="Max children per node; guards against hub numbers"
+        >Fan-out limit<input id="fanout" type="number" placeholder="none" min="1"></label>
+      <label>Direction<select id="dir">
+        <option value="up">many → one (up)</option>
+        <option value="down">one → many (down)</option>
+      </select></label>
+    </div>
+
+    <details>
+      <summary>Field names — change these to match your own JSON schema</summary>
+      <div class="row fieldmap">
+        <label>call id<input id="f_call_id" value="call_id"></label>
+        <label>caller<input id="f_caller" value="caller"></label>
+        <label>receiver<input id="f_receiver" value="receiver"></label>
+        <label>start<input id="f_start" value="start_time"></label>
+        <label>end<input id="f_end" value="end_time"></label>
+      </div>
+    </details>
+
+    <div class="row">
+      <button class="primary" id="build">Build trees</button>
+      <button id="loadsample">Load sample</button>
+      <label style="text-transform:none;letter-spacing:0">Load a file
+        <input type="file" id="file" accept=".json,.jsonl,.txt,.ndjson">
+      </label>
+      <button id="download">Download result JSON</button>
+    </div>
+
+    <textarea id="records" spellcheck="false"
+      placeholder="[{&quot;call_id&quot;:&quot;1&quot;,&quot;caller&quot;:&quot;+1555…&quot;,&quot;receiver&quot;:&quot;+1555…&quot;,&quot;start_time&quot;:&quot;…&quot;,&quot;end_time&quot;:&quot;…&quot;}]"></textarea>
+    <div class="status" id="status"></div>
+    <div class="hint">Accepts a JSON array, an object wrapping one, or JSON Lines.
+      Timestamps may be ISO 8601 or epoch seconds; a timestamp with no zone is read as UTC.</div>
+  </div>
+
+  <div id="app"></div>
+</div>
+
+<script src="builder.js"></script>
+<!-- the viewer is shared with the Python renderer; this is the canonical copy -->
+<script src="../src/calltrees/assets/viewer.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let lastResult = null;
+
+/* ---- sample records: the planted cascade plus its decoys ---- */
+function sampleRecords() {
+  const anchor = Date.parse("2026-07-20T12:00:00Z") / 1000;
+  const iso = (m) => new Date((anchor + m * 60) * 1000).toISOString();
+  const N = (i) => "+1555010" + String(i).padStart(4, "0");
+  const r = (id, a, b, s, e) => ({ call_id: id, caller: N(a), receiver: N(b),
+    start_time: iso(s), end_time: iso(e) });
+  return [
+    r("c001", 2, 1, 0, 2), r("c002", 3, 1, -1, 0.5),
+    r("c003", 4, 2, -10, -4), r("c004", 5, 2, -2, -0.5), r("c005", 6, 3, -8, -5),
+    r("c006", 7, 4, -20, -13), r("c007", 8, 5, -9, -6), r("c008", 9, 7, -30, -22),
+    r("d001", 50, 2, -3, -2.917),   // 5s, dropped by min length
+    r("d002", 51, 2, -180, -175),   // gap beyond any window
+    r("d003", 52, 1, -180, -175),   // off-anchor
+    r("d004", 1, 53, 1, 3),         // decoy upwards; a real layer downwards
+  ];
+}
+
+/* ---- reading input ---- */
+function parseText(text) {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("No records — paste some JSON or load the sample.");
+  try {
+    const doc = JSON.parse(trimmed);
+    if (Array.isArray(doc)) return doc;
+    if (doc && typeof doc === "object") {          // an object wrapping the array
+      for (const v of Object.values(doc)) if (Array.isArray(v)) return v;
+      return [doc];
+    }
+    throw new Error("JSON is not an array of records.");
+  } catch (e) {
+    if (trimmed.charAt(0) === "[" || trimmed.charAt(0) === "{" && trimmed.indexOf("\n") === -1)
+      throw new Error("Invalid JSON: " + e.message);
+  }
+  return trimmed.split("\n").filter(l => l.trim()).map((line, i) => {   // JSON Lines
+    try { return JSON.parse(line); }
+    catch (e) { throw new Error("Invalid JSON on line " + (i + 1) + ": " + e.message); }
+  });
+}
+
+function readParams() {
+  return {
+    timeStamp: $("anchor").value.trim(),
+    timeDifferenceBetweenCalls: Number($("window").value),
+    phoneNumbersExpansion: $("seeds").value.split(/[,;\s]+/).filter(Boolean),
+    isTreeUp: $("dir").value === "up",
+    maxLayers: Number($("layers").value),
+    minimalCallLength: Number($("minlen").value),
+    fanOutLimit: $("fanout").value.trim() === "" ? null : Number($("fanout").value),
+  };
+}
+const readFields = () => ({
+  call_id: $("f_call_id").value.trim(), caller: $("f_caller").value.trim(),
+  receiver: $("f_receiver").value.trim(), start: $("f_start").value.trim(),
+  end: $("f_end").value.trim(),
+});
+
+function status(html) { $("status").innerHTML = html; }
+
+/* ---- build ---- */
+function build() {
+  $("app").innerHTML = "";
+  lastResult = null;
+  let records, parsed, params;
+  try {
+    records = parseText($("records").value);
+    params = readParams();
+    if (!params.phoneNumbersExpansion.length) throw new Error("No seed numbers given.");
+    if (!isFinite(CallTree.toEpoch(params.timeStamp))) throw new Error("Unreadable anchor.");
+    parsed = CallTree.parseRecords(records, readFields(), params.minimalCallLength);
+  } catch (e) {
+    status('<div class="line bad">✕ ' + e.message + "</div>");
+    return;
+  }
+
+  const out = CallTree.buildForests(parsed.calls, params);
+  lastResult = out;
+  window.renderViewer(out, $("app"));
+
+  let flat = 0;
+  out.forests.forEach(f => f.trees.forEach(function w(n) { flat++; n.children.forEach(w); }));
+
+  const bits = [
+    '<span class="good">✓</span> ' + records.length + " record(s) read, " +
+    parsed.calls.length + " usable, " + flat + " placed in trees"
+  ];
+  if (parsed.tooShort) bits.push(parsed.tooShort + " below min length");
+  if (parsed.errors.length) bits.push('<span class="bad">' + parsed.errors.length + " rejected</span>");
+  let html = '<div class="line">' + bits.join(" · ") + "</div>";
+  if (parsed.errors.length) {
+    html += "<ul>" + parsed.errors.slice(0, 8)
+      .map(e => "<li>record " + e.index + ": " + e.message + "</li>").join("") +
+      (parsed.errors.length > 8 ? "<li>… and " + (parsed.errors.length - 8) + " more</li>" : "") +
+      "</ul>";
+  }
+  if (!flat) {
+    html += '<div class="line" style="color:var(--muted)">No trees — check that a seed ' +
+      "appears in the records, and that the anchor is within a window of one of its calls.</div>";
+  }
+  status(html);
+}
+
+$("build").addEventListener("click", build);
+$("loadsample").addEventListener("click", () => {
+  $("records").value = JSON.stringify(sampleRecords(), null, 2);
+  build();
+});
+$("file").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { $("records").value = reader.result; build(); };
+  reader.onerror = () => status('<div class="line bad">✕ Could not read that file.</div>');
+  reader.readAsText(file);
+});
+$("download").addEventListener("click", () => {
+  if (!lastResult) { status('<div class="line bad">✕ Build something first.</div>'); return; }
+  const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "call_trees.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") build();
+});
+
+$("records").value = JSON.stringify(sampleRecords(), null, 2);
+build();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+﻿# Optional development tools only. Not needed to run calltrees or its tests
+# (the suite is stdlib unittest -- see run_tests.py).
+#
+# Offline install:
+#   pip install --no-index --find-links vendor -r requirements-dev.txt
+ruff>=0.6
+mypy>=1.11

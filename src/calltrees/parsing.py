@@ -1,0 +1,175 @@
+"""Turning raw records into Calls.
+
+Parsing is separated from loading so the same logic serves file input, service
+responses, and tests, without any of them needing a filesystem.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+from .errors import RecordError
+from .models import Call, FieldMap
+
+__all__ = ["to_epoch", "normalize_number", "parse_record", "parse_records",
+           "ParseReport", "iter_records", "load_calls"]
+
+
+def to_epoch(value: Any) -> float:
+    """Accept epoch numbers or ISO 8601 strings. Naive times are treated as UTC."""
+    if isinstance(value, bool):  # bool is an int subclass; never a timestamp
+        raise RecordError(f"cannot read a timestamp from {value!r}")
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError:
+            raise RecordError(f"cannot read a timestamp from {value!r}") from None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    raise RecordError(f"cannot read a timestamp from {value!r}")
+
+
+def normalize_number(raw: Any) -> str:
+    """Strip formatting so '+1 (555) 010-9999' and '+15550109999' compare equal.
+
+    This does NOT reconcile national and international forms of the same
+    number -- 05551234 and +97255551234 stay distinct, because guessing a
+    country code silently merges unrelated subscribers. Convert to E.164
+    before loading if your data mixes the two.
+    """
+    if raw is None:
+        return ""
+    text = str(raw).strip()
+    digits = "".join(ch for ch in text if ch.isdigit())
+    return "+" + digits if text.startswith("+") else digits
+
+
+def parse_record(
+    record: Any,
+    fields: FieldMap = FieldMap(),
+    index: int | None = None,
+) -> Call:
+    """Build one Call, raising RecordError with position on any problem."""
+    if not isinstance(record, dict):
+        raise RecordError("record is not an object", index=index)
+
+    missing = [key for key in fields.required() if key not in record]
+    if missing:
+        raise RecordError(f"missing field(s): {', '.join(missing)}", index=index)
+
+    call_id = str(record.get(fields.call_id, index if index is not None else ""))
+    try:
+        start = to_epoch(record[fields.start])
+        end = to_epoch(record[fields.end])
+    except RecordError as exc:
+        raise RecordError(exc.message, index=index, call_id=call_id) from None
+
+    if end < start:
+        raise RecordError("end_time precedes start_time", index=index, call_id=call_id)
+
+    return Call(
+        start=start,
+        end=end,
+        call_id=call_id,
+        caller=normalize_number(record[fields.caller]),
+        receiver=normalize_number(record[fields.receiver]),
+    )
+
+
+@dataclass
+class ParseReport:
+    """What came out of a batch, and what did not.
+
+    Rejected records are reported rather than dropped: a silently shrinking
+    dataset is the hardest kind of bug to notice in this domain.
+    """
+
+    calls: list[Call] = field(default_factory=list)
+    errors: list[RecordError] = field(default_factory=list)
+    too_short: int = 0
+
+    @property
+    def read(self) -> int:
+        return len(self.calls) + len(self.errors) + self.too_short
+
+    def summary(self) -> str:
+        bits = [f"{self.read} read", f"{len(self.calls)} usable"]
+        if self.too_short:
+            bits.append(f"{self.too_short} below minimum length")
+        if self.errors:
+            bits.append(f"{len(self.errors)} rejected")
+        return ", ".join(bits)
+
+
+def parse_records(
+    records: Iterable[Any],
+    fields: FieldMap = FieldMap(),
+    minimal_call_length: float = 0.0,
+    strict: bool = False,
+) -> ParseReport:
+    """Parse many records, collecting failures instead of stopping at the first.
+
+    Set strict=True to raise on the first bad record instead.
+    """
+    report = ParseReport()
+    for index, record in enumerate(records):
+        try:
+            call = parse_record(record, fields, index)
+        except RecordError as exc:
+            if strict:
+                raise
+            report.errors.append(exc)
+            continue
+        if call.duration < minimal_call_length:
+            report.too_short += 1
+            continue
+        report.calls.append(call)
+    return report
+
+
+def iter_records(path: str | Path) -> Iterator[dict]:
+    """Read a JSON array, an object wrapping one, or JSON Lines."""
+    text = Path(path).read_text(encoding="utf-8").lstrip()
+    if not text:
+        return
+
+    if text.startswith("["):
+        yield from json.loads(text)
+        return
+
+    if text.startswith("{"):
+        try:
+            document = json.loads(text)
+        except json.JSONDecodeError:
+            pass  # a single line of JSON Lines also starts with '{'
+        else:
+            if isinstance(document, dict):
+                for value in document.values():
+                    if isinstance(value, list):
+                        yield from value
+                        return
+                yield document
+                return
+
+    for line in text.splitlines():
+        line = line.strip()
+        if line:
+            yield json.loads(line)
+
+
+def load_calls(
+    path: str | Path,
+    fields: FieldMap = FieldMap(),
+    minimal_call_length: float = 0.0,
+    strict: bool = False,
+) -> ParseReport:
+    """Load and parse records from disk."""
+    return parse_records(iter_records(path), fields, minimal_call_length, strict)

@@ -1,0 +1,84 @@
+"""Shared test fixtures.
+
+The cascade is the same planted dataset the JS suite (web/test_builder.js)
+uses, so the two implementations are pinned to identical expectations.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from calltrees import FieldMap, LocalCallSource, TreeParams, parse_records
+
+ANCHOR = datetime(2026, 7, 20, 12, 0, 0, tzinfo=timezone.utc)
+ANCHOR_ISO = "2026-07-20T12:00:00Z"
+ANCHOR_EPOCH = ANCHOR.timestamp()
+
+
+def number(index: int) -> str:
+    return f"+1555010{index:04d}"
+
+
+def at(minutes: float) -> str:
+    return (ANCHOR + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+
+
+def record(call_id: str, caller: int, receiver: int, begin: float, finish: float) -> dict:
+    return {
+        "call_id": call_id,
+        "caller": number(caller),
+        "receiver": number(receiver),
+        "start_time": at(begin),
+        "end_time": at(finish),
+    }
+
+
+CASCADE = [
+    record("c001", 2, 1, 0, 2),
+    record("c002", 3, 1, -1, 0.5),
+    record("c003", 4, 2, -10, -4),
+    record("c004", 5, 2, -2, -0.5),
+    record("c005", 6, 3, -8, -5),
+    record("c006", 7, 4, -20, -13),
+    record("c007", 8, 5, -9, -6),
+    record("c008", 9, 7, -30, -22),
+]
+
+DECOYS = [
+    record("d001", 50, 2, -3, -2.917),   # 5s: only the length filter rejects it
+    record("d002", 51, 2, -180, -175),   # gap far beyond any window
+    record("d003", 52, 1, -180, -175),   # reaches the sink, but off-anchor
+    record("d004", 1, 53, 1, 3),         # decoy upwards; a real layer downwards
+]
+
+ALL_RECORDS = CASCADE + DECOYS
+SINK = number(1)
+
+
+def up_params(**overrides) -> TreeParams:
+    defaults = dict(
+        time_stamp=ANCHOR_ISO,
+        time_difference_between_calls=300,
+        phone_numbers_expansion=[SINK],
+        is_tree_up=True,
+        max_layers=4,
+        minimal_call_length=30,
+    )
+    defaults.update(overrides)
+    return TreeParams(**defaults)
+
+
+def source_for(records=None, minimal_call_length: float = 30,
+               fields: FieldMap = FieldMap()) -> LocalCallSource:
+    report = parse_records(records if records is not None else ALL_RECORDS,
+                           fields, minimal_call_length)
+    assert not report.errors, [str(e) for e in report.errors]
+    return LocalCallSource(report.calls)
+
+
+def ids(result) -> list[str]:
+    return sorted(node.call.call_id for node in result.walk())
+
+
+def children_of(node) -> list[str]:
+    return [child.call.call_id for child in node.children]

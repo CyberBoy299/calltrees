@@ -1,0 +1,18 @@
+{
+  "time_stamp": "2026-07-20T12:00:00Z",
+  "time_difference_between_calls": 300,
+  "phone_numbers_expansion": ["+15550100001"],
+  "is_tree_up": true,
+  "max_layers": 4,
+  "minimal_call_length": 30,
+  "fan_out_limit": 25,
+
+  "source": {
+    "type": "file",
+    "path": "sample_calls.json"
+  },
+
+  "output_format": "html",
+  "output_path": "trees.html",
+  "verbose": true
+}

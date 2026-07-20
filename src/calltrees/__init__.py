@@ -1,0 +1,65 @@
+"""calltrees -- build call trees from call detail records.
+
+Given seed numbers and an anchor time, link calls into trees that either
+converge on a number (who fed into it) or diverge from one (how it spread).
+
+    from calltrees import TreeParams, build_trees, LocalCallSource, load_calls
+    from calltrees.render import render_text
+
+    report = load_calls("records.json", minimal_call_length=30)
+    params = TreeParams(
+        time_stamp="2026-07-20T12:00:00Z",
+        time_difference_between_calls=300,
+        phone_numbers_expansion=["+15550100001"],
+        is_tree_up=True,
+        max_layers=4,
+        fan_out_limit=25,
+    )
+    print(render_text(build_trees(LocalCallSource(report.calls), params)))
+
+Standard library only, so it runs on a bare Python 3.11 with no installs.
+"""
+
+from __future__ import annotations
+
+__version__ = "1.0.0"
+
+from .builder import BuildResult, Forest, build_trees
+from .config import AppConfig, SourceConfig, load_config
+from .errors import (
+    CallTreesError, ConfigError, RateLimited, RecordError, SourceError,
+)
+from .linking import is_root_call, links, pivot, search_bounds
+from .metrics import ForestMetrics, measure
+from .models import (
+    DEFAULT_MAX_CALL_DURATION, Call, FieldMap, Lookup, TreeNode, TreeParams,
+)
+from .parsing import (
+    ParseReport, load_calls, normalize_number, parse_records, to_epoch,
+)
+from .sources import (
+    AdaptiveLimiter, CallSource, LocalCallSource, RemoteCallSource,
+    http_json_fetcher,
+)
+
+__all__ = [
+    "__version__",
+    # models
+    "Call", "FieldMap", "Lookup", "TreeNode", "TreeParams",
+    "DEFAULT_MAX_CALL_DURATION",
+    # building
+    "build_trees", "BuildResult", "Forest",
+    # linking
+    "links", "pivot", "is_root_call", "search_bounds",
+    # parsing
+    "load_calls", "parse_records", "normalize_number", "to_epoch", "ParseReport",
+    # sources
+    "CallSource", "LocalCallSource", "RemoteCallSource", "AdaptiveLimiter",
+    "http_json_fetcher",
+    # metrics
+    "measure", "ForestMetrics",
+    # config
+    "AppConfig", "SourceConfig", "load_config",
+    # errors
+    "CallTreesError", "ConfigError", "RecordError", "SourceError", "RateLimited",
+]
