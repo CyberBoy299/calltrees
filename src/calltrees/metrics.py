@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Iterator
 
 from .builder import BuildResult
 from .models import TreeNode
@@ -82,7 +82,7 @@ class ForestMetrics:
             f"trees            {self.trees} from {self.seeds} seed(s)",
             f"depth            {self.depth} tier(s)",
             f"unique numbers   {self.unique_numbers}",
-            f"per layer        " + ", ".join(
+            "per layer        " + ", ".join(
                 f"L{layer}:{count}" for layer, count in sorted(self.per_layer.items())
             ),
             f"time span        {_hms(self.span_seconds)}",

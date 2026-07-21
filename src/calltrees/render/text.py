@@ -6,7 +6,7 @@ drawing often enough that a readable fallback is worth having.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from ..builder import BuildResult, Forest
 from ..metrics import ForestMetrics, measure
@@ -21,7 +21,7 @@ _GLYPHS = {
 
 
 def _clock(epoch: float) -> str:
-    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%H:%M:%S")
+    return datetime.fromtimestamp(epoch, UTC).strftime("%H:%M:%S")
 
 
 def _label(call: Call, arrow: str) -> str:

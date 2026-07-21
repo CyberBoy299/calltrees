@@ -1,5 +1,4 @@
-﻿# calltrees has NO runtime dependencies, by design.
-# It runs on the standard library alone, so an unzipped copy works on a bare
-# Python 3.11 with no pip and no network.
-#
-# This file exists so tooling that expects it does not fail. Leave it empty.
+# Runtime dependencies: the analytical core plus the FastAPI service.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.8

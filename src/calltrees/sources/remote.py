@@ -17,9 +17,10 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
-from typing import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from datetime import UTC
 
 from ..errors import RateLimited, SourceError
 from ..models import Call, FieldMap, Lookup
@@ -107,6 +108,7 @@ class RemoteCallSource:
                 for chunk, calls in zip(
                     chunks,
                     pool.map(lambda c: self._fetch_chunk(c, lookup, since, until), chunks),
+                    strict=True,
                 ):
                     self._store(chunk, lookup, calls)
 
@@ -226,13 +228,13 @@ def _retry_after(exc: urllib.error.HTTPError) -> float | None:
     try:
         return float(raw)
     except ValueError:
+        from datetime import datetime
         from email.utils import parsedate_to_datetime
-        from datetime import datetime, timezone
 
         try:
             when = parsedate_to_datetime(raw)
         except (TypeError, ValueError):
             return None
         if when.tzinfo is None:
-            when = when.replace(tzinfo=timezone.utc)
-        return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+            when = when.replace(tzinfo=UTC)
+        return max(0.0, (when - datetime.now(UTC)).total_seconds())

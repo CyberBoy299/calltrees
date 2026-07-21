@@ -1,0 +1,143 @@
+"""Shapes for creating a build and reading it back."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+from calltrees import DEFAULT_MAX_CALL_DURATION
+
+__all__ = [
+    "BuildCreated",
+    "BuildParams",
+    "BuildRequest",
+    "FieldMapModel",
+    "FormatName",
+    "InlineSource",
+    "JobView",
+]
+
+FormatName = Literal["tree", "unicode", "json", "csv", "dot", "html"]
+
+
+class BuildParams(BaseModel):
+    """The analysis inputs -- one-to-one with calltrees.TreeParams."""
+
+    time_stamp: str | float = Field(
+        ..., description="Anchor instant: ISO 8601 or epoch seconds"
+    )
+    time_difference_between_calls: float = Field(
+        ..., ge=0, description="Linking window, in seconds"
+    )
+    phone_numbers_expansion: list[str] = Field(
+        ..., min_length=1, description="Seed numbers: sinks when up, sources when down"
+    )
+    is_tree_up: bool = Field(
+        True, description="true = many callers -> one; false = one -> many"
+    )
+    max_layers: int = Field(
+        3, ge=0, description="Expansion steps; a tree has max_layers + 1 tiers"
+    )
+    minimal_call_length: float = Field(
+        0.0, ge=0, description="Drop calls shorter than this, in seconds"
+    )
+    fan_out_limit: int | None = Field(
+        None, ge=1, description="Max children per node; guards against hub numbers"
+    )
+    max_call_duration: float = Field(
+        DEFAULT_MAX_CALL_DURATION, gt=0, description="Longest plausible call, seconds"
+    )
+
+
+class FieldMapModel(BaseModel):
+    """Which JSON keys hold each field, when they differ from a preset."""
+
+    call_id: str | None = None
+    caller: str | None = None
+    receiver: str | None = None
+    start: str | None = None
+    end: str | None = None
+
+    def overrides(self) -> dict[str, str]:
+        return {k: v for k, v in self.model_dump().items() if v}
+
+
+class InlineSource(BaseModel):
+    """An ad-hoc source, for targets not in the registry."""
+
+    type: Literal["http", "file"] = "http"
+    url: str | None = None
+    path: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+    chunk_size: int = Field(50, ge=1)
+    max_workers: int = Field(4, ge=1)
+    max_retries: int = Field(6, ge=0)
+    timeout: float = Field(30.0, gt=0)
+    start_rate: float = Field(2.0, gt=0)
+    max_rate: float = Field(25.0, gt=0)
+    numbers_key: str = "numbers"
+    role_key: str = "role"
+    role_values: tuple[str, str] = ("receiver", "caller")
+    since_key: str = "start_after"
+    until_key: str = "start_before"
+    records_key: str = "records"
+
+
+class BuildRequest(BaseModel):
+    """Where to get calls, and what to build from them.
+
+    Exactly one of `service`, `source` or `records` identifies the data:
+      service  -- a name from the registry (the normal path)
+      source   -- an ad-hoc source, same shape as a registry entry's source
+      records  -- rows supplied inline, for exploring a dataset
+    """
+
+    params: BuildParams
+    service: str | None = None
+    source: InlineSource | None = None
+    records: list[dict[str, Any]] | None = None
+    fields: FieldMapModel | None = Field(
+        None, description="Field-mapping overrides applied on top of the service's own"
+    )
+
+    @model_validator(mode="after")
+    def exactly_one_source(self) -> BuildRequest:
+        chosen = [
+            name
+            for name, value in (
+                ("service", self.service),
+                ("source", self.source),
+                ("records", self.records),
+            )
+            if value is not None
+        ]
+        if len(chosen) != 1:
+            raise ValueError(
+                "supply exactly one of 'service', 'source' or 'records' "
+                f"(got: {', '.join(chosen) or 'none'})"
+            )
+        if self.source is not None:
+            if self.source.type == "http" and not self.source.url:
+                raise ValueError("an inline source of type 'http' needs a 'url'")
+            if self.source.type == "file" and not self.source.path:
+                raise ValueError("an inline source of type 'file' needs a 'path'")
+        return self
+
+
+class BuildCreated(BaseModel):
+    id: str
+    status: str
+
+
+class JobView(BaseModel):
+    id: str
+    status: str
+    created_at: float
+    started_at: float | None = None
+    finished_at: float | None = None
+    progress: list[str] = Field(default_factory=list)
+    error: str | None = None
+    metrics: dict[str, Any] | None = None
+    summary: dict[str, Any] | None = None
+    source_stats: dict[str, Any] | None = None

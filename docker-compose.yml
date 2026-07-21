@@ -1,0 +1,40 @@
+# The deployable unit for an internal network.
+#
+#   cp config/services.example.json config/services.json
+#   # edit it to name your CDR services, then:
+#   docker compose up --build
+#
+# The UI is on http://localhost:8080 and proxies /api to the backend, so the
+# browser only ever talks to one origin and CORS never enters the picture.
+
+services:
+  backend:
+    build:
+      context: .
+    environment:
+      CALLTREES_REGISTRY: /app/config/services.json
+      # Uncomment to require X-API-Key on every /api call except /api/health.
+      # CALLTREES_API_KEY: ${CALLTREES_API_KEY}
+      CALLTREES_MAX_WORKERS: "4"
+      CALLTREES_JOB_TTL_SECONDS: "3600"
+      # Tokens referenced as ${...} in services.json are read from here.
+      # ACME_TOKEN: ${ACME_TOKEN}
+      # BILLING_TOKEN: ${BILLING_TOKEN}
+    volumes:
+      # The registry is configuration, not image content: re-point a service
+      # by editing this file and restarting, with no rebuild.
+      - ./config:/app/config:ro
+      # Only needed for registry entries of type "file".
+      # - /path/to/exports:/data:ro
+    restart: unless-stopped
+    expose:
+      - "8000"
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped

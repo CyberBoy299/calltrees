@@ -79,25 +79,12 @@ retries at the same instant and trips the limit again in lockstep.
 ## Why the viewer is one file, shared
 
 `assets/viewer.js` is the single source of rendering. `render/html.py` inlines
-it to produce a self-contained page; `web/sandbox.html` loads the same file
-directly. Neither has its own copy.
+it to produce a self-contained page; the React frontend embeds that page in an
+iframe rather than keeping a renderer of its own. Nothing has a second copy.
 
 The output has no external references at all — no CDN, no fonts, no XHR —
 because the environments this runs in cannot reach the internet, and a chart
 that silently fails to load is worse than no chart.
-
-## The JS port
-
-`web/builder.js` duplicates the algorithm in JavaScript so the sandbox runs the
-real thing rather than a lookalike. This is a deliberate, contained duplication:
-two implementations of one predicate, pinned by two test suites that assert the
-same expectations against the same fixture.
-
-The alternative — running Python in the browser — costs several megabytes of
-runtime and does not work offline without more vendoring than the whole project
-is worth.
-
-**If you change the linking rule, change both, and run both suites.**
 
 ## Testing strategy
 
@@ -109,7 +96,7 @@ is worth.
 | `test_parsing.py` | timestamps, normalisation, error reporting, file shapes |
 | `test_render.py` | every format; HTML asserted to be self-contained |
 | `test_cli.py` | argument resolution, config precedence, exit codes |
-| `web/test_builder.js` | the JS port, against the same fixture |
+| `test_api.py` | the HTTP API end to end, against the same sample data |
 
 The fixture is a planted cascade plus four decoys, **each rejected for a
 different reason**. A dataset where everything fails the same way cannot

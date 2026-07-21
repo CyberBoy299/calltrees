@@ -2,38 +2,29 @@
 
 ## Running things
 
-No install, no venv, no test runner needed:
-
 ```bash
-python run_tests.py            # whole suite
-python run_tests.py -v         # verbose
-python run_tests.py linking    # only matching modules
-node web/test_builder.js       # the JS port
-```
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
 
-Optional, if the tools are available:
+pytest tests -q             # whole suite
+pytest tests -k linking     # only matching tests
 
-```bash
 ruff check src tests
 mypy
 ```
 
 ## The rules that matter
 
-**No runtime dependencies.** The package must keep running on a bare Python
-3.11 with no pip and no network — that is the whole point of the design, not a
-preference. If you find yourself reaching for a library, reach for the standard
-library instead. `requirements.txt` is empty and should stay that way.
+**The analytical core stays dependency-light.** Third-party packages
+(fastapi, pydantic) belong in `calltrees.service`; the core modules —
+models, linking, parsing, sources, builder, metrics, render — import only
+the standard library and each other, so the analysis stays testable without
+a server and portable anywhere Python runs.
 
 **No external references in rendered output.** No CDN, no web fonts, no XHR.
 The environments this runs in cannot reach the internet, and a visualisation
 that silently fails to load is worse than none. `test_render.py` asserts this;
 do not weaken the assertion.
-
-**Two implementations of the linking rule.** `src/calltrees/linking.py` and
-`web/builder.js` must agree. Change one, change the other, and run both suites.
-The duplication is deliberate — see `docs/architecture.md` — but it only stays
-safe because both are pinned to the same fixture.
 
 **Never commit real call records.** They identify people. `.gitignore` already
 excludes the obvious names, but check `git diff --staged` before pushing. The

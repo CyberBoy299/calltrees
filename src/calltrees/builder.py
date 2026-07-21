@@ -14,8 +14,8 @@ with the size of the result. See sources/remote.py.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Callable, Iterator, Sequence
 
 from .linking import is_root_call, links, pivot, search_bounds
 from .models import Call, TreeNode, TreeParams

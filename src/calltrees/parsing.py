@@ -7,10 +7,11 @@ responses, and tests, without any of them needing a filesystem.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any
 
 from .errors import RecordError
 from .models import Call, FieldMap
@@ -32,7 +33,7 @@ def to_epoch(value: Any) -> float:
         except ValueError:
             raise RecordError(f"cannot read a timestamp from {value!r}") from None
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
         return parsed.timestamp()
     raise RecordError(f"cannot read a timestamp from {value!r}")
 

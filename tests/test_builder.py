@@ -7,7 +7,13 @@ import unittest
 from calltrees import ConfigError, build_trees
 
 from .fixtures import (
-    ALL_RECORDS, SINK, children_of, ids, number, record, source_for, up_params,
+    ALL_RECORDS,
+    children_of,
+    ids,
+    number,
+    record,
+    source_for,
+    up_params,
 )
 
 
@@ -37,7 +43,7 @@ class TestCascade(unittest.TestCase):
         self.assertEqual(children_of(self.tree("c002")), ["c005"])
 
     def test_roots_sorted_chronologically(self):
-        """Pins root ordering, which web/builder.js must match exactly."""
+        """Pins root ordering: chronological, deterministically."""
         trees = self.result.forests[0].trees
         self.assertEqual([t.call.call_id for t in trees], ["c002", "c001"])
         starts = [t.call.start for t in trees]

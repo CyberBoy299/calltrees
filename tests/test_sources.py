@@ -66,7 +66,7 @@ class TestLocalSource(unittest.TestCase):
 class TestAdaptiveLimiter(unittest.TestCase):
     def limiter(self, **kw):
         clock = FakeClock()
-        defaults = dict(start_rate=4.0, burst=1.0, sleeper=clock.sleep, clock=clock)
+        defaults = {"start_rate": 4.0, "burst": 1.0, "sleeper": clock.sleep, "clock": clock}
         defaults.update(kw)
         return AdaptiveLimiter(**defaults), clock
 
@@ -147,7 +147,7 @@ class TestRemoteSource(unittest.TestCase):
         clock = FakeClock()
         limiter = AdaptiveLimiter(start_rate=1e6, burst=1e6,
                                   sleeper=clock.sleep, clock=clock)
-        defaults = dict(limiter=limiter, chunk_size=2, max_workers=1)
+        defaults = {"limiter": limiter, "chunk_size": 2, "max_workers": 1}
         defaults.update(kw)
         return RemoteCallSource(service, **defaults)
 

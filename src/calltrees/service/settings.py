@@ -1,0 +1,55 @@
+"""Service settings, read from the environment.
+
+Everything a deployment needs to vary -- where the service registry lives, who
+may call the API, which origins the browser app is served from -- is an
+environment variable, so one image drops onto any internal network unchanged.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+__all__ = ["Settings", "get_settings"]
+
+ENV_PREFIX = "CALLTREES_"
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(ENV_PREFIX + name, default).strip()
+
+
+def _split(raw: str) -> list[str]:
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Path to the JSON registry of named CDR services.
+    registry_path: str = "config/services.json"
+    # When set, every /api request must carry this in X-API-Key.
+    api_key: str | None = None
+    # Browser origins allowed to call the API. "*" is fine on a closed network.
+    cors_origins: list[str] = field(default_factory=lambda: ["*"])
+    # Concurrent builds. Each job occupies one thread for its whole run.
+    max_workers: int = 4
+    # Finished jobs are dropped once older than this, so memory stays bounded.
+    job_ttl_seconds: float = 3600.0
+    max_jobs: int = 200
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        return cls(
+            registry_path=_env("REGISTRY", "config/services.json"),
+            api_key=_env("API_KEY") or None,
+            cors_origins=_split(_env("CORS_ORIGINS", "*")) or ["*"],
+            max_workers=int(_env("MAX_WORKERS", "4")),
+            job_ttl_seconds=float(_env("JOB_TTL_SECONDS", "3600")),
+            max_jobs=int(_env("MAX_JOBS", "200")),
+        )
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings.from_env()

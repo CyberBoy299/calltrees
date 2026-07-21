@@ -15,13 +15,12 @@ from pathlib import Path
 
 from . import __version__
 from .builder import build_trees
-from .config import AppConfig, SourceConfig, load_config, override
+from .config import AppConfig, load_config, override
 from .errors import CallTreesError, ConfigError
-from .models import DEFAULT_MAX_CALL_DURATION, FieldMap, TreeParams
-from .parsing import load_calls
+from .factory import make_source
+from .models import DEFAULT_MAX_CALL_DURATION, TreeParams
 from .render import DEFAULT_EXTENSIONS, FILE_FORMATS, FORMATS
 from .sampledata import build_sample
-from .sources import AdaptiveLimiter, LocalCallSource, RemoteCallSource, http_json_fetcher
 
 __all__ = ["main", "build_parser"]
 
@@ -40,6 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
             "      --window 300 --seeds +15550100001 --is-tree-up --max-layers 4 \\\n"
             "      --format html --out trees.html\n"
             "  calltrees build --config job.json\n"
+            "  calltrees serve --port 8000\n"
         ),
     )
     parser.add_argument("--version", action="version", version=f"calltrees {__version__}")
@@ -93,6 +93,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     validate = subparsers.add_parser("validate", help="check a config without running it")
     validate.add_argument("config", help="JSON config file")
+
+    serve = subparsers.add_parser("serve", help="run the HTTP service")
+    serve.add_argument("--host", default="127.0.0.1", help="bind address")
+    serve.add_argument("--port", type=int, default=8000, help="bind port")
+    serve.add_argument("--registry", default=None,
+                       help="path to services.json (default: config/services.json)")
 
     return parser
 
@@ -154,39 +160,11 @@ def _config_from_args(args: argparse.Namespace) -> AppConfig:
     return config
 
 
-def _make_source(config: AppConfig, say):
-    if config.source.type == "file":
-        report = load_calls(config.source.path, config.fields,
-                            config.params.minimal_call_length)
-        say(f"loaded {config.source.path}: {report.summary()}")
-        for error in report.errors[:5]:
-            say(f"  rejected: {error}")
-        if len(report.errors) > 5:
-            say(f"  ... and {len(report.errors) - 5} more")
-        return LocalCallSource(report.calls)
-
-    source = config.source
-    fetcher = http_json_fetcher(
-        source.url, headers=source.headers, timeout=source.timeout,
-        numbers_key=source.numbers_key, role_key=source.role_key,
-        role_values=source.role_values, since_key=source.since_key,
-        until_key=source.until_key, records_key=source.records_key,
-    )
-    return RemoteCallSource(
-        fetcher, fields=config.fields,
-        minimal_call_length=config.params.minimal_call_length,
-        chunk_size=source.chunk_size, max_workers=source.max_workers,
-        max_retries=source.max_retries,
-        limiter=AdaptiveLimiter(start_rate=source.start_rate, max_rate=source.max_rate),
-        progress=say,
-    )
-
-
 def _run_build(args: argparse.Namespace) -> int:
     config = _config_from_args(args)
     say = (lambda message: print(message, file=sys.stderr)) if config.verbose else (lambda m: None)
 
-    source = _make_source(config, say)
+    source = make_source(config, say)
     result = build_trees(source, config.params, progress=say)
 
     fmt = config.output_format
@@ -236,10 +214,27 @@ def _run_validate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _run_serve(args: argparse.Namespace) -> int:
+    import os
+
+    if args.registry:
+        os.environ["CALLTREES_REGISTRY"] = args.registry
+    try:
+        import uvicorn
+    except ImportError:
+        print("the service needs its dependencies: pip install -e .", file=sys.stderr)
+        return EXIT_ERROR
+
+    print(f"calltrees service on http://{args.host}:{args.port}  (API docs at /docs)")
+    uvicorn.run("calltrees.service.app:app", host=args.host, port=args.port)
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    handlers = {"build": _run_build, "sample": _run_sample, "validate": _run_validate}
+    handlers = {"build": _run_build, "sample": _run_sample,
+                "validate": _run_validate, "serve": _run_serve}
     try:
         return handlers[args.command](args)
     except ConfigError as exc:

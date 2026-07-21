@@ -1,16 +1,16 @@
 """Shared test fixtures.
 
-The cascade is the same planted dataset the JS suite (web/test_builder.js)
-uses, so the two implementations are pinned to identical expectations.
+The cascade is a planted dataset with a known shape, so every suite is
+pinned to the same expectations.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from calltrees import FieldMap, LocalCallSource, TreeParams, parse_records
 
-ANCHOR = datetime(2026, 7, 20, 12, 0, 0, tzinfo=timezone.utc)
+ANCHOR = datetime(2026, 7, 20, 12, 0, 0, tzinfo=UTC)
 ANCHOR_ISO = "2026-07-20T12:00:00Z"
 ANCHOR_EPOCH = ANCHOR.timestamp()
 
@@ -56,14 +56,14 @@ SINK = number(1)
 
 
 def up_params(**overrides) -> TreeParams:
-    defaults = dict(
-        time_stamp=ANCHOR_ISO,
-        time_difference_between_calls=300,
-        phone_numbers_expansion=[SINK],
-        is_tree_up=True,
-        max_layers=4,
-        minimal_call_length=30,
-    )
+    defaults = {
+        "time_stamp": ANCHOR_ISO,
+        "time_difference_between_calls": 300,
+        "phone_numbers_expansion": [SINK],
+        "is_tree_up": True,
+        "max_layers": 4,
+        "minimal_call_length": 30,
+    }
     defaults.update(overrides)
     return TreeParams(**defaults)
 

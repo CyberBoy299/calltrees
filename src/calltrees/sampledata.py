@@ -15,11 +15,11 @@ Cascade, read bottom-up (is_tree_up, seed +15550100001):
 from __future__ import annotations
 
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 __all__ = ["ANCHOR", "SINK", "build_sample", "CASCADE_IDS"]
 
-ANCHOR = datetime(2026, 7, 20, 12, 0, 0, tzinfo=timezone.utc)
+ANCHOR = datetime(2026, 7, 20, 12, 0, 0, tzinfo=UTC)
 SINK = "+15550100001"
 CASCADE_IDS = ["c001", "c002", "c003", "c004", "c005", "c006", "c007", "c008"]
 

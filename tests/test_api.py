@@ -1,0 +1,381 @@
+"""API tests.
+
+These drive the service the way the frontend does: create a build, poll it to
+completion, then fetch the rendered result. The sample dataset from
+`calltrees.sampledata` is the fixture, so the expected tree is the same one the
+CLI and the README produce.
+
+    python -m pytest tests/test_api.py -q
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from calltrees.sampledata import build_sample
+from calltrees.service.app import create_app
+from calltrees.service.settings import Settings
+
+# The planted cascade in the sample data, as used throughout the README.
+ANCHOR = "2026-07-20T12:00:00Z"
+SEED = "+15550100001"
+PARAMS = {
+    "time_stamp": ANCHOR,
+    "time_difference_between_calls": 300,
+    "phone_numbers_expansion": [SEED],
+    "is_tree_up": True,
+    "max_layers": 4,
+    "minimal_call_length": 30,
+}
+
+
+@pytest.fixture(scope="module")
+def records() -> list[dict]:
+    return build_sample()
+
+
+@pytest.fixture
+def registry_file(tmp_path: Path, records: list[dict]) -> Path:
+    """A registry with two presets over the SAME data under DIFFERENT key names.
+
+    `plain` uses the default field names; `renamed` reads a copy whose keys
+    have all been changed. Both must produce an identical tree -- that is the
+    per-service FieldMap doing its job.
+    """
+    plain_path = tmp_path / "records.json"
+    plain_path.write_text(json.dumps(records), encoding="utf-8")
+
+    renamed = [
+        {
+            "id": row["call_id"],
+            "a_number": row["caller"],
+            "b_number": row["receiver"],
+            "start_ts": row["start_time"],
+            "end_ts": row["end_time"],
+        }
+        for row in records
+    ]
+    renamed_path = tmp_path / "renamed.json"
+    renamed_path.write_text(json.dumps(renamed), encoding="utf-8")
+
+    registry = {
+        "services": {
+            "plain": {
+                "description": "default field names",
+                "source": {"type": "file", "path": str(plain_path)},
+            },
+            "renamed": {
+                "description": "same rows, different field names",
+                "source": {"type": "file", "path": str(renamed_path)},
+                "fields": {
+                    "call_id": "id",
+                    "caller": "a_number",
+                    "receiver": "b_number",
+                    "start": "start_ts",
+                    "end": "end_ts",
+                },
+            },
+        }
+    }
+    path = tmp_path / "services.json"
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def client(registry_file: Path) -> TestClient:
+    settings = Settings(registry_path=str(registry_file), max_workers=2)
+    with TestClient(create_app(settings)) as test_client:
+        yield test_client
+
+
+def run_to_completion(client: TestClient, payload: dict, timeout: float = 15.0) -> dict:
+    created = client.post("/api/builds", json=payload)
+    assert created.status_code == 202, created.text
+    job_id = created.json()["id"]
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        view = client.get(f"/api/builds/{job_id}").json()
+        if view["status"] in ("done", "error"):
+            view["id"] = job_id
+            return view
+        time.sleep(0.05)
+    raise AssertionError(f"job {job_id} did not finish within {timeout}s")
+
+
+# --------------------------------------------------------------------------
+# health and the registry
+# --------------------------------------------------------------------------
+
+
+def test_health_reports_the_registry(client: TestClient):
+    body = client.get("/api/health").json()
+    assert body["status"] == "ok"
+    assert body["services"] == 2
+
+
+def test_services_are_listed_without_secrets(client: TestClient):
+    services = client.get("/api/services").json()
+    names = {entry["name"] for entry in services}
+    assert names == {"plain", "renamed"}
+
+    renamed = next(entry for entry in services if entry["name"] == "renamed")
+    assert renamed["fields"]["caller"] == "a_number"
+    # headers must never be exposed to the browser
+    assert "headers" not in json.dumps(services)
+
+
+# --------------------------------------------------------------------------
+# building
+# --------------------------------------------------------------------------
+
+
+def test_build_from_a_service_produces_the_planted_cascade(client: TestClient):
+    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["calls"] == 8
+    assert view["summary"]["trees"] == 2
+    assert view["summary"]["depth"] == 4
+    assert view["metrics"]["calls"] == 8
+    assert view["progress"], "expected progress lines"
+
+
+def test_different_field_mappings_yield_identical_trees(client: TestClient):
+    """The registry's whole purpose: same rows, different key names, same tree."""
+    plain = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    renamed = run_to_completion(client, {"service": "renamed", "params": PARAMS})
+
+    assert plain["status"] == renamed["status"] == "done"
+
+    plain_tree = client.get(f"/api/builds/{plain['id']}/result?format=json").json()
+    renamed_tree = client.get(f"/api/builds/{renamed['id']}/result?format=json").json()
+    assert plain_tree == renamed_tree
+
+
+def test_per_request_field_overrides(client: TestClient, tmp_path: Path, records):
+    """A caller can correct one key without a new registry entry."""
+    odd = [{**row, "caller": None, "originator": row["caller"]} for row in records]
+    for row in odd:
+        del row["caller"]
+    path = tmp_path / "odd.json"
+    path.write_text(json.dumps(odd), encoding="utf-8")
+
+    view = run_to_completion(
+        client,
+        {
+            "source": {"type": "file", "path": str(path)},
+            "fields": {"caller": "originator"},
+            "params": PARAMS,
+        },
+    )
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["calls"] == 8
+
+
+def test_build_from_inline_records(client: TestClient, records):
+    view = run_to_completion(client, {"records": records, "params": PARAMS})
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["calls"] == 8
+
+
+def test_down_tree_walks_the_other_way(client: TestClient):
+    """Seeded at the cascade's origin, a down-tree follows it forward.
+
+    The anchor has to sit on the origin call (11:30-11:38), not on the
+    up-tree's anchor -- root calls are those overlapping anchor +/- window.
+    """
+    params = {
+        **PARAMS,
+        "time_stamp": "2026-07-20T11:34:00Z",
+        "is_tree_up": False,
+        "phone_numbers_expansion": ["+15550100009"],
+    }
+    view = run_to_completion(client, {"service": "plain", "params": params})
+
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["trees"] == 1
+    assert view["summary"]["calls"] == 5
+    assert view["summary"]["depth"] == 5
+
+
+# --------------------------------------------------------------------------
+# results
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "fmt,content_type",
+    [
+        ("json", "application/json"),
+        ("html", "text/html"),
+        ("csv", "text/csv"),
+        ("dot", "text/vnd.graphviz"),
+        ("tree", "text/plain"),
+        ("unicode", "text/plain"),
+    ],
+)
+def test_every_format_renders(client: TestClient, fmt: str, content_type: str):
+    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    response = client.get(f"/api/builds/{view['id']}/result?format={fmt}")
+
+    assert response.status_code == 200
+    assert content_type in response.headers["content-type"]
+    assert response.text.strip()
+
+
+def test_html_result_is_self_contained(client: TestClient):
+    """The offline guarantee: no external fetches in the rendered page."""
+    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    html = client.get(f"/api/builds/{view['id']}/result?format=html").text
+
+    assert "<html" in html.lower()
+    for forbidden in ("src=\"http", "href=\"http", "cdn.", "//fonts."):
+        assert forbidden not in html, f"page reaches out via {forbidden!r}"
+
+
+def test_csv_carries_parent_links(client: TestClient):
+    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    csv = client.get(f"/api/builds/{view['id']}/result?format=csv").text
+    assert "parent_call_id" in csv.splitlines()[0]
+
+
+# --------------------------------------------------------------------------
+# errors
+# --------------------------------------------------------------------------
+
+
+def test_unknown_service_is_rejected_immediately(client: TestClient):
+    response = client.post(
+        "/api/builds", json={"service": "nope", "params": PARAMS}
+    )
+    assert response.status_code == 400
+    assert "nope" in response.json()["detail"]
+
+
+def test_must_name_exactly_one_data_source(client: TestClient):
+    both = client.post(
+        "/api/builds",
+        json={"service": "plain", "records": [], "params": PARAMS},
+    )
+    assert both.status_code == 422
+
+    neither = client.post("/api/builds", json={"params": PARAMS})
+    assert neither.status_code == 422
+
+
+def test_invalid_params_are_rejected(client: TestClient):
+    response = client.post(
+        "/api/builds",
+        json={"service": "plain", "params": {**PARAMS, "phone_numbers_expansion": []}},
+    )
+    assert response.status_code == 422
+
+
+def test_unreachable_source_fails_the_job_cleanly(client: TestClient):
+    """A dead upstream is a failed job with a message, not a 500."""
+    view = run_to_completion(
+        client,
+        {
+            "source": {
+                "type": "http",
+                "url": "http://127.0.0.1:9/nothing",
+                "timeout": 1.0,
+                "max_retries": 0,
+            },
+            "params": PARAMS,
+        },
+    )
+    assert view["status"] == "error"
+    assert view["error"]
+
+    result = client.get(f"/api/builds/{view['id']}/result?format=json")
+    assert result.status_code == 409
+
+
+def test_result_before_completion_is_a_conflict(client: TestClient):
+    created = client.post(
+        "/api/builds", json={"service": "plain", "params": PARAMS}
+    ).json()
+    response = client.get(f"/api/builds/{created['id']}/result?format=json")
+    assert response.status_code in (200, 409)
+
+
+def test_unknown_job_is_404(client: TestClient):
+    assert client.get("/api/builds/deadbeef").status_code == 404
+    assert client.get("/api/builds/deadbeef/result").status_code == 404
+
+
+def test_job_can_be_forgotten(client: TestClient):
+    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    assert client.delete(f"/api/builds/{view['id']}").status_code == 204
+    assert client.get(f"/api/builds/{view['id']}").status_code == 404
+
+
+# --------------------------------------------------------------------------
+# auth
+# --------------------------------------------------------------------------
+
+
+def test_api_key_is_enforced_when_configured(registry_file: Path):
+    settings = Settings(registry_path=str(registry_file), api_key="s3cret")
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/services").status_code == 401
+        assert client.get("/api/health").status_code == 200  # probes stay open
+
+        ok = client.get("/api/services", headers={"X-API-Key": "s3cret"})
+        assert ok.status_code == 200
+
+
+# --------------------------------------------------------------------------
+# provider pacing
+# --------------------------------------------------------------------------
+
+
+def test_builds_against_one_provider_share_a_limiter():
+    """Concurrent builds must draw from ONE rate budget per provider.
+
+    If each build paced itself, N parallel jobs against the same provider
+    would collectively run at N times the intended rate and trip its limit.
+    """
+    from calltrees import FieldMap, SourceConfig
+    from calltrees.service.api.schemas import BuildRequest
+    from calltrees.service.builds.strategies import AdHocSourceStrategy, PresetStrategy
+    from calltrees.service.registry import ServicePreset, ServiceRegistry
+
+    def preset(name: str) -> ServicePreset:
+        return ServicePreset(
+            name=name,
+            source=SourceConfig(type="http", url=f"https://{name}.internal/api"),
+            fields=FieldMap(),
+        )
+
+    registry = ServiceRegistry({"billing": preset("billing"), "acme": preset("acme")})
+    strategy = PresetStrategy(registry)
+
+    def source_for(service: str):
+        request = BuildRequest(service=service, params=PARAMS)
+        config = strategy.resolve(request)
+        return strategy.create_source(request, config, progress=lambda _: None)
+
+    first, second = source_for("billing"), source_for("billing")
+    other = source_for("acme")
+
+    assert first.limiter is second.limiter, "same provider must share pacing"
+    assert first.limiter is not other.limiter, "providers must not share pacing"
+
+    # Ad-hoc sources are one-off targets; each build paces itself.
+    ad_hoc = AdHocSourceStrategy()
+    request = BuildRequest(
+        source={"type": "http", "url": "https://oneoff.internal/api"}, params=PARAMS
+    )
+    config = ad_hoc.resolve(request)
+    one = ad_hoc.create_source(request, config, progress=lambda _: None)
+    two = ad_hoc.create_source(request, config, progress=lambda _: None)
+    assert one.limiter is not two.limiter

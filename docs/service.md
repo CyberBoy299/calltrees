@@ -1,0 +1,206 @@
+# calltrees service
+
+The FastAPI layer of `calltrees` (`calltrees.service`), plus a registry of
+the CDR services you query. It is orchestration over the analytical core —
+the core never imports from it.
+
+## Run it
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+
+cp config/services.example.json config/services.json   # then edit
+
+calltrees serve            # --port / --host / --registry to override defaults
+```
+
+Interactive API docs at `http://localhost:8000/docs`. (`calltrees serve` wraps
+`uvicorn calltrees.service.app:app`, which works too.)
+
+Tests:
+
+```bash
+pytest tests/test_api.py -q
+```
+
+## The service registry
+
+This is how you connect to your own systems. Each entry pairs **how to reach a
+service** (`source`) with **how that service names its fields** (`fields`) —
+which is the whole point, because your services return the same kind of rows
+under different key names.
+
+```json
+{
+  "services": {
+    "acme-cdr": {
+      "description": "Primary switch CDR export",
+      "source": {
+        "type": "http",
+        "url": "https://acme.internal/api/calls",
+        "headers": { "Authorization": "Bearer ${ACME_TOKEN}" },
+        "chunk_size": 50,
+        "numbers_key": "msisdns",
+        "records_key": "rows"
+      },
+      "fields": {
+        "call_id": "id",
+        "caller": "a_number",
+        "receiver": "b_number",
+        "start": "start_ts",
+        "end": "end_ts"
+      }
+    }
+  }
+}
+```
+
+- `${ENV_VAR}` in any string is substituted from the environment at startup, so
+  the file can be committed or mounted while tokens stay out of it. A missing
+  variable is a startup error, not a silent empty header.
+- `source` accepts every field of the library's `SourceConfig`: payload key
+  names (`numbers_key`, `role_key`, `role_values`, `since_key`, `until_key`,
+  `records_key`), pacing (`start_rate`, `max_rate`), `chunk_size`,
+  `max_workers`, `max_retries`, `timeout`.
+- Adding or re-pointing a service is a config change plus a restart. No rebuild.
+- If your service's payload differs more than key names can express, write a
+  `fetch_batch` (contract documented on `RemoteCallSource` in
+  `src/calltrees/sources/remote.py`) rather than bending the registry.
+
+The registry may be empty or absent — the API still accepts inline sources and
+uploaded records, which is how you try it before wiring anything real.
+
+## Rate limits: tuning a provider
+
+Requests per build scale as `layers x ceil(new_numbers / chunk_size)` — the
+builder expands breadth-first and every number is fetched at most once per
+build — so the knobs, in order of impact:
+
+- **`chunk_size`** — set it to the largest batch the provider accepts. Halving
+  request count beats any pacing tweak.
+- **`start_rate` / `max_rate`** (requests per second) — if the provider's
+  limit is *documented*, set `max_rate` just under it and `start_rate` close
+  to that: you get full speed with zero 429s. If it is *undocumented*, leave
+  headroom and let the AIMD limiter find the ceiling: it creeps up while
+  requests succeed and halves on every 429, with jittered backoff and
+  `Retry-After` honoured.
+- **`max_workers`** — parallel requests per build. Raise it only alongside
+  the rates; the limiter paces all workers globally, so extra workers beyond
+  the rate just wait.
+
+Pacing is shared **per provider across concurrent builds**: every job hitting
+the same preset draws from one limiter, so parallel builds cannot collectively
+exceed the provider's ceiling. Watch `source_stats` on a finished job
+(`requests`, `cache_hits`, `numbers_fetched`) to verify a provider is being
+queried as batched as you expect.
+
+## Configuration
+
+All environment variables, prefix `CALLTREES_`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CALLTREES_REGISTRY` | `config/services.json` | Path to the registry |
+| `CALLTREES_API_KEY` | unset | When set, every `/api` call needs `X-API-Key` (except `/api/health`) |
+| `CALLTREES_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
+| `CALLTREES_MAX_WORKERS` | `4` | Concurrent builds |
+| `CALLTREES_JOB_TTL_SECONDS` | `3600` | How long finished jobs are kept |
+| `CALLTREES_MAX_JOBS` | `200` | Cap on remembered jobs |
+
+## API
+
+A build runs in the background: `POST` returns a job, you poll it, then fetch
+the rendered result. Configuration problems (unknown service, bad parameters)
+come back from the `POST` itself as a 4xx, not as a job that fails later.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Liveness; never requires the API key |
+| `GET /api/services` | Configured services and their field mappings (no secrets) |
+| `POST /api/builds` | Start a build → `202 {id, status}` |
+| `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats |
+| `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html` |
+| `GET /api/builds/{id}/stream` | SSE progress |
+| `DELETE /api/builds/{id}` | Forget a job |
+
+A build names its data in exactly one of three ways:
+
+```jsonc
+// a configured service (the normal path)
+{ "service": "acme-cdr", "params": { ... } }
+
+// an ad-hoc target
+{ "source": { "type": "http", "url": "...", "records_key": "rows" }, "params": { ... } }
+
+// rows supplied inline, for exploring a dataset
+{ "records": [ { "call_id": "c1", ... } ], "params": { ... } }
+```
+
+`params` mirrors the library's `TreeParams` exactly — `time_stamp`,
+`time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`,
+`max_layers`, `minimal_call_length`, `fan_out_limit`. An optional `fields`
+object overrides the service's mapping for one request.
+
+Example:
+
+```bash
+curl -X POST localhost:8000/api/builds -H 'Content-Type: application/json' -d '{
+  "service": "acme-cdr",
+  "params": {
+    "time_stamp": "2026-07-20T12:00:00Z",
+    "time_difference_between_calls": 300,
+    "phone_numbers_expansion": ["+15550100001"],
+    "is_tree_up": true,
+    "max_layers": 4,
+    "minimal_call_length": 30
+  }
+}'
+```
+
+## Layout
+
+One package per responsibility; `app.py` is the composition root where they
+are wired together, and the only place objects are constructed.
+
+```
+src/calltrees/service/
+    app.py            composition root: settings -> registry -> jobs -> BuildService -> routers
+    settings.py       environment -> Settings
+    exceptions.py     service errors (JobNotFoundError, ResultNotReadyError)
+    registry/         the named CDR services
+        presets.py      ServicePreset -- one configured service
+        registry.py     ServiceRegistry -- lookup
+        loader.py       RegistryLoader -- services.json + ${ENV_VAR} -> registry
+    jobs/             background execution, knows nothing about builds
+        models.py       Job + JobStatus -- the entity, owns its state transitions
+        store.py        JobStore -- remembers jobs, bounds memory (TTL + cap)
+        executor.py     JobExecutor -- thread pool, queued -> running -> done/error
+    builds/           what a build is
+        strategies.py   one class per data source: preset / ad-hoc / inline records
+        resolver.py     BuildResolver -- picks the strategy a request calls for
+        renderer.py     ResultRenderer -- BuildResult + format -> body + content type
+        service.py      BuildService -- the facade the routes call
+    api/              everything FastAPI
+        schemas/        request/response models (names match the library's)
+        routes/         thin controllers: health, services, builds
+        dependencies.py Depends() providers -- routes never touch app.state
+        errors.py       exception -> HTTP status, in one place
+        security.py     optional X-API-Key middleware
+        streams.py      SSE progress stream
+```
+
+To support a new way of supplying calls, add a `SourceStrategy` in
+`builds/strategies.py` and register it in `BuildResolver.default()`; routes,
+jobs and rendering are untouched.
+
+## Known limits
+
+- **The job store is in-memory and single-process.** Run one worker
+  (`uvicorn` without `--workers`), or jobs created on one process will be
+  invisible to another. A shared store (Redis) is the fix if you outgrow that.
+- **Results live in memory** until they expire (`CALLTREES_JOB_TTL_SECONDS`)
+  or the cap (`CALLTREES_MAX_JOBS`) evicts them. Large forests held for a long
+  TTL cost memory.
+- **No cancellation.** `DELETE` forgets a job; a build already running finishes
+  in the background.

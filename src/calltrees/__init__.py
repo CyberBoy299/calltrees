@@ -27,18 +27,35 @@ __version__ = "1.0.0"
 from .builder import BuildResult, Forest, build_trees
 from .config import AppConfig, SourceConfig, load_config
 from .errors import (
-    CallTreesError, ConfigError, RateLimited, RecordError, SourceError,
+    CallTreesError,
+    ConfigError,
+    RateLimited,
+    RecordError,
+    SourceError,
 )
+from .factory import make_source
 from .linking import is_root_call, links, pivot, search_bounds
 from .metrics import ForestMetrics, measure
 from .models import (
-    DEFAULT_MAX_CALL_DURATION, Call, FieldMap, Lookup, TreeNode, TreeParams,
+    DEFAULT_MAX_CALL_DURATION,
+    Call,
+    FieldMap,
+    Lookup,
+    TreeNode,
+    TreeParams,
 )
 from .parsing import (
-    ParseReport, load_calls, normalize_number, parse_records, to_epoch,
+    ParseReport,
+    load_calls,
+    normalize_number,
+    parse_records,
+    to_epoch,
 )
 from .sources import (
-    AdaptiveLimiter, CallSource, LocalCallSource, RemoteCallSource,
+    AdaptiveLimiter,
+    CallSource,
+    LocalCallSource,
+    RemoteCallSource,
     http_json_fetcher,
 )
 
@@ -55,7 +72,7 @@ __all__ = [
     "load_calls", "parse_records", "normalize_number", "to_epoch", "ParseReport",
     # sources
     "CallSource", "LocalCallSource", "RemoteCallSource", "AdaptiveLimiter",
-    "http_json_fetcher",
+    "http_json_fetcher", "make_source",
     # metrics
     "measure", "ForestMetrics",
     # config

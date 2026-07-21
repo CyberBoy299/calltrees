@@ -54,7 +54,8 @@ python -m calltrees build --config job.json --max-layers 2   # flag wins
 
 The `*_key` fields describe your service's payload shape, so a differently
 named API needs no code change. If the shape differs more than that, write a
-`fetch_batch` — see `examples/service_adapter.py`.
+`fetch_batch` — the contract is documented on `RemoteCallSource` in
+`src/calltrees/sources/remote.py`.
 
 ### Credentials
 

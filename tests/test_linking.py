@@ -116,9 +116,9 @@ class TestRootWindow(unittest.TestCase):
 
 class TestSearchBounds(unittest.TestCase):
     def params(self, **kw):
-        base = dict(time_stamp=0, time_difference_between_calls=300,
-                    phone_numbers_expansion=["+1"], is_tree_up=True,
-                    max_layers=4, max_call_duration=3600)
+        base = {"time_stamp": 0, "time_difference_between_calls": 300,
+                    "phone_numbers_expansion": ["+1"], "is_tree_up": True,
+                    "max_layers": 4, "max_call_duration": 3600}
         base.update(kw)
         return TreeParams(**base)
 

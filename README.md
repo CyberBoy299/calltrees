@@ -4,9 +4,9 @@ Build **call trees** from call detail records (CDRs): chains of calls linked in
 time that either converge on a number — who fed into it — or diverge from one —
 how something spread outward.
 
-- **No dependencies.** Standard library only. Unzip and run on a bare Python 3.11.
 - **Offline by design.** The HTML output inlines everything; nothing fetches a CDN.
 - **Built for rate-limited services.** Batched, cached, adaptively paced.
+- **Library, CLI, HTTP service and web UI** in one repo, sharing one implementation.
 
 ```
 +15550100002 → +15550100001  [12:00:00-12:02:00, 120s]  #c001
@@ -17,12 +17,27 @@ how something spread outward.
     └── +15550100008 → +15550100005  [11:51:00-11:54:00, 180s]  #c007
 ```
 
-## Quick start
+## Install
+
+Once, from the repo root:
 
 ```bash
-python -m calltrees sample --out records.json
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
 
-python -m calltrees build records.json \
+That puts the `calltrees` command on your PATH; everything below runs by name,
+no flags or environment variables needed.
+
+## Running
+
+**The CLI** — build a tree from a file of records and open the result:
+
+```bash
+calltrees sample --out records.json      # synthetic data, to try it out
+
+calltrees build records.json \
     --time-stamp 2026-07-20T12:00:00Z \
     --window 300 \
     --seeds +15550100001 \
@@ -35,10 +50,25 @@ python -m calltrees build records.json \
 Open `trees.html` — an interactive tree, a timeline, and a table, in one
 self-contained file.
 
-Run the tests with no test runner installed:
+**The app** — the HTTP API plus the web UI:
 
 ```bash
-python run_tests.py
+cp config/services.example.json config/services.json   # once; point it at your providers
+
+calltrees serve                              # API on :8000, docs at /docs
+cd frontend && npm install && npm run dev    # UI on :5173 (npm install once)
+```
+
+**Everything in one go, docker:**
+
+```bash
+docker compose up --build      # UI on :8080, API proxied under /api
+```
+
+**The tests:**
+
+```bash
+pytest tests -q                # 163 tests: core + API
 ```
 
 ## The parameters
@@ -52,6 +82,7 @@ python run_tests.py
 | `max_layers` | Expansion **steps**. A tree has `max_layers + 1` tiers of calls. |
 | `minimal_call_length` | Drop calls shorter than this, seconds. |
 | `fan_out_limit` | Max children per node. Guards against hub numbers. |
+| `max_call_duration` | Longest plausible call, seconds. Bounds the fetch window. |
 
 ### How two calls link
 
@@ -94,7 +125,9 @@ or it is not.
 
 With no documented rate limit, `AdaptiveLimiter` uses **AIMD** — creep up while
 succeeding, halve on every 429 — the same control law TCP uses. It converges
-just under the real ceiling without being told what it is.
+just under the real ceiling without being told what it is. When the HTTP
+service runs several builds at once, all builds against the same provider share
+**one** limiter, so parallel jobs cannot collectively exceed its ceiling.
 
 ```python
 from calltrees import RemoteCallSource, AdaptiveLimiter, http_json_fetcher, build_trees
@@ -109,8 +142,9 @@ result = build_trees(source, params)
 ```
 
 If your service's payload differs, pass the `*_key` arguments to
-`http_json_fetcher`, or write your own `fetch_batch` — see
-`examples/service_adapter.py`.
+`http_json_fetcher`, or write your own `fetch_batch` — the contract is
+documented on `RemoteCallSource` in `src/calltrees/sources/remote.py`: take a
+list of numbers, return records for all of them, raise `RateLimited` on a 429.
 
 ## Output formats
 
@@ -144,22 +178,47 @@ print(render_text(build_trees(LocalCallSource(report.calls), params)))
 Long invocations belong in a file, not shell history:
 
 ```bash
-python -m calltrees validate job.json     # resolve and check, without running
-python -m calltrees build --config job.json --format html
+calltrees validate job.json     # resolve and check, without running
+calltrees build --config job.json --format html
 ```
 
 See `docs/configuration.md`.
 
-## The browser sandbox
+## Connecting your providers
 
-`web/sandbox.html` runs the same algorithm in JavaScript. Open it directly —
-no server, no Python — paste or load records, adjust parameters, see trees
-immediately. Useful for exploring a dataset before committing to a batch run,
-and for checking a field mapping.
+The FastAPI backend (`calltrees.service`) and the React frontend (`frontend/`)
+run calltrees on an internal network against your own CDR providers — see
+[Running](#running) above for the commands.
 
-`web/builder.js` is a **port** of the Python, kept behaviourally identical.
-`web/test_builder.js` (`node web/test_builder.js`) pins both to the same
-expectations. **If you change one, change the other.**
+**Providers are configuration, not code.** Each entry in `config/services.json`
+pairs how to reach a provider with how *that provider* names its fields, so
+several services returning the same kind of rows under different key names all
+work unchanged — and per-provider `chunk_size` / `start_rate` / `max_rate`
+tune the batching and pacing to each provider's rate limit:
+
+```json
+"billing-cdr": {
+  "source": {
+    "type": "http",
+    "url": "https://billing.internal/v2/cdr/search",
+    "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+    "chunk_size": 200, "start_rate": 4.0, "max_rate": 8.0
+  },
+  "fields": { "call_id": "cdr_ref", "caller": "calling_party",
+              "receiver": "called_party", "start": "connect_time",
+              "end": "disconnect_time" }
+}
+```
+
+`${ENV_VAR}` is substituted from the environment at startup, so tokens never
+live in the file. Adding or re-pointing a provider is a config edit plus a
+restart.
+
+Builds run as **async jobs**: `POST /api/builds` validates immediately and
+returns a job id; poll `GET /api/builds/{id}` (or subscribe to `/stream` for
+live progress), then fetch `/result?format=html|json|csv|dot|tree|unicode`.
+Interactive API docs at `/docs`. Details: `docs/service.md` and
+`frontend/README.md`.
 
 ## Known limits
 
@@ -183,8 +242,11 @@ src/calltrees/
     sources/       local, remote, adaptive rate limiting
     render/        text, json/csv/dot, html
     assets/        viewer.js + template.html (inlined into HTML output)
-tests/             unittest, no third-party runner
-web/               browser sandbox + the JS port
+    service/       FastAPI backend: registry, jobs, builds, api
+tests/             one pytest suite: core + HTTP API
+frontend/          React UI, talks only to the backend's /api
+config/            services.json — the registry of your CDR services
+docs/              why the design is the way it is
 ```
 
 `docs/architecture.md` explains why the boundaries fall where they do.

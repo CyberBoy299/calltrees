@@ -35,9 +35,12 @@ venv/
 .coverage
 htmlcov/
 
-# --- vendored wheels (populate locally, do not commit binaries) --------
-vendor/*.whl
-vendor/*.tar.gz
+# --- frontend ----------------------------------------------------------
+node_modules/
+
+# --- service -----------------------------------------------------------
+# The live registry names real hosts; only the example is committed.
+config/services.json
 
 # --- editors / os ------------------------------------------------------
 .vscode/

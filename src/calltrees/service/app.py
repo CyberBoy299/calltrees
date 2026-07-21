@@ -1,0 +1,84 @@
+"""The composition root.
+
+The one place objects are constructed and wired together: settings -> registry
+-> job store/executor -> BuildService -> middleware, error handlers, routers.
+Nothing here does work; every behaviour lives in the package that owns it
+(registry/, jobs/, builds/, api/). This file should stay boring.
+
+    uvicorn calltrees.service.app:app --host 0.0.0.0 --port 8000
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from calltrees import __version__
+
+from .api.errors import register_error_handlers
+from .api.routes import builds, health, services
+from .api.security import ApiKeyMiddleware
+from .builds import BuildResolver, BuildService, ResultRenderer
+from .jobs import JobExecutor, JobStore
+from .registry import RegistryLoader
+from .settings import Settings, get_settings
+
+__all__ = ["create_app", "app"]
+
+API_PREFIX = "/api"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        # Load the registry at startup so a malformed file fails fast and
+        # loudly, rather than on the first build request.
+        registry = RegistryLoader().load(settings.registry_path)
+        store = JobStore(max_jobs=settings.max_jobs, ttl_seconds=settings.job_ttl_seconds)
+        executor = JobExecutor(max_workers=settings.max_workers)
+
+        application.state.settings = settings
+        application.state.registry = registry
+        application.state.builds = BuildService(
+            resolver=BuildResolver.default(registry),
+            store=store,
+            executor=executor,
+            renderer=ResultRenderer(),
+        )
+        try:
+            yield
+        finally:
+            executor.shutdown()
+
+    application = FastAPI(
+        title="calltrees",
+        version=__version__,
+        summary="Build call trees from call detail records.",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    if settings.api_key:
+        application.add_middleware(ApiKeyMiddleware, api_key=settings.api_key)
+
+    register_error_handlers(application)
+
+    for router in (health.router, services.router, builds.router):
+        application.include_router(router, prefix=API_PREFIX)
+
+    return application
+
+
+app = create_app()

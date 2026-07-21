@@ -1,0 +1,72 @@
+{
+  "_comment": [
+    "The registry of CDR services this deployment can query.",
+    "Each entry pairs transport details (source) with THAT service's field",
+    "names (fields) -- which is how several services returning the same kind",
+    "of rows under different key names are handled without any code change.",
+    "",
+    "${ENV_VAR} anywhere in a string is substituted from the environment at",
+    "startup, so this file can be committed while tokens stay out of it.",
+    "",
+    "Copy to services.json and edit."
+  ],
+
+  "services": {
+    "acme-cdr": {
+      "description": "Primary switch CDR export",
+      "source": {
+        "type": "http",
+        "url": "https://acme.internal/api/calls",
+        "headers": { "Authorization": "Bearer ${ACME_TOKEN}" },
+        "chunk_size": 50,
+        "max_workers": 4,
+        "start_rate": 2.0,
+        "max_rate": 25.0,
+        "numbers_key": "msisdns",
+        "role_key": "direction",
+        "role_values": ["terminating", "originating"],
+        "since_key": "from_ts",
+        "until_key": "to_ts",
+        "records_key": "rows"
+      },
+      "fields": {
+        "call_id": "id",
+        "caller": "a_number",
+        "receiver": "b_number",
+        "start": "start_ts",
+        "end": "end_ts"
+      }
+    },
+
+    "billing-cdr": {
+      "description": "Billing warehouse - same rows, different names",
+      "source": {
+        "type": "http",
+        "url": "https://billing.internal/v2/cdr/search",
+        "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+        "chunk_size": 200,
+        "numbers_key": "subscribers",
+        "records_key": "data"
+      },
+      "fields": {
+        "call_id": "cdr_ref",
+        "caller": "calling_party",
+        "receiver": "called_party",
+        "start": "connect_time",
+        "end": "disconnect_time"
+      }
+    },
+
+    "local-sample": {
+      "description": "A local export on disk, for trying things out",
+      "source": { "type": "file", "path": "/data/records.json" },
+      "fields": {
+        "call_id": "call_id",
+        "caller": "caller",
+        "receiver": "receiver",
+        "start": "start_time",
+        "end": "end_time"
+      }
+    }
+  }
+}

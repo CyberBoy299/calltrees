@@ -7,7 +7,7 @@ source must agree with.
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from ..models import Call, Lookup
 

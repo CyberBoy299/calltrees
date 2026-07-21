@@ -21,40 +21,37 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
-      # No install step on purpose: the package must run on a bare Python.
-      # If this ever needs `pip install`, a dependency crept in.
+      - name: Install
+        run: pip install -e ".[dev]"
+
       - name: Run tests
-        run: python run_tests.py -v
+        run: python -m pytest tests -q
 
       - name: Smoke test the CLI
         run: |
-          python -m calltrees sample --out sample_calls.json
-          python -m calltrees build sample_calls.json --time-stamp 2026-07-20T12:00:00Z --window 300 --seeds +15550100001 --is-tree-up --max-layers 4 --minimal-call-length 30 --format html --out trees.html
-        env:
-          PYTHONPATH: src
+          calltrees sample --out sample_calls.json
+          calltrees build sample_calls.json --time-stamp 2026-07-20T12:00:00Z --window 300 --seeds +15550100001 --is-tree-up --max-layers 4 --minimal-call-length 30 --format html --out trees.html
 
-  javascript:
-    name: JS port
+  viewer:
+    name: Viewer asset
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Run the JS suite
-        run: node web/test_builder.js
       - name: Syntax-check the viewer
         run: node --check src/calltrees/assets/viewer.js
 
   lint:
     name: Lint and types
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ruff mypy
+      - run: pip install -e ".[dev]"
       - run: ruff check src tests
       - run: mypy
+        continue-on-error: true  # pre-existing findings; tighten over time

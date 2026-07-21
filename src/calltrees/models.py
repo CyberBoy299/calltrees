@@ -6,10 +6,11 @@ these without pulling in fetching, rendering, or the CLI.
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
-from typing import Any, Iterator, Sequence
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
 
 __all__ = [
     "Lookup", "FieldMap", "Call", "TreeNode", "TreeParams",
@@ -21,14 +22,14 @@ __all__ = [
 DEFAULT_MAX_CALL_DURATION = 4 * 3600.0
 
 
-class Lookup(str, Enum):
+class Lookup(StrEnum):
     """Which side of a call we are asking about, from the number's perspective."""
 
     TO = "to"      # calls this number received
     FROM = "from"  # calls this number placed
 
     @classmethod
-    def for_direction(cls, is_tree_up: bool) -> "Lookup":
+    def for_direction(cls, is_tree_up: bool) -> Lookup:
         """An up-tree walks backwards through received calls."""
         return cls.TO if is_tree_up else cls.FROM
 
@@ -86,7 +87,7 @@ class Call:
 
 
 def iso(epoch: float) -> str:
-    return datetime.fromtimestamp(epoch, timezone.utc).isoformat()
+    return datetime.fromtimestamp(epoch, UTC).isoformat()
 
 
 @dataclass
@@ -95,10 +96,10 @@ class TreeNode:
 
     call: Call
     layer: int
-    children: list["TreeNode"] = field(default_factory=list)
+    children: list[TreeNode] = field(default_factory=list)
     truncated: bool = False  # children were dropped by fan_out_limit
 
-    def walk(self) -> Iterator["TreeNode"]:
+    def walk(self) -> Iterator[TreeNode]:
         yield self
         for child in self.children:
             yield from child.walk()
@@ -109,7 +110,7 @@ class TreeNode:
     def depth(self) -> int:
         return 1 + max((child.depth() for child in self.children), default=0)
 
-    def leaves(self) -> Iterator["TreeNode"]:
+    def leaves(self) -> Iterator[TreeNode]:
         for node in self.walk():
             if not node.children:
                 yield node
