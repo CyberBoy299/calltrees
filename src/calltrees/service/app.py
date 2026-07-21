@@ -12,9 +12,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from calltrees import __version__
 
@@ -77,6 +79,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     for router in (health.router, services.router, builds.router):
         application.include_router(router, prefix=API_PREFIX)
+
+    # Serve the built UI from the same process, when it exists: one port, one
+    # origin, no CORS. Routes above win; everything else falls through here.
+    frontend = Path(settings.frontend_dir)
+    if frontend.is_dir():
+        application.mount("/", StaticFiles(directory=frontend, html=True), name="ui")
 
     return application
 

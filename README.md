@@ -50,13 +50,20 @@ calltrees build records.json \
 Open `trees.html` — an interactive tree, a timeline, and a table, in one
 self-contained file.
 
-**The app** — the HTTP API plus the web UI:
+**The app** — one process serves the API *and* the web UI:
 
 ```bash
 cp config/services.example.json config/services.json   # once; point it at your providers
+cd frontend && npm install && npm run build && cd ..   # once; builds the UI
 
-calltrees serve                              # API on :8000, docs at /docs
-cd frontend && npm install && npm run dev    # UI on :5173 (npm install once)
+calltrees serve        # UI + API on :8000, API docs at /docs
+```
+
+For frontend development with hot reload, run vite alongside instead:
+
+```bash
+calltrees serve                              # API on :8000
+cd frontend && npm run dev                   # UI on :5173, proxies /api
 ```
 
 **Everything in one go, docker:**

@@ -18,6 +18,10 @@ calltrees serve            # --port / --host / --registry to override defaults
 Interactive API docs at `http://localhost:8000/docs`. (`calltrees serve` wraps
 `uvicorn calltrees.service.app:app`, which works too.)
 
+If a built frontend exists (`cd frontend && npm run build`, or set
+`CALLTREES_FRONTEND` to its `dist/`), the same process serves the UI at `/` —
+one port, one origin, no CORS, and an API key never blocks the UI itself.
+
 Tests:
 
 ```bash

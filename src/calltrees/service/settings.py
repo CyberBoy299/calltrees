@@ -28,6 +28,9 @@ def _split(raw: str) -> list[str]:
 class Settings:
     # Path to the JSON registry of named CDR services.
     registry_path: str = "config/services.json"
+    # Built frontend to serve at "/". Ignored when the directory does not
+    # exist (dev mode: vite serves the UI itself and proxies /api here).
+    frontend_dir: str = "frontend/dist"
     # When set, every /api request must carry this in X-API-Key.
     api_key: str | None = None
     # Browser origins allowed to call the API. "*" is fine on a closed network.
@@ -42,6 +45,7 @@ class Settings:
     def from_env(cls) -> Settings:
         return cls(
             registry_path=_env("REGISTRY", "config/services.json"),
+            frontend_dir=_env("FRONTEND", "frontend/dist"),
             api_key=_env("API_KEY") or None,
             cors_origins=_split(_env("CORS_ORIGINS", "*")) or ["*"],
             max_workers=int(_env("MAX_WORKERS", "4")),

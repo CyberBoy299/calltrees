@@ -379,3 +379,36 @@ def test_builds_against_one_provider_share_a_limiter():
     one = ad_hoc.create_source(request, config, progress=lambda _: None)
     two = ad_hoc.create_source(request, config, progress=lambda _: None)
     assert one.limiter is not two.limiter
+
+
+# --------------------------------------------------------------------------
+# serving the UI
+# --------------------------------------------------------------------------
+
+
+def test_backend_serves_the_built_ui_when_present(registry_file: Path, tmp_path: Path):
+    """`calltrees serve` alone gives API + UI on one port, once the UI is built."""
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html><body>calltrees ui</body></html>")
+
+    settings = Settings(registry_path=str(registry_file), frontend_dir=str(dist))
+    with TestClient(create_app(settings)) as client:
+        page = client.get("/")
+        assert page.status_code == 200
+        assert "calltrees ui" in page.text
+        # the API still wins under /api
+        assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_api_key_never_blocks_the_ui(registry_file: Path, tmp_path: Path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html></html>")
+
+    settings = Settings(
+        registry_path=str(registry_file), frontend_dir=str(dist), api_key="s3cret"
+    )
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/").status_code == 200          # UI open
+        assert client.get("/api/services").status_code == 401  # API guarded

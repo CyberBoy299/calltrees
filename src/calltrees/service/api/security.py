@@ -28,7 +28,14 @@ class ApiKeyMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.url.path in self._public_paths or request.method == "OPTIONS":
+        path = request.url.path
+        # Only the API is guarded; the served UI and its assets stay open
+        # (the UI itself sends the key with every /api call).
+        if (
+            not path.startswith("/api")
+            or path in self._public_paths
+            or request.method == "OPTIONS"
+        ):
             return await call_next(request)
         if request.headers.get("X-API-Key") != self._api_key:
             return JSONResponse(
