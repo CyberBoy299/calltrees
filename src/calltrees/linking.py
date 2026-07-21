@@ -52,20 +52,22 @@ def pivot(call: Call, is_tree_up: bool) -> str:
     return call.caller if is_tree_up else call.receiver
 
 
-def is_root_call(call: Call, anchor: float, window: float) -> bool:
-    """Roots are seed calls whose interval overlaps [anchor +/- window].
+def is_root_call(call: Call, start: float, end: float) -> bool:
+    """Roots are seed calls whose interval overlaps [start, end].
 
-    The anchor is an instant, not a range, so this is the natural reading of
-    "the calls happening around time_stamp".
+    A wide range naturally admits several unrelated calls as roots -- several
+    trees per seed, not one -- which is exactly the point of a range search.
     """
-    return call.start <= anchor + window and call.end >= anchor - window
+    return call.start <= end and call.end >= start
 
 
-def search_bounds(params: TreeParams, anchor: float) -> tuple[float, float]:
+def search_bounds(params: TreeParams, start: float, end: float) -> tuple[float, float]:
     """The widest time range any call in the forest can occupy.
 
     Each expansion step reaches back at most (window + longest call), and the
-    call found there may itself have started a full duration earlier.
+    call found there may itself have started a full duration earlier. This
+    reach is driven by time_difference_between_calls alone -- the search range
+    only sets where that reach starts from.
 
     Computing this ONCE up front is what lets every fetch share identical
     bounds, which in turn makes the per-number cache exact: a number is either
@@ -75,5 +77,5 @@ def search_bounds(params: TreeParams, anchor: float) -> tuple[float, float]:
     window = float(params.time_difference_between_calls)
     reach = params.max_layers * (window + params.max_call_duration) + params.max_call_duration
     if params.is_tree_up:
-        return anchor - window - reach, anchor + window
-    return anchor - window, anchor + window + reach
+        return start - reach, end
+    return start, end + reach

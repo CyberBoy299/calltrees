@@ -61,7 +61,7 @@ def render_tree(
 def _render_forest(forest: Forest, direction: str, style: str) -> str:
     header = f"=== {forest.seed}  [{direction}]  {len(forest.trees)} tree(s) ==="
     if not forest.trees:
-        return header + "\n  (no calls anchored at this timestamp)"
+        return header + "\n  (no calls in this time range)"
     body = "\n\n".join("\n".join(render_tree(t, style=style)) for t in forest.trees)
     return f"{header}\n{body}\n  -- {forest.size()} call(s), depth {forest.depth()}"
 

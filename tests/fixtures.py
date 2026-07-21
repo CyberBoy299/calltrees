@@ -56,8 +56,11 @@ SINK = number(1)
 
 
 def up_params(**overrides) -> TreeParams:
+    # start/end reproduce the old anchor +/- window band exactly, so every
+    # test pinned against ANCHOR_ISO keeps its original meaning.
     defaults = {
-        "time_stamp": ANCHOR_ISO,
+        "start_time": at(-5),
+        "end_time": at(5),
         "time_difference_between_calls": 300,
         "phone_numbers_expansion": [SINK],
         "is_tree_up": True,

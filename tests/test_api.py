@@ -25,7 +25,8 @@ from calltrees.service.settings import Settings
 ANCHOR = "2026-07-20T12:00:00Z"
 SEED = "+15550100001"
 PARAMS = {
-    "time_stamp": ANCHOR,
+    "start_time": "2026-07-20T11:55:00Z",
+    "end_time": "2026-07-20T12:05:00Z",
     "time_difference_between_calls": 300,
     "phone_numbers_expansion": [SEED],
     "is_tree_up": True,
@@ -188,12 +189,13 @@ def test_build_from_inline_records(client: TestClient, records):
 def test_down_tree_walks_the_other_way(client: TestClient):
     """Seeded at the cascade's origin, a down-tree follows it forward.
 
-    The anchor has to sit on the origin call (11:30-11:38), not on the
-    up-tree's anchor -- root calls are those overlapping anchor +/- window.
+    The range has to cover the origin call (11:30-11:38), not the up-tree's
+    range -- root calls are those overlapping [start_time, end_time].
     """
     params = {
         **PARAMS,
-        "time_stamp": "2026-07-20T11:34:00Z",
+        "start_time": "2026-07-20T11:29:00Z",
+        "end_time": "2026-07-20T11:39:00Z",
         "is_tree_up": False,
         "phone_numbers_expansion": ["+15550100009"],
     }

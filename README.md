@@ -38,7 +38,8 @@ no flags or environment variables needed.
 calltrees sample --out records.json      # synthetic data, to try it out
 
 calltrees build records.json \
-    --time-stamp 2026-07-20T12:00:00Z \
+    --start-time 2026-07-20T11:55:00Z \
+    --end-time 2026-07-20T12:05:00Z \
     --window 300 \
     --seeds +15550100001 \
     --is-tree-up \
@@ -56,8 +57,11 @@ self-contained file.
 cp config/services.example.json config/services.json   # once; point it at your providers
 cd frontend && npm install && npm run build && cd ..   # once; builds the UI
 
-calltrees serve        # UI + API on :8000, API docs at /docs
+calltrees               # UI + API on :8000, API docs at /docs
 ```
+
+Bare `calltrees` is shorthand for `calltrees serve`; use the long form for
+flags (`--port`, `--host`, `--registry`).
 
 For frontend development with hot reload, run vite alongside instead:
 
@@ -82,8 +86,8 @@ pytest tests -q                # 163 tests: core + API
 
 | Parameter | Meaning |
 |---|---|
-| `time_stamp` | Anchor instant. Root calls are those overlapping `anchor ± window`. |
-| `time_difference_between_calls` | Linking window, seconds. |
+| `start_time`, `end_time` | Search range. Root calls are those overlapping `[start_time, end_time]`. A wide range can surface several unrelated trees per seed, not just one. |
+| `time_difference_between_calls` | Linking window, seconds — the max gap between consecutive calls in a chain. Independent of the range: it does not widen or narrow root search, and the range does not loosen it. |
 | `phone_numbers_expansion` | Seed numbers: tree **sinks** when up, **sources** when down. |
 | `is_tree_up` | `true` = many callers → one (backwards). `false` = one → many (forwards). |
 | `max_layers` | Expansion **steps**. A tree has `max_layers + 1` tiers of calls. |
@@ -170,7 +174,8 @@ from calltrees.render import render_text
 
 report = load_calls("records.json", minimal_call_length=30)
 params = TreeParams(
-    time_stamp="2026-07-20T12:00:00Z",
+    start_time="2026-07-20T11:55:00Z",
+    end_time="2026-07-20T12:05:00Z",
     time_difference_between_calls=300,
     phone_numbers_expansion=["+15550100001"],
     is_tree_up=True,

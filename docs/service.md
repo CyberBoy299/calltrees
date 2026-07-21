@@ -12,7 +12,8 @@ pip install -e .
 
 cp config/services.example.json config/services.json   # then edit
 
-calltrees serve            # --port / --host / --registry to override defaults
+calltrees                  # bare = `calltrees serve`
+calltrees serve --port 9000 --registry /etc/calltrees/services.json   # overrides
 ```
 
 Interactive API docs at `http://localhost:8000/docs`. (`calltrees serve` wraps
@@ -141,10 +142,15 @@ A build names its data in exactly one of three ways:
 { "records": [ { "call_id": "c1", ... } ], "params": { ... } }
 ```
 
-`params` mirrors the library's `TreeParams` exactly — `time_stamp`,
+`params` mirrors the library's `TreeParams` exactly — `start_time`, `end_time`,
 `time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`,
 `max_layers`, `minimal_call_length`, `fan_out_limit`. An optional `fields`
 object overrides the service's mapping for one request.
+
+`start_time`/`end_time` bound the search: a root is any call overlapping that
+range, so a wide range can return several unrelated trees per seed rather than
+one. `time_difference_between_calls` is unrelated to the range — it is the
+max gap allowed between consecutive calls in a chain, reapplied at every hop.
 
 Example:
 
@@ -152,7 +158,8 @@ Example:
 curl -X POST localhost:8000/api/builds -H 'Content-Type: application/json' -d '{
   "service": "acme-cdr",
   "params": {
-    "time_stamp": "2026-07-20T12:00:00Z",
+    "start_time": "2026-07-20T11:55:00Z",
+    "end_time": "2026-07-20T12:05:00Z",
     "time_difference_between_calls": 300,
     "phone_numbers_expansion": ["+15550100001"],
     "is_tree_up": true,

@@ -6,7 +6,8 @@
  */
 
 export const DEFAULT_PARAMS = {
-  time_stamp: '2026-07-20T12:00:00Z',
+  start_time: '2026-07-20T11:55:00Z',
+  end_time: '2026-07-20T12:05:00Z',
   time_difference_between_calls: 300,
   phone_numbers_expansion: '+15550100001',
   is_tree_up: true,
@@ -18,7 +19,8 @@ export const DEFAULT_PARAMS = {
 /** Form state (strings) -> the API's params object. */
 export function toApiParams(form) {
   const params = {
-    time_stamp: form.time_stamp,
+    start_time: form.start_time,
+    end_time: form.end_time,
     time_difference_between_calls: Number(form.time_difference_between_calls),
     phone_numbers_expansion: form.phone_numbers_expansion
       .split(/[\s,]+/)
@@ -48,17 +50,34 @@ export default function ParamsForm({ value, onChange, disabled }) {
     <section className="panel">
       <h2>Parameters</h2>
 
-      <label className="field">
-        <span>Anchor time</span>
-        <input
-          type="text"
-          value={value.time_stamp}
-          onChange={set('time_stamp')}
-          placeholder="2026-07-20T12:00:00Z"
-          disabled={disabled}
-        />
-        <small>ISO 8601 or epoch seconds. No zone means UTC.</small>
-      </label>
+      <div className="row">
+        <label className="field">
+          <span>Start time</span>
+          <input
+            type="text"
+            value={value.start_time}
+            onChange={set('start_time')}
+            placeholder="2026-07-20T11:55:00Z"
+            disabled={disabled}
+          />
+        </label>
+
+        <label className="field">
+          <span>End time</span>
+          <input
+            type="text"
+            value={value.end_time}
+            onChange={set('end_time')}
+            placeholder="2026-07-20T12:05:00Z"
+            disabled={disabled}
+          />
+        </label>
+      </div>
+      <small>
+        ISO 8601 or epoch seconds, no zone means UTC. Root calls are any call
+        overlapping this range -- a wide range can surface several unrelated
+        trees, not just one.
+      </small>
 
       <label className="field">
         <span>Seed numbers</span>
@@ -82,6 +101,7 @@ export default function ParamsForm({ value, onChange, disabled }) {
             onChange={set('time_difference_between_calls')}
             disabled={disabled}
           />
+          <small>Max gap between chained calls. Independent of the range above.</small>
         </label>
 
         <label className="field">

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from calltrees import ConfigError, load_config
-from calltrees.cli import EXIT_ERROR, EXIT_OK, EXIT_USAGE, main
+from calltrees.cli import EXIT_ERROR, EXIT_OK, EXIT_USAGE, _default_argv, main
 from calltrees.sampledata import build_sample
 
 
@@ -31,7 +31,8 @@ class CliBase(unittest.TestCase):
 
     def build_args(self, *extra) -> list[str]:
         return ["build", str(self.records),
-                "--time-stamp", "2026-07-20T12:00:00Z",
+                "--start-time", "2026-07-20T11:55:00Z",
+                "--end-time", "2026-07-20T12:05:00Z",
                 "--window", "300",
                 "--seeds", "+15550100001",
                 "--is-tree-up",
@@ -67,7 +68,8 @@ class TestBuild(CliBase):
 
     def test_direction_flag(self):
         code, out, _ = self.run_cli(
-            "build", str(self.records), "--time-stamp", "2026-07-20T11:30:00Z",
+            "build", str(self.records), "--start-time", "2026-07-20T11:25:00Z",
+            "--end-time", "2026-07-20T11:35:00Z",
             "--window", "300", "--seeds", "+15550100009", "--is-tree-down",
             "--max-layers", "4", "--minimal-call-length", "30")
         self.assertEqual(code, EXIT_OK)
@@ -80,12 +82,13 @@ class TestBuild(CliBase):
     def test_missing_required_flags(self):
         code, _, err = self.run_cli("build", str(self.records))
         self.assertEqual(code, EXIT_USAGE)
-        self.assertIn("--time-stamp", err)
+        self.assertIn("--start-time", err)
 
     def test_missing_file(self):
         code, _, err = self.run_cli(*[
             "build", str(self.path / "nope.json"),
-            "--time-stamp", "2026-07-20T12:00:00Z",
+            "--start-time", "2026-07-20T11:55:00Z",
+            "--end-time", "2026-07-20T12:05:00Z",
             "--window", "300", "--seeds", "+1"])
         self.assertEqual(code, EXIT_ERROR)
         self.assertIn("no such file", err)
@@ -109,7 +112,8 @@ class TestSample(CliBase):
 class TestConfig(CliBase):
     def write_config(self, **overrides) -> Path:
         payload = {
-            "time_stamp": "2026-07-20T12:00:00Z",
+            "start_time": "2026-07-20T11:55:00Z",
+            "end_time": "2026-07-20T12:05:00Z",
             "time_difference_between_calls": 300,
             "phone_numbers_expansion": ["+15550100001"],
             "is_tree_up": True,
@@ -145,7 +149,7 @@ class TestConfig(CliBase):
 
     def test_missing_key_rejected(self):
         target = self.path / "bad.json"
-        target.write_text(json.dumps({"time_stamp": "x"}), encoding="utf-8")
+        target.write_text(json.dumps({"start_time": "x"}), encoding="utf-8")
         with self.assertRaises(ConfigError):
             load_config(target)
 
@@ -171,13 +175,25 @@ class TestFieldMapping(CliBase):
         target = self.path / "renamed.json"
         target.write_text(json.dumps(renamed), encoding="utf-8")
         code, out, _ = self.run_cli(
-            "build", str(target), "--time-stamp", "2026-07-20T12:00:00Z",
+            "build", str(target), "--start-time", "2026-07-20T11:55:00Z",
+            "--end-time", "2026-07-20T12:05:00Z",
             "--window", "300", "--seeds", "+15550100001", "--is-tree-up",
             "--field-call-id", "id", "--field-caller", "a",
             "--field-receiver", "b", "--field-start", "begin",
             "--field-end", "finish")
         self.assertEqual(code, EXIT_OK)
         self.assertIn("#z1", out)
+
+
+class TestDefaultCommand(unittest.TestCase):
+    """Bare `calltrees` must mean `calltrees serve`; anything else parses as given."""
+
+    def test_empty_invocation_defaults_to_serve(self):
+        self.assertEqual(_default_argv([]), ["serve"])
+
+    def test_arguments_pass_through_untouched(self):
+        self.assertEqual(_default_argv(["build", "x.json"]), ["build", "x.json"])
+        self.assertEqual(_default_argv(["-h"]), ["-h"])
 
 
 if __name__ == "__main__":

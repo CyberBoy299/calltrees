@@ -3,16 +3,17 @@
 Flags override the config file, which overrides defaults.
 
 ```bash
-python -m calltrees validate job.json          # check without running
-python -m calltrees build --config job.json
-python -m calltrees build --config job.json --max-layers 2   # flag wins
+calltrees validate job.json          # check without running
+calltrees build --config job.json
+calltrees build --config job.json --max-layers 2   # flag wins
 ```
 
 ## A file source
 
 ```json
 {
-  "time_stamp": "2026-07-20T12:00:00Z",
+  "start_time": "2026-07-20T11:55:00Z",
+  "end_time": "2026-07-20T12:05:00Z",
   "time_difference_between_calls": 300,
   "phone_numbers_expansion": ["+15550100001"],
   "is_tree_up": true,
@@ -29,7 +30,8 @@ python -m calltrees build --config job.json --max-layers 2   # flag wins
 
 ```json
 {
-  "time_stamp": "2026-07-20T12:00:00Z",
+  "start_time": "2026-07-20T11:55:00Z",
+  "end_time": "2026-07-20T12:05:00Z",
   "time_difference_between_calls": 300,
   "phone_numbers_expansion": ["+15550100001"],
   "is_tree_up": true,
@@ -106,5 +108,5 @@ boundary is missed. Four hours is a safe default for voice.
 `--verbose` reports progress to **stderr**, so stdout stays clean for piping:
 
 ```bash
-python -m calltrees build --config job.json --format json --verbose > trees.json
+calltrees build --config job.json --format json --verbose > trees.json
 ```

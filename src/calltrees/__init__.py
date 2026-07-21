@@ -1,14 +1,16 @@
 """calltrees -- build call trees from call detail records.
 
-Given seed numbers and an anchor time, link calls into trees that either
+Given seed numbers and a time range, link calls into trees that either
 converge on a number (who fed into it) or diverge from one (how it spread).
+A wide range can surface several unrelated trees per seed, not just one.
 
     from calltrees import TreeParams, build_trees, LocalCallSource, load_calls
     from calltrees.render import render_text
 
     report = load_calls("records.json", minimal_call_length=30)
     params = TreeParams(
-        time_stamp="2026-07-20T12:00:00Z",
+        start_time="2026-07-20T11:55:00Z",
+        end_time="2026-07-20T12:05:00Z",
         time_difference_between_calls=300,
         phone_numbers_expansion=["+15550100001"],
         is_tree_up=True,

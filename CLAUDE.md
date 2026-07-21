@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`calltrees` builds **call trees** from call detail records (CDRs): chains of calls linked in time that either converge on a number (up-tree, "who fed into it") or diverge from one (down-tree, "how it spread"). Given seed numbers and an anchor time, it links calls into trees and renders them as text, JSON, CSV, DOT, or a self-contained interactive HTML page.
+`calltrees` builds **call trees** from call detail records (CDRs): chains of calls linked in time that either converge on a number (up-tree, "who fed into it") or diverge from one (down-tree, "how it spread"). Given seed numbers and a `start_time`/`end_time` search range, it links calls into trees and renders them as text, JSON, CSV, DOT, or a self-contained interactive HTML page. A wide range can surface several unrelated trees per seed, not just one.
 
 It ships as one Python package plus a UI: the **library + CLI + FastAPI service** (`src/calltrees`, with the HTTP layer under `calltrees.service`) and a **React frontend** (`frontend/`). Python dependencies live in `requirements.txt` (fastapi, uvicorn, pydantic); dev/test tools in `requirements-dev.txt`.
 
@@ -25,14 +25,15 @@ node --check src/calltrees/assets/viewer.js   # syntax-check the viewer
 
 # CLI
 calltrees sample --out records.json
-calltrees build records.json --time-stamp 2026-07-20T12:00:00Z \
-    --window 300 --seeds +15550100001 --is-tree-up --max-layers 4 \
-    --minimal-call-length 30 --format html --out trees.html
+calltrees build records.json --start-time 2026-07-20T11:55:00Z \
+    --end-time 2026-07-20T12:05:00Z --window 300 --seeds +15550100001 \
+    --is-tree-up --max-layers 4 --minimal-call-length 30 \
+    --format html --out trees.html
 calltrees validate job.json      # resolve+check a config, no run
 
 # Backend (registry defaults to config/services.json; --registry to override)
 cp config/services.example.json config/services.json   # then edit
-calltrees serve                  # :8000, /docs for API docs
+calltrees                        # bare = `calltrees serve`: :8000, /docs for API docs
 
 # Frontend
 cd frontend && npm install && npm run dev      # :5173, proxies /api to :8000

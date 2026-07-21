@@ -103,45 +103,54 @@ class TestEitherAnchorReduction(unittest.TestCase):
 
 
 class TestRootWindow(unittest.TestCase):
+    """Bounds mirror an anchor(1000) +/- window(300) band: [700, 1300]."""
+
     def test_overlapping_anchor_is_a_root(self):
-        self.assertTrue(is_root_call(call("r", "A", "B", 900, 1100), 1000, 300))
+        self.assertTrue(is_root_call(call("r", "A", "B", 900, 1100), 700, 1300))
 
     def test_just_inside_window(self):
-        self.assertTrue(is_root_call(call("r", "A", "B", 1290, 1299), 1000, 300))
+        self.assertTrue(is_root_call(call("r", "A", "B", 1290, 1299), 700, 1300))
 
     def test_just_outside_window(self):
-        self.assertFalse(is_root_call(call("r", "A", "B", 1301, 1400), 1000, 300))
-        self.assertFalse(is_root_call(call("r", "A", "B", 500, 699), 1000, 300))
+        self.assertFalse(is_root_call(call("r", "A", "B", 1301, 1400), 700, 1300))
+        self.assertFalse(is_root_call(call("r", "A", "B", 500, 699), 700, 1300))
+
+    def test_wide_range_admits_unrelated_calls_as_separate_roots(self):
+        """The whole point of a range: many unconnected calls can all be roots."""
+        early = call("r1", "A", "B", 0, 10)
+        late = call("r2", "C", "D", 900, 910)
+        self.assertTrue(is_root_call(early, 0, 1000))
+        self.assertTrue(is_root_call(late, 0, 1000))
 
 
 class TestSearchBounds(unittest.TestCase):
     def params(self, **kw):
-        base = {"time_stamp": 0, "time_difference_between_calls": 300,
+        base = {"start_time": 0, "end_time": 0, "time_difference_between_calls": 300,
                     "phone_numbers_expansion": ["+1"], "is_tree_up": True,
                     "max_layers": 4, "max_call_duration": 3600}
         base.update(kw)
         return TreeParams(**base)
 
     def test_up_reaches_backwards_only(self):
-        since, until = search_bounds(self.params(), anchor=0)
+        since, until = search_bounds(self.params(), start=-300, end=300)
         self.assertEqual(until, 300)
         self.assertLess(since, -4 * 3600)
 
     def test_down_reaches_forwards_only(self):
-        since, until = search_bounds(self.params(is_tree_up=False), anchor=0)
+        since, until = search_bounds(self.params(is_tree_up=False), start=-300, end=300)
         self.assertEqual(since, -300)
         self.assertGreater(until, 4 * 3600)
 
     def test_reach_grows_with_layers(self):
-        shallow, _ = search_bounds(self.params(max_layers=1), 0)
-        deep, _ = search_bounds(self.params(max_layers=10), 0)
+        shallow, _ = search_bounds(self.params(max_layers=1), 0, 0)
+        deep, _ = search_bounds(self.params(max_layers=10), 0, 0)
         self.assertLess(deep, shallow)
 
     def test_bounds_cover_a_real_chain(self):
         """A chain at the maximum allowed spacing must fall inside the bounds."""
         params = self.params(max_layers=3, time_difference_between_calls=300,
                              max_call_duration=600)
-        since, _ = search_bounds(params, anchor=0)
+        since, _ = search_bounds(params, 0, 0)
         # worst case: each step back is a full window plus a full-length call
         earliest = -3 * (300 + 600) - 600
         self.assertLessEqual(since, earliest)

@@ -69,9 +69,9 @@ class AppConfig:
 
 
 _PARAM_KEYS = {
-    "time_stamp", "time_difference_between_calls", "phone_numbers_expansion",
-    "is_tree_up", "max_layers", "minimal_call_length", "fan_out_limit",
-    "max_call_duration",
+    "start_time", "end_time", "time_difference_between_calls",
+    "phone_numbers_expansion", "is_tree_up", "max_layers",
+    "minimal_call_length", "fan_out_limit", "max_call_duration",
 }
 
 
@@ -93,13 +93,14 @@ def load_config(path: str | Path) -> AppConfig:
     if unknown:
         raise ConfigError(f"unknown config key(s): {', '.join(sorted(unknown))}")
 
-    missing = {"time_stamp", "time_difference_between_calls",
+    missing = {"start_time", "end_time", "time_difference_between_calls",
                "phone_numbers_expansion"} - set(raw)
     if missing:
         raise ConfigError(f"config is missing: {', '.join(sorted(missing))}")
 
     params = TreeParams(
-        time_stamp=raw["time_stamp"],
+        start_time=raw["start_time"],
+        end_time=raw["end_time"],
         time_difference_between_calls=float(raw["time_difference_between_calls"]),
         phone_numbers_expansion=list(raw["phone_numbers_expansion"]),
         is_tree_up=bool(raw.get("is_tree_up", True)),

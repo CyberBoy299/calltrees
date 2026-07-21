@@ -24,11 +24,16 @@ FormatName = Literal["tree", "unicode", "json", "csv", "dot", "html"]
 class BuildParams(BaseModel):
     """The analysis inputs -- one-to-one with calltrees.TreeParams."""
 
-    time_stamp: str | float = Field(
-        ..., description="Anchor instant: ISO 8601 or epoch seconds"
+    start_time: str | float = Field(
+        ..., description="Range start: ISO 8601 or epoch seconds"
+    )
+    end_time: str | float = Field(
+        ..., description="Range end: ISO 8601 or epoch seconds"
     )
     time_difference_between_calls: float = Field(
-        ..., ge=0, description="Linking window, in seconds"
+        ..., ge=0,
+        description="Max gap between consecutive calls in a chain, seconds "
+                    "(independent of the start_time/end_time range)",
     )
     phone_numbers_expansion: list[str] = Field(
         ..., min_length=1, description="Seed numbers: sinks when up, sources when down"

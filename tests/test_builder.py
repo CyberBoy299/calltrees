@@ -8,6 +8,7 @@ from calltrees import ConfigError, build_trees
 
 from .fixtures import (
     ALL_RECORDS,
+    at,
     children_of,
     ids,
     number,
@@ -86,6 +87,25 @@ class TestDecoys(unittest.TestCase):
         self.assertNotIn("d004", self.found)
 
 
+class TestTimeRangeManyTrees(unittest.TestCase):
+    """A wide range surfaces every unrelated root within it -- many trees, not one.
+
+    d003 is deliberately far outside the default 5-minute band (it is the
+    "off-anchor" decoy in TestDecoys) but is still a genuine call into the
+    seed. Widening the range must turn it into a real third tree, not merge
+    it into an existing one or drop it -- the search range and the linking
+    window are independent knobs.
+    """
+
+    def test_widening_the_range_adds_a_tree(self):
+        narrow = build_trees(source_for(), up_params())
+        self.assertEqual(len(narrow.forests[0].trees), 2)
+
+        wide = build_trees(source_for(), up_params(start_time=at(-185), end_time=at(5)))
+        self.assertEqual(len(wide.forests[0].trees), 3)
+        self.assertIn("d003", ids(wide))
+
+
 class TestLayerCap(unittest.TestCase):
     def test_one_layer(self):
         result = build_trees(source_for(), up_params(max_layers=1))
@@ -104,7 +124,8 @@ class TestLayerCap(unittest.TestCase):
 class TestDirection(unittest.TestCase):
     def setUp(self):
         self.result = build_trees(source_for(), up_params(
-            time_stamp="2026-07-20T11:30:00Z",
+            start_time=at(-35),
+            end_time=at(-25),
             phone_numbers_expansion=[number(9)],
             is_tree_up=False,
         ))
@@ -119,7 +140,8 @@ class TestDirection(unittest.TestCase):
 
     def test_layer_cap_still_governs(self):
         capped = build_trees(source_for(), up_params(
-            time_stamp="2026-07-20T11:30:00Z",
+            start_time=at(-35),
+            end_time=at(-25),
             phone_numbers_expansion=[number(9)],
             is_tree_up=False,
             max_layers=3,

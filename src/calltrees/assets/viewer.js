@@ -233,7 +233,7 @@
       : "Converging — many callers into one number, walking backwards in time.";
 
     $(".chips").innerHTML = [
-      ["anchor", M.anchor], ["window", dur(M.window)],
+      ["range", M.start_time + " → " + M.end_time], ["window", dur(M.window)],
       ["max layers", M.max_layers], ["min call", dur(M.minimal_call_length)],
       ["direction", M.direction === "down" ? "one → many" : "many → one"]
     ].filter(function (kv) { return kv[1] !== undefined; })
@@ -326,7 +326,7 @@
         var box = document.createElement("div");
         box.className = "tree";
         if (!f.trees.length) {
-          box.innerHTML = '<div class="empty">No calls anchored at this timestamp.</div>';
+          box.innerHTML = '<div class="empty">No calls in this time range.</div>';
         } else {
           var ul = document.createElement("ul");
           f.trees.forEach(function (t) { ul.appendChild(treeLi(t)); });
@@ -343,7 +343,7 @@
         box.className = "tl";
         box.style.setProperty("--lw", "270px");
         if (!f.trees.length) {
-          box.innerHTML = '<div class="empty">No calls anchored at this timestamp.</div>';
+          box.innerHTML = '<div class="empty">No calls in this time range.</div>';
           panel.appendChild(seedBlock(f, box));
           return;
         }

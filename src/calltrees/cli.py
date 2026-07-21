@@ -35,11 +35,13 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "examples:\n"
             "  calltrees sample --out records.json\n"
-            "  calltrees build records.json --time-stamp 2026-07-20T12:00:00Z \\\n"
-            "      --window 300 --seeds +15550100001 --is-tree-up --max-layers 4 \\\n"
-            "      --format html --out trees.html\n"
+            "  calltrees build records.json --start-time 2026-07-20T11:55:00Z \\\n"
+            "      --end-time 2026-07-20T12:05:00Z --window 300 --seeds +15550100001 \\\n"
+            "      --is-tree-up --max-layers 4 --format html --out trees.html\n"
             "  calltrees build --config job.json\n"
             "  calltrees serve --port 8000\n"
+            "\n"
+            "with no arguments, `calltrees` runs the server (same as `calltrees serve`).\n"
         ),
     )
     parser.add_argument("--version", action="version", version=f"calltrees {__version__}")
@@ -51,11 +53,13 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--config", help="JSON config file; flags below override it")
 
     analysis = build.add_argument_group("analysis")
-    analysis.add_argument("--time-stamp", dest="time_stamp",
-                          help="anchor time, ISO 8601 or epoch seconds")
+    analysis.add_argument("--start-time", dest="start_time",
+                          help="range start, ISO 8601 or epoch seconds")
+    analysis.add_argument("--end-time", dest="end_time",
+                          help="range end, ISO 8601 or epoch seconds")
     analysis.add_argument("--window", "--time-difference-between-calls",
                           dest="time_difference_between_calls", type=float,
-                          help="linking window, in seconds")
+                          help="max gap between consecutive calls in a chain, seconds")
     analysis.add_argument("--seeds", "--phone-numbers-expansion", nargs="+",
                           dest="phone_numbers_expansion",
                           help="seed number(s): tree sinks when up, sources when down")
@@ -107,7 +111,8 @@ def _config_from_args(args: argparse.Namespace) -> AppConfig:
     if args.config:
         config = load_config(args.config)
     else:
-        required = ("time_stamp", "time_difference_between_calls", "phone_numbers_expansion")
+        required = ("start_time", "end_time", "time_difference_between_calls",
+                   "phone_numbers_expansion")
         missing = [name for name in required if getattr(args, name) is None]
         if missing:
             raise ConfigError(
@@ -116,7 +121,8 @@ def _config_from_args(args: argparse.Namespace) -> AppConfig:
             )
         config = AppConfig(
             params=TreeParams(
-                time_stamp=args.time_stamp,
+                start_time=args.start_time,
+                end_time=args.end_time,
                 time_difference_between_calls=args.time_difference_between_calls,
                 phone_numbers_expansion=args.phone_numbers_expansion,
                 is_tree_up=True if args.is_tree_up is None else args.is_tree_up,
@@ -129,7 +135,8 @@ def _config_from_args(args: argparse.Namespace) -> AppConfig:
 
     config = override(
         config,
-        time_stamp=args.time_stamp,
+        start_time=args.start_time,
+        end_time=args.end_time,
         time_difference_between_calls=args.time_difference_between_calls,
         phone_numbers_expansion=args.phone_numbers_expansion,
         is_tree_up=args.is_tree_up,
@@ -197,7 +204,8 @@ def _run_validate(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     print(json.dumps({
         "params": {
-            "time_stamp": str(config.params.time_stamp),
+            "start_time": str(config.params.start_time),
+            "end_time": str(config.params.end_time),
             "window_sec": config.params.time_difference_between_calls,
             "seeds": list(config.params.phone_numbers_expansion),
             "direction": config.params.direction,
@@ -230,9 +238,20 @@ def _run_serve(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _default_argv(argv: list[str] | None) -> list[str]:
+    """Bare `calltrees` runs the server -- the one thing you want daily.
+
+    Only a completely empty invocation gets the default; any argument at all
+    (including -h) goes through normal parsing.
+    """
+    if argv is None:
+        argv = sys.argv[1:]
+    return argv if argv else ["serve"]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_default_argv(argv))
     handlers = {"build": _run_build, "sample": _run_sample,
                 "validate": _run_validate, "serve": _run_serve}
     try:

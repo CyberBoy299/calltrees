@@ -76,7 +76,8 @@ class BuildResult:
     def as_dict(self) -> dict:
         return {
             "meta": {
-                "anchor": str(self.params.time_stamp),
+                "start_time": str(self.params.start_time),
+                "end_time": str(self.params.end_time),
                 "window": self.params.time_difference_between_calls,
                 "max_layers": self.params.max_layers,
                 "minimal_call_length": self.params.minimal_call_length,
@@ -97,16 +98,18 @@ def build_trees(
     """Grow one forest per seed, one layer at a time.
 
     Root calls are those touching a seed whose interval overlaps
-    [time_stamp +/- window]. For an up-tree the seed is the sink, so roots are
-    calls it received; for a down-tree the seed is the source.
+    [start_time, end_time]. For an up-tree the seed is the sink, so roots are
+    calls it received; for a down-tree the seed is the source. A wide range
+    surfaces several unrelated roots per seed -- several trees, not one.
     """
     params.validate()
     say = progress or (lambda message: None)
 
-    anchor = to_epoch(params.time_stamp)
+    start = to_epoch(params.start_time)
+    end = to_epoch(params.end_time)
     window = float(params.time_difference_between_calls)
     lookup = params.lookup
-    since, until = search_bounds(params, anchor)
+    since, until = search_bounds(params, start, end)
 
     seeds = _unique(normalize_number(n) for n in params.phone_numbers_expansion)
     say(f"seeding {len(seeds)} number(s), direction {params.direction}")
@@ -116,7 +119,7 @@ def build_trees(
     frontier: list[tuple[TreeNode, frozenset[str]]] = []
 
     for seed in seeds:
-        roots = sorted(c for c in seeded.get(seed, ()) if is_root_call(c, anchor, window))
+        roots = sorted(c for c in seeded.get(seed, ()) if is_root_call(c, start, end))
         nodes = [TreeNode(call=call, layer=0) for call in roots]
         result.forests.append(Forest(seed=seed, trees=nodes))
         frontier += [(node, frozenset({seed})) for node in nodes]

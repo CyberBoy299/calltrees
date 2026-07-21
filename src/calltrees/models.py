@@ -127,6 +127,16 @@ class TreeNode:
 class TreeParams:
     """The analysis inputs.
 
+    start_time/end_time bound the search: a root is any seed call whose
+    interval overlaps [start_time, end_time], so a wide range naturally
+    surfaces several unrelated roots -- several trees per seed, not one.
+
+    time_difference_between_calls is a SEPARATE thing: the maximum gap allowed
+    between two consecutive calls in a chain, reapplied at every hop while the
+    tree grows. It has nothing to do with the search range -- a tight range
+    can still grow a deep tree, and a wide range does not loosen how tightly
+    calls must follow one another to link.
+
     max_layers counts EXPANSION STEPS: the deepest call sits at layer
     max_layers, so a tree has max_layers + 1 tiers of calls.
 
@@ -136,7 +146,8 @@ class TreeParams:
     marked truncated rather than silently trimmed.
     """
 
-    time_stamp: Any
+    start_time: Any
+    end_time: Any
     time_difference_between_calls: float
     phone_numbers_expansion: Sequence[str]
     is_tree_up: bool
@@ -155,7 +166,8 @@ class TreeParams:
 
     def validate(self) -> None:
         """Fail loudly on nonsense rather than returning a confusing empty forest."""
-        from .errors import ConfigError
+        from .errors import ConfigError, RecordError
+        from .parsing import to_epoch
 
         if self.time_difference_between_calls < 0:
             raise ConfigError("time_difference_between_calls must not be negative")
@@ -169,3 +181,9 @@ class TreeParams:
             raise ConfigError("max_call_duration must be positive")
         if not self.phone_numbers_expansion:
             raise ConfigError("phone_numbers_expansion needs at least one number")
+        try:
+            start, end = to_epoch(self.start_time), to_epoch(self.end_time)
+        except RecordError as exc:
+            raise ConfigError(str(exc)) from None
+        if end < start:
+            raise ConfigError("end_time must not be before start_time")
