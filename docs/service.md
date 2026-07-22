@@ -68,9 +68,15 @@ under different key names.
   names (`numbers_key`, `role_key`, `role_values`, `since_key`, `until_key`,
   `records_key`), pacing (`start_rate`, `max_rate`), `chunk_size`,
   `max_workers`, `max_retries`, `timeout`.
+- For a **non-flat body**, set `body_template` to the exact JSON your service
+  wants, with `{{numbers}}`, `{{since}}`, `{{until}}`, `{{role}}` placeholders
+  nested wherever they belong; `time_format` (`epoch` / `epoch_ms` / `iso`)
+  renders the time values, and `records_path` (dotted, e.g. `hits.records`)
+  locates the response array. See "A nested request body" in
+  `docs/configuration.md`.
 - Adding or re-pointing a service is a config change plus a restart. No rebuild.
-- If your service's payload differs more than key names can express, write a
-  `fetch_batch` (contract documented on `RemoteCallSource` in
+- If your service differs by more than body shape (signed requests, pagination),
+  write a `fetch_batch` (contract documented on `RemoteCallSource` in
   `src/calltrees/sources/remote.py`) rather than bending the registry.
 
 The registry may be empty or absent — the API still accepts inline sources and

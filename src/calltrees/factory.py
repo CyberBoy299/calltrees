@@ -69,6 +69,9 @@ def make_source(
         since_key=source.since_key,
         until_key=source.until_key,
         records_key=source.records_key,
+        body_template=source.body_template,
+        time_format=source.time_format,
+        records_path=source.records_path,
     )
     return RemoteCallSource(
         fetcher,

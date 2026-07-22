@@ -14,6 +14,7 @@ either fetched or not; there are no partial ranges to reconcile.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -21,6 +22,7 @@ from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC
+from typing import Any
 
 from ..errors import RateLimited, SourceError
 from ..models import Call, FieldMap, Lookup
@@ -168,6 +170,76 @@ class RemoteCallSource:
                 self._cache[(lookup, number)] = sorted(found)
 
 
+# Placeholders a body_template may use, filled per request. The {{...}} syntax
+# is deliberately distinct from the registry's load-time ${ENV_VAR} expansion,
+# so a template can carry both a static token and these dynamic values.
+_PLACEHOLDER = re.compile(r"\{\{(numbers|since|until|role)\}\}")
+
+
+def _format_time(epoch: float, time_format: str) -> object:
+    """Render a bound the way the service wants it in the request body.
+
+    "epoch"    -> seconds as a number (the default, unchanged behaviour)
+    "epoch_ms" -> integer milliseconds
+    "iso"      -> ISO 8601 UTC string, e.g. "2026-07-20T12:00:00+00:00"
+    """
+    if time_format == "epoch":
+        return epoch
+    if time_format == "epoch_ms":
+        return int(epoch * 1000)
+    if time_format == "iso":
+        from datetime import datetime
+
+        return datetime.fromtimestamp(epoch, UTC).isoformat()
+    raise SourceError(f"unknown time_format {time_format!r}")
+
+
+def _fill_template(node: object, values: dict[str, object]) -> object:
+    """Substitute ${...} placeholders through an arbitrary JSON structure.
+
+    A string that is EXACTLY a placeholder is replaced by the real typed value
+    -- so `"${numbers}"` becomes a JSON array, not the text "['+1...']". A
+    placeholder embedded in a longer string is substituted as text.
+    """
+    if isinstance(node, str):
+        whole = _PLACEHOLDER.fullmatch(node)
+        if whole:
+            return values[whole.group(1)]
+        return _PLACEHOLDER.sub(lambda m: str(values[m.group(1)]), node)
+    if isinstance(node, dict):
+        return {key: _fill_template(value, values) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_fill_template(item, values) for item in node]
+    return node
+
+
+def _extract_records(
+    body: Any, records_path: str | None, records_key: str, url: str
+) -> list[Any]:
+    """Pull the records array out of the response.
+
+    `records_path` walks nested objects by a dotted path ("hits.rows"); without
+    it, a top-level list is taken as-is and a top-level `records_key` is
+    unwrapped -- the original one-level behaviour.
+    """
+    if records_path:
+        node = body
+        for key in records_path.split("."):
+            if not isinstance(node, dict) or key not in node:
+                raise SourceError(
+                    f"records_path {records_path!r} not found in response from {url}"
+                )
+            node = node[key]
+        if not isinstance(node, list):
+            raise SourceError(f"records_path {records_path!r} is not a list, from {url}")
+        return list(node)
+    if isinstance(body, list):
+        return list(body)
+    if isinstance(body, dict) and records_key in body:
+        return list(body[records_key])
+    raise SourceError(f"unexpected response shape from {url}")
+
+
 def http_json_fetcher(
     url: str,
     *,
@@ -179,22 +251,43 @@ def http_json_fetcher(
     since_key: str = "start_after",
     until_key: str = "start_before",
     records_key: str = "records",
+    body_template: dict[str, Any] | None = None,
+    time_format: str = "epoch",
+    records_path: str | None = None,
 ) -> FetchBatch:
     """Build a fetch_batch that POSTs JSON, using only the standard library.
 
     Written against urllib rather than requests so the package has no
-    third-party dependencies and runs on a bare Python install. Adjust the
-    *_key arguments to match your service's payload shape, or write your own
-    fetch_batch if the shape differs more than that.
+    third-party dependencies and runs on a bare Python install.
+
+    Two ways to match your service's payload:
+
+    * Leave `body_template` unset and the request is a flat object whose four
+      keys you rename with numbers_key / role_key / since_key / until_key.
+    * Set `body_template` to the exact JSON your service expects, using the
+      placeholders {{numbers}} {{since}} {{until}} {{role}} wherever those
+      values belong -- nested to any depth. `time_format` controls how
+      {{since}} and {{until}} are rendered; `records_path` says where the
+      records array sits in the response (dotted, e.g. "data.rows").
     """
 
     def fetch(numbers: Sequence[str], lookup: Lookup, since: float, until: float):
-        payload = {
-            numbers_key: list(numbers),
-            role_key: role_values[0] if lookup is Lookup.TO else role_values[1],
-            since_key: since,
-            until_key: until,
-        }
+        role = role_values[0] if lookup is Lookup.TO else role_values[1]
+        if body_template is not None:
+            values: dict[str, object] = {
+                "numbers": list(numbers),
+                "since": _format_time(since, time_format),
+                "until": _format_time(until, time_format),
+                "role": role,
+            }
+            payload = _fill_template(body_template, values)
+        else:
+            payload = {
+                numbers_key: list(numbers),
+                role_key: role,
+                since_key: _format_time(since, time_format),
+                until_key: _format_time(until, time_format),
+            }
         request = urllib.request.Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
@@ -211,11 +304,7 @@ def http_json_fetcher(
         except urllib.error.URLError as exc:
             raise SourceError(f"cannot reach {url}: {exc.reason}") from None
 
-        if isinstance(body, list):
-            return body
-        if isinstance(body, dict) and records_key in body:
-            return body[records_key]
-        raise SourceError(f"unexpected response shape from {url}")
+        return _extract_records(body, records_path, records_key, url)
 
     return fetch
 

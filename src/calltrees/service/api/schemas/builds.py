@@ -87,6 +87,9 @@ class InlineSource(BaseModel):
     since_key: str = "start_after"
     until_key: str = "start_before"
     records_key: str = "records"
+    body_template: dict[str, Any] | None = None
+    time_format: Literal["epoch", "epoch_ms", "iso"] = "epoch"
+    records_path: str | None = None
 
 
 class BuildRequest(BaseModel):

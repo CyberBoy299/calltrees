@@ -57,6 +57,32 @@
       }
     },
 
+    "nested-cdr": {
+      "description": "A service whose body is nested, not a flat object",
+      "source": {
+        "type": "http",
+        "url": "https://nested.internal/query",
+        "headers": { "Authorization": "Bearer ${NESTED_TOKEN}" },
+        "chunk_size": 100,
+        "body_template": {
+          "field": "{{numbers}}",
+          "role": "{{role}}",
+          "time_field": {
+            "match": { "start_time": "{{since}}", "end_time": "{{until}}" }
+          }
+        },
+        "time_format": "iso",
+        "records_path": "hits.records"
+      },
+      "fields": {
+        "call_id": "id",
+        "caller": "a_number",
+        "receiver": "b_number",
+        "start": "start_ts",
+        "end": "end_ts"
+      }
+    },
+
     "local-sample": {
       "description": "A local export on disk, for trying things out",
       "source": { "type": "file", "path": "/data/records.json" },

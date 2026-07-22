@@ -228,5 +228,91 @@ class TestRemoteSource(unittest.TestCase):
         self.assertEqual(source.stats.records_rejected, 1)
 
 
+class TestHttpJsonFetcher(unittest.TestCase):
+    """The configurable request body and response extraction.
+
+    These build the fetcher and drive it against a stubbed urlopen, so they
+    prove the exact bytes that would go on the wire without a network.
+    """
+
+    def run_fetcher(self, response, **fetcher_kwargs):
+        """Call the fetcher once; return (posted_body, extracted_records)."""
+        import json
+        import urllib.request
+        from unittest import mock
+
+        from calltrees.sources.remote import http_json_fetcher
+
+        captured = {}
+
+        class FakeResponse:
+            def read(self):
+                return json.dumps(response).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(request, timeout=None):
+            captured["body"] = json.loads(request.data.decode("utf-8"))
+            return FakeResponse()
+
+        fetcher = http_json_fetcher("https://svc.internal/api", **fetcher_kwargs)
+        with mock.patch.object(urllib.request, "urlopen", fake_urlopen):
+            records = fetcher(["+1", "+2"], Lookup.TO, 1000.0, 2000.0)
+        return captured["body"], records
+
+    def test_flat_body_is_the_default(self):
+        body, _ = self.run_fetcher([])
+        self.assertEqual(
+            body,
+            {"numbers": ["+1", "+2"], "role": "receiver",
+             "start_after": 1000.0, "start_before": 2000.0},
+        )
+
+    def test_template_nests_values_where_placed(self):
+        template = {
+            "field": "{{numbers}}",
+            "time_field": {"match": {"start_time": "{{since}}", "end_time": "{{until}}"}},
+            "direction": "{{role}}",
+        }
+        body, _ = self.run_fetcher([], body_template=template)
+        self.assertEqual(body["field"], ["+1", "+2"])   # a real array, not text
+        self.assertEqual(body["time_field"]["match"],
+                         {"start_time": 1000.0, "end_time": 2000.0})
+        self.assertEqual(body["direction"], "receiver")
+
+    def test_role_follows_direction(self):
+        template = {"direction": "{{role}}"}
+        body, _ = self.run_fetcher(
+            [], body_template=template, role_values=("terminating", "originating")
+        )
+        self.assertEqual(body["direction"], "terminating")  # TO -> first value
+
+    def test_time_format_iso(self):
+        body, _ = self.run_fetcher([], time_format="iso")
+        self.assertEqual(body["start_after"], "1970-01-01T00:16:40+00:00")
+
+    def test_time_format_epoch_ms(self):
+        body, _ = self.run_fetcher([], time_format="epoch_ms")
+        self.assertEqual(body["start_after"], 1000000)
+
+    def test_embedded_placeholder_is_stringified(self):
+        template = {"q": "role={{role}}"}
+        body, _ = self.run_fetcher([], body_template=template)
+        self.assertEqual(body["q"], "role=receiver")
+
+    def test_records_path_walks_nested_response(self):
+        response = {"hits": {"rows": [record("a", "1", "2")]}}
+        _, records = self.run_fetcher(response, records_path="hits.rows")
+        self.assertEqual([r["call_id"] for r in records], ["a"])
+
+    def test_missing_records_path_is_a_clear_error(self):
+        with self.assertRaises(SourceError):
+            self.run_fetcher({"hits": {}}, records_path="hits.rows")
+
+
 if __name__ == "__main__":
     unittest.main()

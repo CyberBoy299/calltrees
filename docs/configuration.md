@@ -54,10 +54,45 @@ calltrees build --config job.json --max-layers 2   # flag wins
 }
 ```
 
-The `*_key` fields describe your service's payload shape, so a differently
-named API needs no code change. If the shape differs more than that, write a
-`fetch_batch` — the contract is documented on `RemoteCallSource` in
-`src/calltrees/sources/remote.py`.
+The `*_key` fields rename the four keys of a **flat** request body. Two more
+fields cover services that expect anything else:
+
+- `time_format` — how `since`/`until` are rendered: `"epoch"` (seconds, the
+  default), `"epoch_ms"` (integer milliseconds), or `"iso"` (ISO 8601 UTC).
+- `records_path` — a dotted path to the records array in the response, for
+  services that nest it (`"hits.records"`). Without it, a top-level array or a
+  top-level `records_key` is used, as before.
+
+### A nested request body
+
+When the body is more than a flat object, give a `body_template`: the exact
+JSON your service expects, with `{{numbers}}`, `{{since}}`, `{{until}}`, and
+`{{role}}` dropped wherever those values belong. It nests to any depth, and a
+value that is *exactly* a placeholder becomes the real typed value — so
+`"{{numbers}}"` is sent as a JSON array, not as text.
+
+```json
+"source": {
+  "type": "http",
+  "url": "https://REPLACE-ME/query",
+  "headers": { "Authorization": "Bearer ${API_TOKEN}" },
+  "chunk_size": 100,
+  "body_template": {
+    "field": "{{numbers}}",
+    "role": "{{role}}",
+    "time_field": { "match": { "start_time": "{{since}}", "end_time": "{{until}}" } }
+  },
+  "time_format": "iso",
+  "records_path": "hits.records"
+}
+```
+
+`body_template` replaces the flat `*_key` body when set; `role_values` still
+decides what `{{role}}` resolves to (first value up-tree, second down-tree).
+`${ENV_VAR}` interpolation runs over the template too, so a token can sit
+inside it. If a service differs by *more* than body shape — signed requests,
+pagination — write a `fetch_batch` instead; the contract is documented on
+`RemoteCallSource` in `src/calltrees/sources/remote.py`.
 
 ### Credentials
 
