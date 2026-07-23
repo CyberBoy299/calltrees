@@ -144,6 +144,11 @@ class TreeParams:
     number -- a call centre, a hotline, a voicemail platform -- expands into
     thousands of children and the forest explodes. Nodes that hit the cap are
     marked truncated rather than silently trimmed.
+
+    phone_numbers_exclude is a deny-list: any call whose linked party is one of
+    these numbers is dropped, so a known-noise number never enters a tree and
+    is never expanded. Enforced here for every source, and also exposed to HTTP
+    providers as the {{exclude}} template placeholder for server-side filtering.
     """
 
     start_time: Any
@@ -155,6 +160,7 @@ class TreeParams:
     minimal_call_length: float = 0.0
     fan_out_limit: int | None = None
     max_call_duration: float = DEFAULT_MAX_CALL_DURATION
+    phone_numbers_exclude: Sequence[str] = ()
 
     @property
     def lookup(self) -> Lookup:

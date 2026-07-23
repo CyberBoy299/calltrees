@@ -1,21 +1,21 @@
 /**
- * Choose which configured CDR service to query.
+ * Choose which configured CDR provider to query.
  *
  * The list comes from the backend, so the browser never needs to know anything
- * about your network. Each service declares its own field mapping; it is shown
+ * about your network. Each provider declares its own field mapping; it is shown
  * here because a wrong mapping is the usual reason a build comes back empty,
  * and it can be overridden per request without touching server config.
  */
 
-export default function ServicePicker({
-  services,
+export default function ProviderPicker({
+  providers,
   value,
   onChange,
   overrides,
   onOverridesChange,
   disabled,
 }) {
-  const selected = services.find((service) => service.name === value)
+  const selected = providers.find((provider) => provider.name === value)
 
   const setOverride = (key, text) => {
     const next = { ...overrides }
@@ -26,12 +26,12 @@ export default function ServicePicker({
 
   return (
     <section className="panel">
-      <h2>Service</h2>
+      <h2>Provider</h2>
 
-      {services.length === 0 ? (
+      {providers.length === 0 ? (
         <p className="hint">
-          No services configured. Point <code>CALLTREES_REGISTRY</code> at a
-          services.json on the backend, or use inline records.
+          No providers configured. Point <code>CALLTREES_REGISTRY</code> at a
+          providers.json on the backend, or use inline records.
         </p>
       ) : (
         <label className="field">
@@ -41,10 +41,10 @@ export default function ServicePicker({
             onChange={(event) => onChange(event.target.value)}
             disabled={disabled}
           >
-            {services.map((service) => (
-              <option key={service.name} value={service.name}>
-                {service.name}
-                {service.description ? ` — ${service.description}` : ''}
+            {providers.map((provider) => (
+              <option key={provider.name} value={provider.name}>
+                {provider.name}
+                {provider.description ? ` — ${provider.description}` : ''}
               </option>
             ))}
           </select>
@@ -61,8 +61,8 @@ export default function ServicePicker({
           <details className="mapping">
             <summary>Field mapping</summary>
             <p className="hint">
-              Which key in this service&rsquo;s rows holds each field. Change one
-              only for this run; leave blank to use the service&rsquo;s own.
+              Which key in this provider&rsquo;s rows holds each field. Change one
+              only for this run; leave blank to use the provider&rsquo;s own.
             </p>
             {Object.entries(selected.fields).map(([field, key]) => (
               <label className="field" key={field}>

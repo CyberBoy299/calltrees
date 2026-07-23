@@ -17,10 +17,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
+from .domain import Call, TreeNode, TreeParams
 from .linking import is_root_call, links, pivot, search_bounds
-from .models import Call, TreeNode, TreeParams
 from .parsing import normalize_number, to_epoch
-from .sources.base import CallSource
+from .sources.protocol import CallSource
 
 __all__ = ["Forest", "BuildResult", "build_trees"]
 

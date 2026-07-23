@@ -11,8 +11,8 @@ import io
 import json
 
 from ..engine.builder import BuildResult
+from ..engine.domain import TreeNode, iso
 from ..engine.metrics import measure
-from ..engine.models import TreeNode, iso
 
 __all__ = ["render_json", "render_csv", "render_dot"]
 

@@ -26,7 +26,7 @@ export default function BuildStatus({ job, error, running }) {
   if (!job) {
     return (
       <section className="panel status idle">
-        <p className="hint">Pick a service, set parameters, and run a build.</p>
+        <p className="hint">Pick a provider, set parameters, and run a build.</p>
       </section>
     )
   }

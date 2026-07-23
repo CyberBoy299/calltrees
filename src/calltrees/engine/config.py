@@ -10,8 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .domain import FieldMap, TreeParams
 from .errors import ConfigError
-from .models import FieldMap, TreeParams
 
 __all__ = ["SourceConfig", "AppConfig"]
 

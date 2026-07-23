@@ -29,8 +29,11 @@ class Settings:
     # Where the server listens.
     host: str = "127.0.0.1"
     port: int = 8000
+    # Logging: "text" (readable) or "json" (one object per line, for Filebeat).
+    log_level: str = "info"
+    log_format: str = "text"
     # Path to the JSON registry of named CDR services.
-    registry_path: str = "config/services.json"
+    registry_path: str = "config/providers.json"
     # Built frontend to serve at "/". Ignored when the directory does not
     # exist (dev mode: vite serves the UI itself and proxies /api here).
     frontend_dir: str = "frontend/dist"
@@ -49,7 +52,9 @@ class Settings:
         return cls(
             host=_env("HOST", "127.0.0.1"),
             port=int(_env("PORT", "8000")),
-            registry_path=_env("REGISTRY", "config/services.json"),
+            log_level=_env("LOG_LEVEL", "info"),
+            log_format=_env("LOG_FORMAT", "text"),
+            registry_path=_env("REGISTRY", "config/providers.json"),
             frontend_dir=_env("FRONTEND", "frontend/dist"),
             api_key=_env("API_KEY") or None,
             cors_origins=_split(_env("CORS_ORIGINS", "*")) or ["*"],

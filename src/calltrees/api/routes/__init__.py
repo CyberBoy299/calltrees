@@ -1,5 +1,5 @@
 """HTTP routes, one module per resource. Controllers only -- no build logic."""
 
-from . import builds, health, services
+from . import builds, health, providers
 
-__all__ = ["builds", "health", "services"]
+__all__ = ["builds", "health", "providers"]

@@ -9,17 +9,17 @@ from fastapi import APIRouter
 
 from calltrees import __version__
 
-from ..dependencies import BuildsDep, RegistryDep
+from ..dependencies import BuildsDep, CatalogDep
 from ..schemas import HealthView
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health", response_model=HealthView)
-def health(registry: RegistryDep, builds: BuildsDep) -> HealthView:
+def health(catalog: CatalogDep, builds: BuildsDep) -> HealthView:
     return HealthView(
         status="ok",
         version=__version__,
-        services=len(registry),
+        providers=len(catalog),
         jobs=len(builds),
     )

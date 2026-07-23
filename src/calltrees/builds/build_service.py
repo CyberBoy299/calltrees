@@ -8,6 +8,8 @@ build logic and this class stays free of HTTP.
 
 from __future__ import annotations
 
+import logging
+
 from calltrees import build_trees
 
 from ..api.schemas import BuildRequest
@@ -18,6 +20,8 @@ from .resolver import BuildResolver
 from .strategies import Progress, SourceStrategy
 
 __all__ = ["BuildService"]
+
+logger = logging.getLogger("calltrees.builds")
 
 
 class BuildService:
@@ -42,6 +46,13 @@ class BuildService:
         config = strategy.resolve(request)
 
         job = self._store.create()
+        # Logged inside the request context, so this line joins the request_id
+        # to the job_id -- the one hop from an HTTP call to its background job.
+        logger.info(
+            "build queued: job %s (%s)", job.id, request.direction_label(),
+            extra={"event": "build.queued", "job_id": job.id,
+                   "source": request.source_label()},
+        )
 
         def work(progress: Progress):
             return self._execute(request, strategy, config, job, progress)

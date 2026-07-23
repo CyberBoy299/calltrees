@@ -5,7 +5,7 @@ time that either converge on a number — who fed into it — or diverge from on
 how something spread outward.
 
 - **One entry point.** `python src/main.py` serves the HTTP API and the web UI.
-- **Connect your own providers by config.** Point it at your CDR services in a
+- **Connect your own providers by config.** Point it at your CDR providers in a
   JSON file — each with its own field names and request shape — no code changes.
 - **Built for rate-limited providers.** Batched, cached, adaptively paced.
 - **Offline by design.** The HTML output inlines everything; nothing fetches a CDN.
@@ -28,7 +28,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 
-cp config/services.example.json config/services.json   # point it at your providers
+cp config/providers.example.json config/providers.json   # point it at your providers
 cd frontend && npm install && npm run build && cd ..   # builds the UI
 ```
 
@@ -42,8 +42,9 @@ python src/main.py             # UI + API on :8000, API docs at /docs
 
 Everything configurable is an environment variable (all optional):
 `CALLTREES_HOST`, `CALLTREES_PORT`, `CALLTREES_REGISTRY`,
-`CALLTREES_LOG_LEVEL` (`debug` logs every outgoing provider request body) —
-full list in `docs/service.md`.
+`CALLTREES_LOG_LEVEL` (`debug` logs every outgoing provider request body),
+`CALLTREES_LOG_FORMAT` (`json` for Filebeat → Elastic) — full list in
+`docs/service.md`.
 
 For frontend development with hot reload, run vite alongside instead:
 
@@ -73,7 +74,7 @@ python -c "import json, sys; sys.path.insert(0, 'src'); \
 ```
 
 then point a registry entry of type `file` at `records.json` (the
-`local-sample` entry in `config/services.example.json` shows the shape) and
+`local-sample` entry in `config/providers.example.json` shows the shape) and
 build from the UI with seeds `+15550100001`, range
 `2026-07-20T11:55:00Z`–`12:05:00Z`, window `300`.
 
@@ -82,7 +83,7 @@ build from the UI with seeds `+15550100001`, range
 This is the point of the tool: run it on an internal network and query your own
 CDR providers, each with its own field names and request shape.
 
-**Providers are configuration, not code.** Each entry in `config/services.json`
+**Providers are configuration, not code.** Each entry in `config/providers.json`
 pairs how to reach a provider with how *that provider* names its fields, so
 several services returning the same kind of rows under different key names all
 work unchanged — and per-provider `chunk_size` / `start_rate` / `max_rate`
@@ -112,10 +113,19 @@ it a `body_template` — the exact JSON it wants, with `{{numbers}}`, `{{since}}
 `time_format` (`epoch` / `epoch_ms` / `iso`) and `records_path` for where the
 records sit in the response. Full details and examples in `docs/service.md`.
 
+If one database is reached through several endpoints **partitioned by phone
+prefix** (endpoint A for `+1…`, endpoint B for the rest), give the provider
+`routes` instead of a `source` — each route names its `prefixes` and `source`,
+sharing one `fields` mapping. A single build then routes each number to its
+endpoint as the tree crosses prefixes. See "One provider, partitioned by
+prefix" in `docs/service.md`.
+
 When a provider rejects a request, the job fails with the provider's own
-explanation (its response body, not just the status line), and
-`CALLTREES_LOG_LEVEL=debug` logs every outgoing request body so you can see
-exactly what was sent.
+explanation (its response body, not just the status line). Logs are structured
+for production: set `CALLTREES_LOG_FORMAT=json` (the docker default) for one
+JSON object per line that Filebeat ships straight to Elasticsearch, with a
+`job_id` on every record so a failed build is one filter to investigate. See
+"Logs" in `docs/service.md`.
 
 Builds run as **async jobs**: `POST /api/builds` validates immediately and
 returns a job id; poll `GET /api/builds/{id}` (or subscribe to `/stream` for
@@ -280,7 +290,7 @@ src/calltrees/
     render/            output formats: text, json/csv/dot, html (+ assets/)
 tests/                 one pytest suite: engine + HTTP API
 frontend/              React UI, talks only to the backend's /api
-config/                services.json -- the registry of your CDR providers
+config/                providers.json -- the registry of your CDR providers
 docs/                  why the design is the way it is
 ```
 

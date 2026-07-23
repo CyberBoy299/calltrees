@@ -10,5 +10,5 @@ __all__ = ["HealthView"]
 class HealthView(BaseModel):
     status: str
     version: str
-    services: int
+    providers: int
     jobs: int

@@ -30,7 +30,9 @@ from calltrees import (
     CallSource,
     FieldMap,
     LocalCallSource,
+    PrefixRoute,
     RecordError,
+    RoutingCallSource,
     SourceConfig,
     TreeParams,
     make_source,
@@ -38,7 +40,7 @@ from calltrees import (
 )
 
 from ..api.schemas import BuildRequest
-from ..registry import ServiceRegistry
+from ..registry import CdrProvider, ProviderCatalog
 
 __all__ = [
     "AdHocSourceStrategy",
@@ -92,45 +94,76 @@ class SourceStrategy(ABC):
 
 
 class PresetStrategy(SourceStrategy):
-    """`{"service": "acme-cdr", ...}` -- a name from the registry, the normal path.
+    """`{"provider": "acme-cdr", ...}` -- a name from the catalog, the normal path.
 
-    Pacing is shared PER PROVIDER, not per build: every build against the same
-    preset draws from one AdaptiveLimiter, so four concurrent jobs together
-    stay under that provider's ceiling instead of each pacing itself and
-    collectively tripping it. (The result cache stays per build -- its
-    exactness depends on each build's own time bounds.)
+    Pacing is shared PER ENDPOINT, not per build: every build hitting the same
+    URL draws from one AdaptiveLimiter, so concurrent jobs together stay under
+    that endpoint's ceiling instead of each pacing itself and collectively
+    tripping it. (The result cache stays per build -- its exactness depends on
+    each build's own time bounds.)
+
+    A routed provider partitions one database across several endpoints by phone
+    prefix; it becomes a RoutingCallSource wrapping one RemoteCallSource per
+    route, each with its own endpoint-keyed limiter.
     """
 
-    def __init__(self, registry: ServiceRegistry):
-        self._registry = registry
+    def __init__(self, catalog: ProviderCatalog):
+        self._catalog = catalog
         self._limiters: dict[str, AdaptiveLimiter] = {}
         self._lock = threading.Lock()
 
     def claims(self, request: BuildRequest) -> bool:
-        return request.service is not None
+        return request.provider is not None
 
     def resolve(self, request: BuildRequest) -> AppConfig:
-        assert request.service is not None
-        preset = self._registry.get(request.service)
-        fields = self._merged_fields(preset.fields, request)
-        return self._config(request, preset.source, fields)
+        assert request.provider is not None
+        provider = self._catalog.get(request.provider)
+        fields = self._merged_fields(provider.fields, request)
+        # A routed provider has no single source; its routes share these fields
+        # and params, so the first route stands in for AppConfig validation --
+        # the real per-endpoint sources are assembled in create_source.
+        source = provider.source or provider.routes[0].source
+        return self._config(request, source, fields)
 
     def create_source(
         self, request: BuildRequest, config: AppConfig, progress: Progress
     ) -> CallSource:
-        assert request.service is not None
-        if config.source.type != "http":
-            return make_source(config, progress)
-        return make_source(config, progress, limiter=self._limiter_for(request.service))
+        assert request.provider is not None
+        provider = self._catalog.get(request.provider)
+        if provider.is_routed:
+            return self._routing_source(provider, config, progress)
+        return self._one_source(config.source, config, progress)
 
-    def _limiter_for(self, name: str) -> AdaptiveLimiter:
+    def _routing_source(
+        self, provider: CdrProvider, config: AppConfig, progress: Progress
+    ) -> RoutingCallSource:
+        routes: list[PrefixRoute] = []
+        default: CallSource | None = None
+        for route in provider.routes:
+            child = self._one_source(route.source, config, progress)
+            if route.is_default:
+                default = child
+            else:
+                routes.append(PrefixRoute(prefixes=route.prefixes, source=child))
+        return RoutingCallSource(routes, default=default)
+
+    def _one_source(
+        self, source: SourceConfig, config: AppConfig, progress: Progress
+    ) -> CallSource:
+        """One child source, built from `config`'s params/fields but this source."""
+        one = config if config.source is source else replace(config, source=source)
+        if source.type != "http":
+            return make_source(one, progress)
+        return make_source(one, progress, limiter=self._limiter_for(source))
+
+    def _limiter_for(self, source: SourceConfig) -> AdaptiveLimiter:
+        key = source.url or source.path or ""
         with self._lock:
-            if name not in self._limiters:
-                source = self._registry.get(name).source
-                self._limiters[name] = AdaptiveLimiter(
+            if key not in self._limiters:
+                self._limiters[key] = AdaptiveLimiter(
                     start_rate=source.start_rate, max_rate=source.max_rate
                 )
-            return self._limiters[name]
+            return self._limiters[key]
 
 
 class AdHocSourceStrategy(SourceStrategy):

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-__all__ = ["ServiceView"]
+__all__ = ["ProviderView"]
 
 
-class ServiceView(BaseModel):
+class ProviderView(BaseModel):
     name: str
     description: str = ""
     type: str

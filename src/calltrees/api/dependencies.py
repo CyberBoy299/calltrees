@@ -1,4 +1,4 @@
-"""Depends() providers: how routes reach the application's services.
+"""Depends() providers: how routes reach the application's state.
 
 Routes never touch `request.app.state` directly -- they declare one of the
 annotated dependencies below. That keeps every route's needs visible in its
@@ -13,18 +13,18 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from ..builds import BuildService
-from ..registry import ServiceRegistry
+from ..registry import ProviderCatalog
 from ..settings import Settings
 
-__all__ = ["BuildsDep", "RegistryDep", "SettingsDep"]
+__all__ = ["BuildsDep", "CatalogDep", "SettingsDep"]
 
 
 def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def get_registry(request: Request) -> ServiceRegistry:
-    return request.app.state.registry
+def get_catalog(request: Request) -> ProviderCatalog:
+    return request.app.state.catalog
 
 
 def get_builds(request: Request) -> BuildService:
@@ -32,5 +32,5 @@ def get_builds(request: Request) -> BuildService:
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-RegistryDep = Annotated[ServiceRegistry, Depends(get_registry)]
+CatalogDep = Annotated[ProviderCatalog, Depends(get_catalog)]
 BuildsDep = Annotated[BuildService, Depends(get_builds)]

@@ -29,7 +29,7 @@ App.jsx                 state lives here and flows down; no store, no router
   useBuild.js           POST once, then poll until the job settles
   api/client.js         the only module that talks to the backend
   components/
-    ServicePicker.jsx   which configured CDR service, + field-mapping overrides
+    ProviderPicker.jsx  which configured CDR provider, + field-mapping overrides
     ParamsForm.jsx      the analysis parameters (names match the library's)
     BuildStatus.jsx     status, progress lines, metric tiles
     ResultView.jsx      format switcher, download, and the interactive viewer

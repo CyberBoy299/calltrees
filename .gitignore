@@ -40,7 +40,7 @@ node_modules/
 
 # --- service -----------------------------------------------------------
 # The live registry names real hosts; only the example is committed.
-config/services.json
+config/providers.json
 
 # --- editors / os ------------------------------------------------------
 .vscode/

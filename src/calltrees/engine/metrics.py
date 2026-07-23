@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from .builder import BuildResult
-from .models import TreeNode
+from .domain import TreeNode
 
 __all__ = ["ForestMetrics", "measure", "propagation_delays", "hub_numbers"]
 

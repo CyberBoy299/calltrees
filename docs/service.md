@@ -1,7 +1,7 @@
 # calltrees service
 
 The FastAPI layer of `calltrees`, plus a registry of
-the CDR services you query. It is orchestration over the analytical core —
+the CDR providers you query. It is orchestration over the analytical core —
 the core never imports from it.
 
 ## Run it
@@ -10,7 +10,7 @@ the core never imports from it.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-cp config/services.example.json config/services.json   # then edit
+cp config/providers.example.json config/providers.json   # then edit
 
 python src/main.py         # environment variables below override the defaults
 ```
@@ -28,16 +28,16 @@ Tests:
 pytest tests/test_api.py -q
 ```
 
-## The service registry
+## The provider catalog
 
 This is how you connect to your own systems. Each entry pairs **how to reach a
-service** (`source`) with **how that service names its fields** (`fields`) —
-which is the whole point, because your services return the same kind of rows
+provider** (`source`) with **how that provider names its fields** (`fields`) —
+which is the whole point, because your providers return the same kind of rows
 under different key names.
 
 ```json
 {
-  "services": {
+  "providers": {
     "acme-cdr": {
       "description": "Primary switch CDR export",
       "source": {
@@ -71,17 +71,17 @@ under different key names.
   `"epoch"` (seconds, default), `"epoch_ms"`, or `"iso"` (ISO 8601 UTC).
   `records_path` is a dotted path to the records array when the response
   nests it (`"hits.records"`).
-- Adding or re-pointing a service is a config change plus a restart. No rebuild.
-- If your service differs by more than body shape (signed requests, pagination),
+- Adding or re-pointing a provider is a config change plus a restart. No rebuild.
+- If your provider differs by more than body shape (signed requests, pagination),
   write a `fetch_batch` (contract documented on `RemoteCallSource` in
-  `src/calltrees/engine/sources/remote.py`) rather than bending the registry.
+  `src/calltrees/engine/sources/remote.py`) rather than bending the catalog.
 
-The registry may be empty or absent — the API still accepts inline sources and
+The catalog may be empty or absent — the API still accepts inline sources and
 uploaded records, which is how you try it before wiring anything real.
 
 ### A nested request body
 
-When a service's body is more than a flat object, give a `body_template`: the
+When a provider's body is more than a flat object, give a `body_template`: the
 exact JSON it expects, with `{{numbers}}`, `{{since}}`, `{{until}}`, and
 `{{role}}` dropped wherever those values belong. It nests to any depth, and a
 value that is *exactly* a placeholder becomes the real typed value — so
@@ -108,24 +108,83 @@ decides what `{{role}}` resolves to (first value up-tree, second down-tree).
 `${ENV_VAR}` interpolation runs over the template too, so a token can sit
 inside it.
 
-## When a provider refuses a query
+### One provider, partitioned by prefix
 
-A 4xx from a provider fails the job with the provider's own explanation — the
-response body is kept in the error (`400 from https://... -- service says:
-{...}`) and shown in the UI, not just the status line. On the server side the
-log records the exact request body and response body together:
+Sometimes one database is reached through several endpoints, each serving a
+fixed set of phone prefixes — you must query endpoint A for `+1…` numbers and
+endpoint B for the rest. Give the provider `routes` instead of a `source`: it
+shares one `fields` mapping, and each route names its `prefixes` and its
+`source`.
 
+```json
+"billing": {
+  "description": "One billing DB, two endpoints partitioned by prefix",
+  "fields": { "call_id": "cdr_ref", "caller": "calling_party", "...": "..." },
+  "routes": [
+    { "prefixes": ["+1"],          "source": { "type": "http", "url": "https://billing-na.internal/cdr" } },
+    { "prefixes": ["+972", "+44"], "source": { "type": "http", "url": "https://billing-intl.internal/cdr" } }
+  ]
+}
 ```
-12:04:11 ERROR   calltrees.remote: 400 Bad Request from https://billing.internal/query
-  request body:  {"field": ["+1555..."], "time_field": {"match": {...}}}
-  response body: {"error": "time_field.match.start_time: expected ISO 8601, got epoch"}
+
+A build names it like any other provider (`{"provider": "billing", …}`). This
+is **not** the same as running two builds: a call tree crosses prefixes as it
+expands (a `+1` number calls a `+972` number), and which numbers appear is only
+known layer by layer — so each number is routed to its endpoint *during* the
+build, and the results merge into one tree. Every endpoint keeps its own cache
+and its own rate limiter.
+
+- Prefixes are matched against the normalised number (`+` and digits), **longest
+  match wins**, so `+1555` can override a broader `+1`.
+- A prefix may appear in only one route (disjoint partitions).
+- A number matching no prefix **fails the build loudly** — a number you can't
+  look up would otherwise be a silent hole in the tree. To accept the rest into
+  one endpoint instead, mark a route `"default": true` (no `prefixes` needed).
+- A routed provider has no single `source`; use `routes`, not both.
+
+## Logs
+
+`CALLTREES_LOG_FORMAT` picks the shape:
+
+- **`text`** (default) — one readable line per event, for a terminal.
+- **`json`** — one JSON object per line, for **Filebeat → Elasticsearch**. Every
+  field is already structured, so no Grok parsing: point Filebeat at the
+  container's stdout with `json.keys_under_root: true` and filter on the fields
+  directly. The docker image sets `CALLTREES_LOG_FORMAT=json` by default.
+
+**Correlation ids.** Every build carries a `request_id` (the HTTP call) and a
+`job_id` (the background job), stamped onto *every* record it produces —
+including provider calls deep in the engine's worker threads. So investigating
+a failure is one filter, then one pivot: find the error, read its `job_id`,
+filter that `job_id` for the request, the queue, each provider call, and the
+failure — the whole story on one id.
+
+Loggers by layer: `calltrees.request` (one line per HTTP request, with method,
+path, status, `duration_ms`), `calltrees.builds` (a build queued, joining
+`request_id` → `job_id`), `calltrees.jobs` (job started / done / failed, with
+`duration_ms` and counts; tracebacks on a crash), `calltrees.remote` (every
+provider call and error).
+
+**When a provider refuses a query**, the `provider.error` record carries the
+status, the request body, and the provider's own response body — the "why":
+
+```json
+{"@timestamp": "2026-07-23T08:59:48+00:00", "level": "ERROR",
+ "logger": "calltrees.remote", "job_id": "fbe2b28719524c9c",
+ "event": "provider.error", "http_status": 400,
+ "provider_url": "https://billing.internal/query",
+ "request_body": "{\"numbers\": [...], \"start_after\": 1784504700.0}",
+ "response_body": "{\"error\": \"start_time: expected ISO 8601, got epoch\"}"}
 ```
 
-Run with `CALLTREES_LOG_LEVEL=debug python src/main.py`
-to also log every *successful* outgoing request body — the fastest way to
-compare what is actually sent against what the provider's API expects. Job
-lifecycle (started / done / failed, with tracebacks for crashes) is logged
-under `calltrees.jobs`; the API's own 4xx responses under `calltrees.api`.
+That same explanation is put on the job's error and shown in the UI, not just
+the status line. Set `CALLTREES_LOG_LEVEL=debug` to also log every *successful*
+outgoing request body (`provider.request`) — the fastest way to compare what is
+actually sent against what the provider's API expects.
+
+Common queries once it is in Elastic: `event:job.failed` (every failed build),
+`event:provider.error` (providers rejecting requests), `job_id:"<id>"` (one
+build end to end), `http_status:>=500` (server faults).
 
 ## Rate limits: tuning a provider
 
@@ -146,7 +205,7 @@ build — so the knobs, in order of impact:
   the rate just wait.
 
 Pacing is shared **per provider across concurrent builds**: every job hitting
-the same preset draws from one limiter, so parallel builds cannot collectively
+the same provider draws from one limiter, so parallel builds cannot collectively
 exceed the provider's ceiling. Watch `source_stats` on a finished job
 (`requests`, `cache_hits`, `numbers_fetched`) to verify a provider is being
 queried as batched as you expect.
@@ -159,8 +218,9 @@ All environment variables, prefix `CALLTREES_`:
 |---|---|---|
 | `CALLTREES_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in docker) |
 | `CALLTREES_PORT` | `8000` | Bind port |
-| `CALLTREES_REGISTRY` | `config/services.json` | Path to the registry |
+| `CALLTREES_REGISTRY` | `config/providers.json` | Path to the provider catalog |
 | `CALLTREES_LOG_LEVEL` | `info` | `debug` logs every outgoing provider request body |
+| `CALLTREES_LOG_FORMAT` | `text` | `json` for one object per line (Filebeat → Elastic) |
 | `CALLTREES_API_KEY` | unset | When set, every `/api` call needs `X-API-Key` (except `/api/health`) |
 | `CALLTREES_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `CALLTREES_MAX_WORKERS` | `4` | Concurrent builds |
@@ -176,7 +236,7 @@ come back from the `POST` itself as a 4xx, not as a job that fails later.
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/health` | Liveness; never requires the API key |
-| `GET /api/services` | Configured services and their field mappings (no secrets) |
+| `GET /api/providers` | Configured providers and their field mappings (no secrets) |
 | `POST /api/builds` | Start a build → `202 {id, status}` |
 | `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats |
 | `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html` |
@@ -187,7 +247,7 @@ A build names its data in exactly one of three ways:
 
 ```jsonc
 // a configured service (the normal path)
-{ "service": "acme-cdr", "params": { ... } }
+{ "provider": "acme-cdr", "params": { ... } }
 
 // an ad-hoc target
 { "source": { "type": "http", "url": "...", "records_key": "rows" }, "params": { ... } }
@@ -210,7 +270,7 @@ Example:
 
 ```bash
 curl -X POST localhost:8000/api/builds -H 'Content-Type: application/json' -d '{
-  "service": "acme-cdr",
+  "provider": "acme-cdr",
   "params": {
     "start_time": "2026-07-20T11:55:00Z",
     "end_time": "2026-07-20T12:05:00Z",
@@ -233,28 +293,29 @@ src/main.py           the entry point
 src/calltrees/
     app.py            composition root: settings -> registry -> jobs -> BuildService -> routers
     settings.py       environment -> Settings
-    log.py            logging setup
+    log.py            structured logging (text/json) + contextvar correlation ids
     exceptions.py     service errors (JobNotFoundError, ResultNotReadyError)
     api/              everything FastAPI
         schemas/        request/response models (names match the engine's)
-        routes/         thin controllers: health, services, builds
+        routes/         thin controllers: health, providers, builds
         dependencies.py Depends() providers -- routes never touch app.state
-        errors.py       exception -> HTTP status, in one place
+        errors.py       exception -> HTTP status, logged in one place
         security.py     optional X-API-Key middleware
+        middleware.py   per-request logging + request_id
         streams.py      SSE progress stream
-    registry/         the named CDR services
-        presets.py      ServicePreset -- one configured service
-        registry.py     ServiceRegistry -- lookup
-        loader.py       RegistryLoader -- services.json + ${ENV_VAR} -> registry
+    registry/         the named CDR providers
+        provider.py     CdrProvider -- one configured provider
+        catalog.py      ProviderCatalog -- lookup over the providers
+        loader.py       CatalogLoader -- providers.json + ${ENV_VAR} -> catalog
     jobs/             background execution, knows nothing about builds
-        models.py       Job + JobStatus -- the entity, owns its state transitions
+        job.py          Job + JobStatus -- the entity, owns its state transitions
         store.py        JobStore -- remembers jobs, bounds memory (TTL + cap)
         executor.py     JobExecutor -- thread pool, queued -> running -> done/error
     builds/           what a build is
         strategies.py   one class per data source: preset / ad-hoc / inline records
         resolver.py     BuildResolver -- picks the strategy a request calls for
         renderer.py     ResultRenderer -- BuildResult + format -> body + content type
-        service.py      BuildService -- the facade the routes call
+        build_service.py  BuildService -- the facade the routes call
     engine/           the analysis itself (stdlib only; imports nothing above)
     render/           output formats + the inlined viewer assets
 ```

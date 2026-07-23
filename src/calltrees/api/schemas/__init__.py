@@ -16,7 +16,7 @@ from .builds import (
     JobView,
 )
 from .health import HealthView
-from .services import ServiceView
+from .providers import ProviderView
 
 __all__ = [
     "BuildCreated",
@@ -27,5 +27,5 @@ __all__ = [
     "HealthView",
     "InlineSource",
     "JobView",
-    "ServiceView",
+    "ProviderView",
 ]

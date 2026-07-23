@@ -12,9 +12,9 @@ To support a new way of supplying calls, add a SourceStrategy and register it
 in BuildResolver.default(); nothing else changes.
 """
 
+from .build_service import BuildService
 from .renderer import RenderedResult, ResultRenderer
 from .resolver import BuildResolver
-from .service import BuildService
 from .strategies import (
     AdHocSourceStrategy,
     InlineRecordsStrategy,

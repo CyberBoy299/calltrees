@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
-from ..models import Call, Lookup
+from ..domain import Call, Lookup
 
 __all__ = ["CallSource"]
 

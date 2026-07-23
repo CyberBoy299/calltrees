@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 
 from calltrees import Lookup, RateLimited, SourceError
-from calltrees.engine.models import Call
+from calltrees.engine.domain import Call
 from calltrees.engine.sources import AdaptiveLimiter, LocalCallSource, RemoteCallSource
 
 

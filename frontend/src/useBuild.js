@@ -55,7 +55,7 @@ export function useBuild() {
         await poll()
         if (!timer.current) timer.current = setInterval(poll, POLL_MS)
       } catch (err) {
-        // A rejected POST is a configuration problem -- bad service name,
+        // A rejected POST is a configuration problem -- bad provider name,
         // invalid parameters -- and is reported as-is.
         setError(err.message)
       } finally {

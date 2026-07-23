@@ -22,7 +22,7 @@ PYTHONPATH=src pytest tests -k linking    # subset
 node --check src/calltrees/render/assets/viewer.js   # syntax-check the viewer
 
 # Backend -- the one entry point (config via CALLTREES_* env vars)
-cp config/services.example.json config/services.json   # then edit
+cp config/providers.example.json config/providers.json   # then edit
 python src/main.py                        # UI + API on :8000, /docs for API docs
 CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
@@ -46,32 +46,36 @@ CI (`.github/workflows/ci.yml`) installs requirements, runs the full pytest suit
 The package tree reads in pipeline order — `src/main.py` → `app.py` (composition root) → `api/` → `registry/` → `jobs/` → `builds/` → `engine/` → `render/`. Inside the engine, strict one-directional dependency flow (see `docs/architecture.md`):
 
 ```
-models ──▶ parsing ──▶ sources ──▶ builder ──▶ metrics ──▶ render
-   │                                  ▲                       │
-   └──────────── linking ─────────────┘   config ──▶ service ┘
+domain ──▶ parsing ──▶ sources ──▶ builder ──▶ metrics ──▶ render
+   │                          ▲                                 
+   └──────── linking ─────────┘   config ──▶ source_factory ────┘
 ```
 
-Nothing points back up. `models` and `linking` import nothing from the package but each other, so the analytical core can be tested without touching a file or socket.
+Nothing points back up. `domain` and `linking` import nothing from the package but each other, so the analytical core can be tested without touching a file or socket.
 
 The engine's modules (`src/calltrees/engine/`):
 
-- **`models.py`** — pure data: `Call`, `TreeNode`, `TreeParams`, `FieldMap`, `Lookup`. `Call` sorts by `(start, end, call_id)`, which is what makes output deterministic regardless of the order a source returns rows.
+- **`domain.py`** — pure data: `Call`, `TreeNode`, `TreeParams`, `FieldMap`, `Lookup`. `Call` sorts by `(start, end, call_id)`, which is what makes output deterministic regardless of the order a source returns rows.
 - **`linking.py`** — the temporal predicate (`links`, `pivot`, `is_root_call`) and `search_bounds`. This is the analytical core; everything else is plumbing. Pure, and pinned hard by `test_linking.py`.
 - **`parsing.py`** — records → `Call`s, returning a `ParseReport` that carries rejects alongside successes rather than raising on the first bad row. A silently shrinking dataset is the worst bug in this domain, so rejections are always counted and reportable.
 - **`sources/`** — where calls come from, behind a one-method `CallSource` interface. `LocalCallSource` is the reference implementation a `RemoteCallSource` must agree with. `ratelimit.py` holds `AdaptiveLimiter`.
 - **`builder.py`** — breadth-first expansion. Owns layers, cycle handling, fan-out cap. Knows nothing of HTTP or output.
 - **`metrics.py` / `render/`** — read-only consumers of a `BuildResult`. Every renderer is `BuildResult → str`, so the service treats them uniformly.
-- **`factory.py`** — `make_source(config, progress)`, the one place file-vs-http source wiring happens. The service calls it for every build; don't reintroduce a private copy.
+- **`source_factory.py`** — `make_source(config, progress)`, the one place file-vs-http source wiring happens. The service calls it for every build; don't reintroduce a private copy.
 
 The engine imports only the standard library; fastapi/pydantic enter in the sibling packages (`api/`, `jobs/`, `builds/`, `registry/`, `app.py`), and the engine never imports from them.
 
 ### Service and frontend
 
-Around the engine sits the service — orchestration, nothing more, one package per responsibility: `registry/` (named CDR presets: preset entity, lookup, JSON+`${ENV}` loader), `jobs/` (Job entity owning its state transitions, JobStore for storage, JobExecutor for the thread pool), `builds/` (a `SourceStrategy` per data source — preset / ad-hoc / inline records — behind `BuildResolver`, a `ResultRenderer`, and the `BuildService` facade routes call), and `api/` (schemas, thin routes, `Depends()` providers in `dependencies.py`, exception→HTTP translation in `errors.py`, `ApiKeyMiddleware`, SSE stream). `app.py` is the composition root — the only place objects are constructed and wired. Routes hold no logic; failures are exceptions (`ConfigError`, `JobNotFoundError`, `ResultNotReadyError`) translated in one place. A new way of supplying calls = a new `SourceStrategy` registered in `BuildResolver.default()`.
+Around the engine sits the service — orchestration, nothing more, one package per responsibility: `registry/` (named CDR providers: `CdrProvider` entity in `provider.py`, `ProviderCatalog` lookup in `catalog.py`, JSON+`${ENV}` `CatalogLoader`), `jobs/` (Job entity owning its state transitions, JobStore for storage, JobExecutor for the thread pool), `builds/` (a `SourceStrategy` per data source — preset / ad-hoc / inline records — behind `BuildResolver`, a `ResultRenderer`, and the `BuildService` facade routes call), and `api/` (schemas, thin routes, `Depends()` providers in `dependencies.py`, exception→HTTP translation in `errors.py`, `ApiKeyMiddleware`, SSE stream). `app.py` is the composition root — the only place objects are constructed and wired. Routes hold no logic; failures are exceptions (`ConfigError`, `JobNotFoundError`, `ResultNotReadyError`) translated in one place. A new way of supplying calls = a new `SourceStrategy` registered in `BuildResolver.default()`.
 
-**The service registry is the "connect to our services" mechanism.** Each entry in `services.json` pairs a `SourceConfig` (transport, payload key names) with **that service's own `FieldMap`** — which is how several in-house services returning the same rows under different key names are supported without code changes. `${ENV_VAR}` in any registry string is interpolated at startup so tokens stay out of the file. Adding or re-pointing a service is config + restart.
+A **routed provider** (`routes` in the catalog instead of a single `source`) partitions one database across several endpoints by phone prefix. `PresetStrategy` builds a `RoutingCallSource` (`engine/sources/routing.py`) wrapping one `RemoteCallSource` per route; the builder can't tell it apart from any other `CallSource`. Routing is a service-layer concern the engine doesn't know as config — the engine just runs a `CallSource` that happens to dispatch by prefix. Limiters are keyed per endpoint URL, so each route has its own rate budget shared across builds.
+
+**The provider catalog is the "connect to our providers" mechanism.** Each entry in `providers.json` pairs a `SourceConfig` (transport, payload key names) with **that provider's own `FieldMap`** — which is how several in-house providers returning the same rows under different key names are supported without code changes. `${ENV_VAR}` in any string is interpolated at startup so tokens stay out of the file. Adding or re-pointing a provider is config + restart.
 
 Builds are **async jobs**: `POST /api/builds` resolves config synchronously (so bad input is a 4xx immediately) then returns a job id; the client polls `GET /api/builds/{id}` and fetches `?format=` from `/result`. The library's existing `progress` callback feeds the job's progress buffer and the SSE stream.
+
+**Logging** (`log.py`) is structured for Filebeat → Elastic: `CALLTREES_LOG_FORMAT=json` emits one JSON object per line via `JsonFormatter`; `text` is the dev default. Correlation is via contextvars — `job_context()` / `request_context()` set a `job_id` / `request_id` that `ContextFilter` stamps onto every record, including engine worker-thread records (the engine's `RemoteCallSource` copies the context into its thread pool). Log a new event with `extra={"event": "...", ...}` structured fields, not by interpolating into the message. `RequestLogMiddleware` logs one line per HTTP request; uvicorn's own loggers propagate to our root handler (`main.py` passes `log_config=None`) so the whole stream is one format.
 
 The React frontend **does not reimplement the visualization** — `ResultView` fetches `format=html` and renders it in a sandboxed iframe, preserving the single-renderer principle. State lives in `App.jsx`; `api/client.js` is the only module that talks to the backend.
 

@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .domain import Call, FieldMap
 from .errors import RecordError
-from .models import Call, FieldMap
 
 __all__ = ["to_epoch", "normalize_number", "parse_record", "parse_records",
            "ParseReport", "iter_records", "load_calls"]

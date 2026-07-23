@@ -28,17 +28,7 @@ __version__ = "1.0.0"
 
 from .engine.builder import BuildResult, Forest, build_trees
 from .engine.config import AppConfig, SourceConfig
-from .engine.errors import (
-    CallTreesError,
-    ConfigError,
-    RateLimited,
-    RecordError,
-    SourceError,
-)
-from .engine.factory import make_source
-from .engine.linking import is_root_call, links, pivot, search_bounds
-from .engine.metrics import ForestMetrics, measure
-from .engine.models import (
+from .engine.domain import (
     DEFAULT_MAX_CALL_DURATION,
     Call,
     FieldMap,
@@ -46,6 +36,15 @@ from .engine.models import (
     TreeNode,
     TreeParams,
 )
+from .engine.errors import (
+    CallTreesError,
+    ConfigError,
+    RateLimited,
+    RecordError,
+    SourceError,
+)
+from .engine.linking import is_root_call, links, pivot, search_bounds
+from .engine.metrics import ForestMetrics, measure
 from .engine.parsing import (
     ParseReport,
     load_calls,
@@ -53,11 +52,14 @@ from .engine.parsing import (
     parse_records,
     to_epoch,
 )
+from .engine.source_factory import make_source
 from .engine.sources import (
     AdaptiveLimiter,
     CallSource,
     LocalCallSource,
+    PrefixRoute,
     RemoteCallSource,
+    RoutingCallSource,
     http_json_fetcher,
 )
 
@@ -73,8 +75,8 @@ __all__ = [
     # parsing
     "load_calls", "parse_records", "normalize_number", "to_epoch", "ParseReport",
     # sources
-    "CallSource", "LocalCallSource", "RemoteCallSource", "AdaptiveLimiter",
-    "http_json_fetcher", "make_source",
+    "CallSource", "LocalCallSource", "RemoteCallSource", "RoutingCallSource",
+    "PrefixRoute", "AdaptiveLimiter", "http_json_fetcher", "make_source",
     # metrics
     "measure", "ForestMetrics",
     # config

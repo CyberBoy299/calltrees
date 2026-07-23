@@ -1,20 +1,26 @@
-"""The registry of named CDR services.
+"""The registry of named CDR providers.
 
-You query several in-house services that all supply the same kind of call
-rows, but each names its fields differently. A registry entry pairs the
-transport details (`SourceConfig`) with that service's own field mapping
-(`FieldMap`), so adding or re-pointing a service is a config change, never a
+You query several in-house providers that all supply the same kind of call
+rows, but each names its fields differently. A catalog entry pairs the
+transport details (`SourceConfig`) with that provider's own field mapping
+(`FieldMap`), so adding or re-pointing a provider is a config change, never a
 code change.
 
 Split by responsibility:
 
-    presets.py    ServicePreset -- one configured service (the entity)
-    registry.py   ServiceRegistry -- lookup over loaded presets
-    loader.py     RegistryLoader -- services.json + ${ENV_VAR} -> ServiceRegistry
+    provider.py   CdrProvider -- one configured provider (the entity)
+    catalog.py    ProviderCatalog -- lookup over the loaded providers
+    loader.py     CatalogLoader -- providers.json + ${ENV_VAR} -> ProviderCatalog
 """
 
-from .loader import RegistryLoader, load_registry
-from .presets import ServicePreset
-from .registry import ServiceRegistry
+from .catalog import ProviderCatalog
+from .loader import CatalogLoader, load_catalog
+from .provider import CdrProvider, PrefixRouteConfig
 
-__all__ = ["RegistryLoader", "ServicePreset", "ServiceRegistry", "load_registry"]
+__all__ = [
+    "CatalogLoader",
+    "CdrProvider",
+    "PrefixRouteConfig",
+    "ProviderCatalog",
+    "load_catalog",
+]

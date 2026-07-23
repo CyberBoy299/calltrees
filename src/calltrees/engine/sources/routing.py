@@ -1,0 +1,88 @@
+"""A CallSource that routes each number to a child source by phone prefix.
+
+Some providers partition one database across several endpoints, each serving a
+fixed set of phone prefixes: you must query endpoint A for `+1...` numbers and
+endpoint B for `+972...`. To the builder this is a single source; underneath,
+each requested number is sent to the endpoint that owns its prefix, and the
+results merge back into one `{number: calls}` map. Every child keeps its own
+cache and rate limiter, exactly as if it were queried on its own.
+
+The builder cannot tell this apart from any other CallSource -- routing is
+entirely contained here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from ..domain import Call, Lookup
+from ..errors import SourceError
+from .protocol import CallSource
+
+__all__ = ["PrefixRoute", "RoutingCallSource"]
+
+
+@dataclass(frozen=True)
+class PrefixRoute:
+    """One endpoint and the phone prefixes it serves."""
+
+    prefixes: tuple[str, ...]
+    source: CallSource
+
+
+class RoutingCallSource:
+    """Dispatches numbers to child sources by longest-matching prefix.
+
+    `default` catches numbers that match no prefix; without one, an unmatched
+    number fails the build loudly rather than leaving a silent hole in the tree.
+    """
+
+    def __init__(
+        self, routes: Sequence[PrefixRoute], default: CallSource | None = None
+    ):
+        self._default = default
+        # Flatten to (prefix, source) and try longest prefixes first, so a more
+        # specific route ("+1555") wins over a broader one ("+1").
+        self._table: list[tuple[str, CallSource]] = sorted(
+            ((prefix, route.source) for route in routes for prefix in route.prefixes),
+            key=lambda pair: len(pair[0]),
+            reverse=True,
+        )
+
+    def _match(self, number: str) -> CallSource | None:
+        for prefix, source in self._table:
+            if number.startswith(prefix):
+                return source
+        return self._default
+
+    def fetch(
+        self,
+        numbers: Sequence[str],
+        lookup: Lookup,
+        since: float,
+        until: float,
+    ) -> dict[str, list[Call]]:
+        by_source: dict[CallSource, list[str]] = {}
+        unmatched: list[str] = []
+        for number in numbers:
+            source = self._match(number)
+            if source is None:
+                unmatched.append(number)
+            else:
+                by_source.setdefault(source, []).append(number)
+
+        if unmatched:
+            sample = ", ".join(unmatched[:3])
+            raise SourceError(
+                f"{len(unmatched)} number(s) match no prefix route (e.g. {sample}); "
+                "add a matching prefix or a default route"
+            )
+
+        result: dict[str, list[Call]] = {}
+        for source, group in by_source.items():
+            result.update(source.fetch(group, lookup, since, until))
+        # The contract: a key for every requested number, even a duplicate.
+        for number in numbers:
+            result.setdefault(number, [])
+        return result

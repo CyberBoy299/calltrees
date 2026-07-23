@@ -65,7 +65,7 @@ def registry_file(tmp_path: Path, records: list[dict]) -> Path:
     renamed_path.write_text(json.dumps(renamed), encoding="utf-8")
 
     registry = {
-        "services": {
+        "providers": {
             "plain": {
                 "description": "default field names",
                 "source": {"type": "file", "path": str(plain_path)},
@@ -83,7 +83,7 @@ def registry_file(tmp_path: Path, records: list[dict]) -> Path:
             },
         }
     }
-    path = tmp_path / "services.json"
+    path = tmp_path / "providers.json"
     path.write_text(json.dumps(registry), encoding="utf-8")
     return path
 
@@ -118,11 +118,11 @@ def run_to_completion(client: TestClient, payload: dict, timeout: float = 15.0) 
 def test_health_reports_the_registry(client: TestClient):
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
-    assert body["services"] == 2
+    assert body["providers"] == 2
 
 
 def test_services_are_listed_without_secrets(client: TestClient):
-    services = client.get("/api/services").json()
+    services = client.get("/api/providers").json()
     names = {entry["name"] for entry in services}
     assert names == {"plain", "renamed"}
 
@@ -138,7 +138,7 @@ def test_services_are_listed_without_secrets(client: TestClient):
 
 
 def test_build_from_a_service_produces_the_planted_cascade(client: TestClient):
-    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
 
     assert view["status"] == "done", view["error"]
     assert view["summary"]["calls"] == 8
@@ -150,8 +150,8 @@ def test_build_from_a_service_produces_the_planted_cascade(client: TestClient):
 
 def test_different_field_mappings_yield_identical_trees(client: TestClient):
     """The registry's whole purpose: same rows, different key names, same tree."""
-    plain = run_to_completion(client, {"service": "plain", "params": PARAMS})
-    renamed = run_to_completion(client, {"service": "renamed", "params": PARAMS})
+    plain = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    renamed = run_to_completion(client, {"provider": "renamed", "params": PARAMS})
 
     assert plain["status"] == renamed["status"] == "done"
 
@@ -199,7 +199,7 @@ def test_down_tree_walks_the_other_way(client: TestClient):
         "is_tree_up": False,
         "phone_numbers_expansion": ["+15550100009"],
     }
-    view = run_to_completion(client, {"service": "plain", "params": params})
+    view = run_to_completion(client, {"provider": "plain", "params": params})
 
     assert view["status"] == "done", view["error"]
     assert view["summary"]["trees"] == 1
@@ -224,7 +224,7 @@ def test_down_tree_walks_the_other_way(client: TestClient):
     ],
 )
 def test_every_format_renders(client: TestClient, fmt: str, content_type: str):
-    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
     response = client.get(f"/api/builds/{view['id']}/result?format={fmt}")
 
     assert response.status_code == 200
@@ -234,7 +234,7 @@ def test_every_format_renders(client: TestClient, fmt: str, content_type: str):
 
 def test_html_result_is_self_contained(client: TestClient):
     """The offline guarantee: no external fetches in the rendered page."""
-    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
     html = client.get(f"/api/builds/{view['id']}/result?format=html").text
 
     assert "<html" in html.lower()
@@ -243,7 +243,7 @@ def test_html_result_is_self_contained(client: TestClient):
 
 
 def test_csv_carries_parent_links(client: TestClient):
-    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
     csv = client.get(f"/api/builds/{view['id']}/result?format=csv").text
     assert "parent_call_id" in csv.splitlines()[0]
 
@@ -255,7 +255,7 @@ def test_csv_carries_parent_links(client: TestClient):
 
 def test_unknown_service_is_rejected_immediately(client: TestClient):
     response = client.post(
-        "/api/builds", json={"service": "nope", "params": PARAMS}
+        "/api/builds", json={"provider": "nope", "params": PARAMS}
     )
     assert response.status_code == 400
     assert "nope" in response.json()["detail"]
@@ -264,7 +264,7 @@ def test_unknown_service_is_rejected_immediately(client: TestClient):
 def test_must_name_exactly_one_data_source(client: TestClient):
     both = client.post(
         "/api/builds",
-        json={"service": "plain", "records": [], "params": PARAMS},
+        json={"provider": "plain", "records": [], "params": PARAMS},
     )
     assert both.status_code == 422
 
@@ -275,7 +275,7 @@ def test_must_name_exactly_one_data_source(client: TestClient):
 def test_invalid_params_are_rejected(client: TestClient):
     response = client.post(
         "/api/builds",
-        json={"service": "plain", "params": {**PARAMS, "phone_numbers_expansion": []}},
+        json={"provider": "plain", "params": {**PARAMS, "phone_numbers_expansion": []}},
     )
     assert response.status_code == 422
 
@@ -301,9 +301,43 @@ def test_unreachable_source_fails_the_job_cleanly(client: TestClient):
     assert result.status_code == 409
 
 
+def test_a_failed_build_is_logged_with_its_job_id(client: TestClient, caplog):
+    """The investigation path: a job failure log carries the job_id and reason.
+
+    That id is also stamped on the provider-error record emitted deep in the
+    engine's worker threads, so one filter recovers the whole story in Elastic.
+    """
+    from calltrees.log import ContextFilter
+
+    # In production ContextFilter lives on the real handler; caplog uses its
+    # own, so add it here to see the same stamped job_id/request_id.
+    caplog.handler.addFilter(ContextFilter())
+    with caplog.at_level("INFO", logger="calltrees"):
+        view = run_to_completion(
+            client,
+            {
+                "source": {"type": "http", "url": "http://127.0.0.1:9/x",
+                           "timeout": 1.0, "max_retries": 0},
+                "params": PARAMS,
+            },
+        )
+    assert view["status"] == "error"
+
+    failed = [r for r in caplog.records if getattr(r, "event", None) == "job.failed"]
+    assert failed, "expected a job.failed log record"
+    assert failed[0].job_id == view["id"]
+
+    provider = [
+        r for r in caplog.records if getattr(r, "event", None) == "provider.unreachable"
+    ]
+    assert provider, "expected the provider error to be logged"
+    # correlation reached the engine's worker thread
+    assert provider[0].job_id == view["id"]
+
+
 def test_result_before_completion_is_a_conflict(client: TestClient):
     created = client.post(
-        "/api/builds", json={"service": "plain", "params": PARAMS}
+        "/api/builds", json={"provider": "plain", "params": PARAMS}
     ).json()
     response = client.get(f"/api/builds/{created['id']}/result?format=json")
     assert response.status_code in (200, 409)
@@ -315,7 +349,7 @@ def test_unknown_job_is_404(client: TestClient):
 
 
 def test_job_can_be_forgotten(client: TestClient):
-    view = run_to_completion(client, {"service": "plain", "params": PARAMS})
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
     assert client.delete(f"/api/builds/{view['id']}").status_code == 204
     assert client.get(f"/api/builds/{view['id']}").status_code == 404
 
@@ -328,10 +362,10 @@ def test_job_can_be_forgotten(client: TestClient):
 def test_api_key_is_enforced_when_configured(registry_file: Path):
     settings = Settings(registry_path=str(registry_file), api_key="s3cret")
     with TestClient(create_app(settings)) as client:
-        assert client.get("/api/services").status_code == 401
+        assert client.get("/api/providers").status_code == 401
         assert client.get("/api/health").status_code == 200  # probes stay open
 
-        ok = client.get("/api/services", headers={"X-API-Key": "s3cret"})
+        ok = client.get("/api/providers", headers={"X-API-Key": "s3cret"})
         assert ok.status_code == 200
 
 
@@ -349,20 +383,20 @@ def test_builds_against_one_provider_share_a_limiter():
     from calltrees import FieldMap, SourceConfig
     from calltrees.api.schemas import BuildRequest
     from calltrees.builds.strategies import AdHocSourceStrategy, PresetStrategy
-    from calltrees.registry import ServicePreset, ServiceRegistry
+    from calltrees.registry import CdrProvider, ProviderCatalog
 
-    def preset(name: str) -> ServicePreset:
-        return ServicePreset(
+    def provider(name: str) -> CdrProvider:
+        return CdrProvider(
             name=name,
             source=SourceConfig(type="http", url=f"https://{name}.internal/api"),
             fields=FieldMap(),
         )
 
-    registry = ServiceRegistry({"billing": preset("billing"), "acme": preset("acme")})
-    strategy = PresetStrategy(registry)
+    catalog = ProviderCatalog({"billing": provider("billing"), "acme": provider("acme")})
+    strategy = PresetStrategy(catalog)
 
-    def source_for(service: str):
-        request = BuildRequest(service=service, params=PARAMS)
+    def source_for(name: str):
+        request = BuildRequest(provider=name, params=PARAMS)
         config = strategy.resolve(request)
         return strategy.create_source(request, config, progress=lambda _: None)
 
@@ -413,4 +447,4 @@ def test_api_key_never_blocks_the_ui(registry_file: Path, tmp_path: Path):
     )
     with TestClient(create_app(settings)) as client:
         assert client.get("/").status_code == 200          # UI open
-        assert client.get("/api/services").status_code == 401  # API guarded
+        assert client.get("/api/providers").status_code == 401  # API guarded

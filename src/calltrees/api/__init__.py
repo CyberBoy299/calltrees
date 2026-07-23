@@ -9,7 +9,7 @@ Everything FastAPI-specific lives under this package:
     security.py      optional X-API-Key middleware
     streams.py       SSE progress stream for a job
 
-Routes hold no logic: they call BuildService / ServiceRegistry and let the
+Routes hold no logic: they call BuildService / ProviderCatalog and let the
 error handlers translate failures. If you find yourself writing an `if` in a
 route, it probably belongs in `builds/`.
 """

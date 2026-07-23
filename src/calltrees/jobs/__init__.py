@@ -18,7 +18,7 @@ first internal deployment; running multiple workers would need a shared store
 """
 
 from .executor import BuildWork, JobExecutor
-from .models import Job, JobStatus
+from .job import Job, JobStatus
 from .store import JobStore
 
 __all__ = ["BuildWork", "Job", "JobExecutor", "JobStatus", "JobStore"]

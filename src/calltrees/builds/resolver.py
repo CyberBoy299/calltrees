@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from calltrees import ConfigError
 
 from ..api.schemas import BuildRequest
-from ..registry import ServiceRegistry
+from ..registry import ProviderCatalog
 from .strategies import (
     AdHocSourceStrategy,
     InlineRecordsStrategy,
@@ -23,11 +23,11 @@ class BuildResolver:
         self._strategies = list(strategies)
 
     @classmethod
-    def default(cls, registry: ServiceRegistry) -> BuildResolver:
+    def default(cls, catalog: ProviderCatalog) -> BuildResolver:
         """The three ways a request can supply calls, in match order."""
         return cls(
             [
-                PresetStrategy(registry),
+                PresetStrategy(catalog),
                 AdHocSourceStrategy(),
                 InlineRecordsStrategy(),
             ]

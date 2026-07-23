@@ -96,13 +96,13 @@ class BuildRequest(BaseModel):
     """Where to get calls, and what to build from them.
 
     Exactly one of `service`, `source` or `records` identifies the data:
-      service  -- a name from the registry (the normal path)
+      provider -- a name from the catalog (the normal path)
       source   -- an ad-hoc source, same shape as a registry entry's source
       records  -- rows supplied inline, for exploring a dataset
     """
 
     params: BuildParams
-    service: str | None = None
+    provider: str | None = None
     source: InlineSource | None = None
     records: list[dict[str, Any]] | None = None
     fields: FieldMapModel | None = Field(
@@ -114,7 +114,7 @@ class BuildRequest(BaseModel):
         chosen = [
             name
             for name, value in (
-                ("service", self.service),
+                ("provider", self.provider),
                 ("source", self.source),
                 ("records", self.records),
             )
@@ -122,7 +122,7 @@ class BuildRequest(BaseModel):
         ]
         if len(chosen) != 1:
             raise ValueError(
-                "supply exactly one of 'service', 'source' or 'records' "
+                "supply exactly one of 'provider', 'source' or 'records' "
                 f"(got: {', '.join(chosen) or 'none'})"
             )
         if self.source is not None:
@@ -131,6 +131,17 @@ class BuildRequest(BaseModel):
             if self.source.type == "file" and not self.source.path:
                 raise ValueError("an inline source of type 'file' needs a 'path'")
         return self
+
+    def source_label(self) -> str:
+        """A short, secret-free description of the data source, for logs."""
+        if self.provider is not None:
+            return f"provider:{self.provider}"
+        if self.source is not None:
+            return f"source:{self.source.type}"
+        return "records:inline"
+
+    def direction_label(self) -> str:
+        return "up" if self.params.is_tree_up else "down"
 
 
 class BuildCreated(BaseModel):

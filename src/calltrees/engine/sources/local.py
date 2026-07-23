@@ -9,7 +9,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 
-from ..models import Call, Lookup
+from ..domain import Call, Lookup
 
 __all__ = ["LocalCallSource"]
 

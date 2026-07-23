@@ -21,11 +21,12 @@ from fastapi.staticfiles import StaticFiles
 from calltrees import __version__
 
 from .api.errors import register_error_handlers
-from .api.routes import builds, health, services
+from .api.middleware import RequestLogMiddleware
+from .api.routes import builds, health, providers
 from .api.security import ApiKeyMiddleware
 from .builds import BuildResolver, BuildService, ResultRenderer
 from .jobs import JobExecutor, JobStore
-from .registry import RegistryLoader
+from .registry import CatalogLoader
 from .settings import Settings, get_settings
 
 __all__ = ["create_app", "app"]
@@ -40,14 +41,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         # Load the registry at startup so a malformed file fails fast and
         # loudly, rather than on the first build request.
-        registry = RegistryLoader().load(settings.registry_path)
+        catalog = CatalogLoader().load(settings.registry_path)
         store = JobStore(max_jobs=settings.max_jobs, ttl_seconds=settings.job_ttl_seconds)
         executor = JobExecutor(max_workers=settings.max_workers)
 
         application.state.settings = settings
-        application.state.registry = registry
+        application.state.catalog = catalog
         application.state.builds = BuildService(
-            resolver=BuildResolver.default(registry),
+            resolver=BuildResolver.default(catalog),
             store=store,
             executor=executor,
             renderer=ResultRenderer(),
@@ -75,9 +76,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.api_key:
         application.add_middleware(ApiKeyMiddleware, api_key=settings.api_key)
 
+    # Added last so it wraps outermost: a request_id is in context before any
+    # other middleware or route runs, and the access line is logged last.
+    application.add_middleware(RequestLogMiddleware)
+
     register_error_handlers(application)
 
-    for router in (health.router, services.router, builds.router):
+    for router in (health.router, providers.router, builds.router):
         application.include_router(router, prefix=API_PREFIX)
 
     # Serve the built UI from the same process, when it exists: one port, one

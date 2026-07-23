@@ -27,7 +27,7 @@ Down-trees are the mirror image.
 
 from __future__ import annotations
 
-from .models import Call, TreeParams
+from .domain import Call, TreeParams
 
 __all__ = ["links", "pivot", "is_root_call", "search_bounds"]
 

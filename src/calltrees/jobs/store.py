@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 
-from .models import Job
+from .job import Job
 
 __all__ = ["JobStore"]
 

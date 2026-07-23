@@ -46,7 +46,7 @@ ignore = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FieldMap is a frozen dataclass; calling it in a default is safe.
-extend-immutable-calls = ["calltrees.FieldMap", "calltrees.engine.models.FieldMap"]
+extend-immutable-calls = ["calltrees.FieldMap", "calltrees.engine.domain.FieldMap"]
 
 [tool.ruff.lint.per-file-ignores]
 # RateLimited is public API; renaming it to *Error would break callers.

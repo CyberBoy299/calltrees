@@ -13,6 +13,7 @@ either fetched or not; there are no partial ranges to reconcile.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -25,8 +26,8 @@ from dataclasses import dataclass
 from datetime import UTC
 from typing import Any
 
+from ..domain import Call, FieldMap, Lookup
 from ..errors import RateLimited, SourceError
-from ..models import Call, FieldMap, Lookup
 from ..parsing import normalize_number, parse_records
 from .ratelimit import AdaptiveLimiter
 
@@ -110,11 +111,15 @@ class RemoteCallSource:
             )
             workers = max(1, min(self.max_workers, len(chunks)))
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                for chunk, calls in zip(
+                # Run each fetch inside a copy of the current context so logging
+                # correlation ids (job_id/request_id) reach the worker threads.
+                contexts = [contextvars.copy_context() for _ in chunks]
+                results = pool.map(
+                    lambda ctx, c: ctx.run(self._fetch_chunk, c, lookup, since, until),
+                    contexts,
                     chunks,
-                    pool.map(lambda c: self._fetch_chunk(c, lookup, since, until), chunks),
-                    strict=True,
-                ):
+                )
+                for chunk, calls in zip(chunks, results, strict=True):
                     self._store(chunk, lookup, calls)
 
         with self._lock:
@@ -292,7 +297,11 @@ def http_json_fetcher(
                 until_key: _format_time(until, time_format),
             }
         sent = json.dumps(payload)
-        logger.debug("POST %s (%d number(s)) body=%s", url, len(numbers), sent)
+        logger.debug(
+            "provider request: %s (%d number(s))", url, len(numbers),
+            extra={"event": "provider.request", "provider_url": url,
+                   "numbers": len(numbers), "request_body": sent},
+        )
         request = urllib.request.Request(
             url,
             data=sent.encode("utf-8"),
@@ -305,21 +314,33 @@ def http_json_fetcher(
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 retry = exc.headers.get("Retry-After") if exc.headers else None
-                logger.warning("429 from %s (Retry-After=%s)", url, retry)
+                logger.warning(
+                    "rate limited by %s (Retry-After=%s)", url, retry,
+                    extra={"event": "provider.throttled", "provider_url": url,
+                           "http_status": 429, "retry_after": retry},
+                )
                 raise RateLimited(_retry_after(exc)) from None
-            # The response body is where the service says WHY it refused --
-            # keep it in the error and in the log, or a 400 is undebuggable.
+            # The response body is where the service says WHY it refused. It
+            # goes in the message (the crucial "why") and in structured fields
+            # (request_body / response_body) so a 400 is never undebuggable.
             answer = _error_body(exc)
             logger.error(
-                "%s %s from %s\n  request body:  %s\n  response body: %s",
-                exc.code, exc.reason, url, sent, answer or "(empty)",
+                "provider %s %s from %s: %s",
+                exc.code, exc.reason, url, answer or "(no response body)",
+                extra={"event": "provider.error", "provider_url": url,
+                       "http_status": exc.code, "request_body": sent,
+                       "response_body": answer},
             )
             message = f"{exc.code} from {url}: {exc.reason}"
             if answer:
                 message += f" -- service says: {answer}"
             raise SourceError(message) from None
         except urllib.error.URLError as exc:
-            logger.error("cannot reach %s: %s", url, exc.reason)
+            logger.error(
+                "cannot reach %s: %s", url, exc.reason,
+                extra={"event": "provider.unreachable", "provider_url": url,
+                       "error": str(exc.reason)},
+            )
             raise SourceError(f"cannot reach {url}: {exc.reason}") from None
 
         return _extract_records(body, records_path, records_key, url)

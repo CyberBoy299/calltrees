@@ -36,9 +36,9 @@ async function getJSON(path) {
   return response.json()
 }
 
-/** The CDR services this deployment is configured to query. */
-export function listServices() {
-  return getJSON('/services')
+/** The CDR providers this deployment is configured to query. */
+export function listProviders() {
+  return getJSON('/providers')
 }
 
 /** Start a build. Returns { id, status }. */

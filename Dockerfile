@@ -19,7 +19,8 @@ COPY src/ /app/src/
 # Imported from source; no build step, no packaging dance.
 ENV PYTHONPATH=/app/src \
     CALLTREES_HOST=0.0.0.0 \
-    CALLTREES_REGISTRY=/app/config/services.json
+    CALLTREES_REGISTRY=/app/config/providers.json \
+    CALLTREES_LOG_FORMAT=json
 
 RUN useradd --create-home --uid 10001 calltrees
 USER calltrees

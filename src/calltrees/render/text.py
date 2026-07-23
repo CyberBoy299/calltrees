@@ -9,8 +9,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from ..engine.builder import BuildResult, Forest
+from ..engine.domain import Call, TreeNode
 from ..engine.metrics import ForestMetrics, measure
-from ..engine.models import Call, TreeNode
 
 __all__ = ["render_text", "render_tree", "render_metrics"]
 

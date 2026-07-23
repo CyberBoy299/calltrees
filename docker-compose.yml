@@ -1,6 +1,6 @@
 # The deployable unit for an internal network.
 #
-#   cp config/services.example.json config/services.json
+#   cp config/providers.example.json config/providers.json
 #   # edit it to name your CDR services, then:
 #   docker compose up --build
 #
@@ -12,12 +12,12 @@ services:
     build:
       context: .
     environment:
-      CALLTREES_REGISTRY: /app/config/services.json
+      CALLTREES_REGISTRY: /app/config/providers.json
       # Uncomment to require X-API-Key on every /api call except /api/health.
       # CALLTREES_API_KEY: ${CALLTREES_API_KEY}
       CALLTREES_MAX_WORKERS: "4"
       CALLTREES_JOB_TTL_SECONDS: "3600"
-      # Tokens referenced as ${...} in services.json are read from here.
+      # Tokens referenced as ${...} in providers.json are read from here.
       # ACME_TOKEN: ${ACME_TOKEN}
       # BILLING_TOKEN: ${BILLING_TOKEN}
     volumes:
