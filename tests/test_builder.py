@@ -87,6 +87,34 @@ class TestDecoys(unittest.TestCase):
         self.assertNotIn("d004", self.found)
 
 
+class TestExclude(unittest.TestCase):
+    """A deny-listed number is never a root and is never expanded into."""
+
+    def test_excluding_a_mid_tree_number_prunes_its_subtree(self):
+        # number(4) is the caller of c003; up-tree, its pivot is the caller, so
+        # c003 goes -- and with it everything hanging off it (c006, c008).
+        result = build_trees(source_for(), up_params(phone_numbers_exclude=[number(4)]))
+        found = ids(result)
+        for gone in ("c003", "c006", "c008"):
+            self.assertNotIn(gone, found)
+        self.assertIn("c001", found)   # the rest of the tree survives
+        self.assertIn("c004", found)
+
+    def test_excluding_a_seeds_caller_drops_that_root(self):
+        # c002's caller is number(3); excluding it removes that whole tree,
+        # including its child c005.
+        result = build_trees(source_for(), up_params(phone_numbers_exclude=[number(3)]))
+        found = ids(result)
+        self.assertNotIn("c002", found)
+        self.assertNotIn("c005", found)
+        self.assertIn("c001", found)
+
+    def test_empty_exclude_changes_nothing(self):
+        base = ids(build_trees(source_for(), up_params()))
+        with_empty = ids(build_trees(source_for(), up_params(phone_numbers_exclude=[])))
+        self.assertEqual(base, with_empty)
+
+
 class TestTimeRangeManyTrees(unittest.TestCase):
     """A wide range surfaces every unrelated root within it -- many trees, not one.
 

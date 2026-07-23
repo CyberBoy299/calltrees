@@ -98,7 +98,17 @@
           "source": {
             "type": "http",
             "url": "https://billing-na.internal/v2/cdr/search",
-            "headers": { "X-Api-Key": "${BILLING_TOKEN}" }
+            "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+            "body_template": {
+              "start_time": "{{since}}",
+              "end_time": "{{until}}",
+              "a_phone": "{{numbers}}",
+              "a_role": "{{role}}",
+              "b_phone_number_not": "{{exclude}}",
+              "min_len_call": "{{min_call_length}}"
+            },
+            "time_format": "iso",
+            "records_path": "data"
           }
         },
         {
@@ -106,7 +116,17 @@
           "source": {
             "type": "http",
             "url": "https://billing-intl.internal/v2/cdr/search",
-            "headers": { "X-Api-Key": "${BILLING_TOKEN}" }
+            "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+            "body_template": {
+              "start_time": "{{since}}",
+              "end_time": "{{until}}",
+              "a_phone": "{{numbers}}",
+              "a_role": "{{role}}",
+              "b_phone_number_not": "{{exclude}}",
+              "min_len_call": "{{min_call_length}}"
+            },
+            "time_format": "iso",
+            "records_path": "data"
           }
         }
       ]

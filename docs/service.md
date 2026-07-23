@@ -82,10 +82,17 @@ uploaded records, which is how you try it before wiring anything real.
 ### A nested request body
 
 When a provider's body is more than a flat object, give a `body_template`: the
-exact JSON it expects, with `{{numbers}}`, `{{since}}`, `{{until}}`, and
-`{{role}}` dropped wherever those values belong. It nests to any depth, and a
-value that is *exactly* a placeholder becomes the real typed value — so
-`"{{numbers}}"` is sent as a JSON array, not as text.
+exact JSON it expects, with placeholders dropped wherever the values belong. It
+nests to any depth, and a value that is *exactly* a placeholder becomes the real
+typed value — so `"{{numbers}}"` is sent as a JSON array, not as text.
+
+| Placeholder | Value | Type |
+|---|---|---|
+| `{{numbers}}` | the batch of numbers to look up | array |
+| `{{role}}` | which side those numbers are on (`role_values`, default `receiver`/`caller`) | string |
+| `{{since}}` / `{{until}}` | the time bounds, rendered per `time_format` | number or string |
+| `{{exclude}}` | numbers to filter out (from the build's `phone_numbers_exclude`) | array |
+| `{{min_call_length}}` | drop calls shorter than this, seconds (the build's `minimal_call_length`) | number |
 
 ```json
 "source": {
@@ -94,9 +101,12 @@ value that is *exactly* a placeholder becomes the real typed value — so
   "headers": { "Authorization": "Bearer ${API_TOKEN}" },
   "chunk_size": 100,
   "body_template": {
-    "field": "{{numbers}}",
-    "role": "{{role}}",
-    "time_field": { "match": { "start_time": "{{since}}", "end_time": "{{until}}" } }
+    "start_time": "{{since}}",
+    "end_time": "{{until}}",
+    "a_phone": "{{numbers}}",
+    "a_role": "{{role}}",
+    "b_phone_number_not": "{{exclude}}",
+    "min_len_call": "{{min_call_length}}"
   },
   "time_format": "iso",
   "records_path": "hits.records"
@@ -106,7 +116,9 @@ value that is *exactly* a placeholder becomes the real typed value — so
 `body_template` replaces the flat `*_key` body when set; `role_values` still
 decides what `{{role}}` resolves to (first value up-tree, second down-tree).
 `${ENV_VAR}` interpolation runs over the template too, so a token can sit
-inside it.
+inside it. `{{exclude}}` and `{{min_call_length}}` are hints for server-side
+filtering — the builder enforces both regardless, so a provider that ignores
+them still returns correct trees.
 
 ### One provider, partitioned by prefix
 
@@ -257,9 +269,10 @@ A build names its data in exactly one of three ways:
 ```
 
 `params` mirrors the library's `TreeParams` exactly — `start_time`, `end_time`,
-`time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`,
-`max_layers`, `minimal_call_length`, `fan_out_limit`. An optional `fields`
-object overrides the service's mapping for one request.
+`time_difference_between_calls`, `phone_numbers_expansion`,
+`phone_numbers_exclude`, `is_tree_up`, `max_layers`, `minimal_call_length`,
+`fan_out_limit`. An optional `fields` object overrides the provider's mapping
+for one request.
 
 `start_time`/`end_time` bound the search: a root is any call overlapping that
 range, so a wide range can return several unrelated trees per seed rather than

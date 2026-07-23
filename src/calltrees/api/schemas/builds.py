@@ -38,6 +38,11 @@ class BuildParams(BaseModel):
     phone_numbers_expansion: list[str] = Field(
         ..., min_length=1, description="Seed numbers: sinks when up, sources when down"
     )
+    phone_numbers_exclude: list[str] = Field(
+        default_factory=list,
+        description="Deny-list: calls whose linked party is one of these are dropped "
+                    "(sent to providers as {{exclude}}, also enforced locally)",
+    )
     is_tree_up: bool = Field(
         True, description="true = many callers -> one; false = one -> many"
     )

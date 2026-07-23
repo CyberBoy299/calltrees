@@ -304,6 +304,24 @@ class TestHttpJsonFetcher(unittest.TestCase):
         body, _ = self.run_fetcher([], body_template=template)
         self.assertEqual(body["q"], "role=receiver")
 
+    def test_exclude_and_min_call_length_placeholders(self):
+        template = {
+            "a_phone": "{{numbers}}",
+            "a_role": "{{role}}",
+            "b_phone_number_not": "{{exclude}}",
+            "min_len_call": "{{min_call_length}}",
+        }
+        body, _ = self.run_fetcher(
+            [], body_template=template,
+            exclude=["+15550199999", "+15550188888"], min_call_length=30,
+        )
+        self.assertEqual(body["b_phone_number_not"], ["+15550199999", "+15550188888"])
+        self.assertEqual(body["min_len_call"], 30)  # a number, not text
+
+    def test_exclude_defaults_to_empty_array(self):
+        body, _ = self.run_fetcher([], body_template={"not": "{{exclude}}"})
+        self.assertEqual(body["not"], [])
+
     def test_records_path_walks_nested_response(self):
         response = {"hits": {"rows": [record("a", "1", "2")]}}
         _, records = self.run_fetcher(response, records_path="hits.rows")

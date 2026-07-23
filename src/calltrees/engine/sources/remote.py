@@ -181,7 +181,7 @@ class RemoteCallSource:
 # Placeholders a body_template may use, filled per request. The {{...}} syntax
 # is deliberately distinct from the registry's load-time ${ENV_VAR} expansion,
 # so a template can carry both a static token and these dynamic values.
-_PLACEHOLDER = re.compile(r"\{\{(numbers|since|until|role)\}\}")
+_PLACEHOLDER = re.compile(r"\{\{(numbers|since|until|role|exclude|min_call_length)\}\}")
 
 
 def _format_time(epoch: float, time_format: str) -> object:
@@ -262,6 +262,8 @@ def http_json_fetcher(
     body_template: dict[str, Any] | None = None,
     time_format: str = "epoch",
     records_path: str | None = None,
+    exclude: Sequence[str] = (),
+    min_call_length: float = 0.0,
 ) -> FetchBatch:
     """Build a fetch_batch that POSTs JSON, using only the standard library.
 
@@ -272,11 +274,16 @@ def http_json_fetcher(
 
     * Leave `body_template` unset and the request is a flat object whose four
       keys you rename with numbers_key / role_key / since_key / until_key.
-    * Set `body_template` to the exact JSON your service expects, using the
-      placeholders {{numbers}} {{since}} {{until}} {{role}} wherever those
-      values belong -- nested to any depth. `time_format` controls how
-      {{since}} and {{until}} are rendered; `records_path` says where the
-      records array sits in the response (dotted, e.g. "data.rows").
+    * Set `body_template` to the exact JSON your service expects, using these
+      placeholders wherever the values belong, nested to any depth:
+        {{numbers}}          the batch of numbers to look up (a JSON array)
+        {{role}}             "receiver"/"caller" -- which side {{numbers}} are on
+        {{since}} {{until}}  the time bounds (rendered per `time_format`)
+        {{exclude}}          numbers to filter out server-side (a JSON array)
+        {{min_call_length}}  drop calls shorter than this many seconds
+      `records_path` says where the records array sits in the response (dotted,
+      e.g. "data.rows"). {{exclude}} and {{min_call_length}} are also enforced
+      by the builder, so a source that ignores them still yields correct trees.
     """
 
     def fetch(numbers: Sequence[str], lookup: Lookup, since: float, until: float):
@@ -287,6 +294,8 @@ def http_json_fetcher(
                 "since": _format_time(since, time_format),
                 "until": _format_time(until, time_format),
                 "role": role,
+                "exclude": list(exclude),
+                "min_call_length": min_call_length,
             }
             payload = _fill_template(body_template, values)
         else:

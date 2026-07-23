@@ -71,6 +71,8 @@ def make_source(
         body_template=source.body_template,
         time_format=source.time_format,
         records_path=source.records_path,
+        exclude=config.params.phone_numbers_exclude,
+        min_call_length=config.params.minimal_call_length,
     )
     return RemoteCallSource(
         fetcher,

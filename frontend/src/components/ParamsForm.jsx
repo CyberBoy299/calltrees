@@ -10,11 +10,18 @@ export const DEFAULT_PARAMS = {
   end_time: '2026-07-20T12:05:00Z',
   time_difference_between_calls: 300,
   phone_numbers_expansion: '+15550100001',
+  phone_numbers_exclude: '',
   is_tree_up: true,
   max_layers: 4,
   minimal_call_length: 30,
   fan_out_limit: '',
 }
+
+const toNumbers = (text) =>
+  text
+    .split(/[\s,]+/)
+    .map((number) => number.trim())
+    .filter(Boolean)
 
 /** Form state (strings) -> the API's params object. */
 export function toApiParams(form) {
@@ -22,10 +29,8 @@ export function toApiParams(form) {
     start_time: form.start_time,
     end_time: form.end_time,
     time_difference_between_calls: Number(form.time_difference_between_calls),
-    phone_numbers_expansion: form.phone_numbers_expansion
-      .split(/[\s,]+/)
-      .map((number) => number.trim())
-      .filter(Boolean),
+    phone_numbers_expansion: toNumbers(form.phone_numbers_expansion),
+    phone_numbers_exclude: toNumbers(form.phone_numbers_exclude),
     is_tree_up: form.is_tree_up,
     max_layers: Number(form.max_layers),
     minimal_call_length: Number(form.minimal_call_length),
@@ -89,6 +94,18 @@ export default function ParamsForm({ value, onChange, disabled }) {
           disabled={disabled}
         />
         <small>Comma or space separated.</small>
+      </label>
+
+      <label className="field">
+        <span>Exclude numbers</span>
+        <textarea
+          rows={2}
+          value={value.phone_numbers_exclude}
+          onChange={set('phone_numbers_exclude')}
+          placeholder="numbers to filter out (optional)"
+          disabled={disabled}
+        />
+        <small>Deny-list: these never enter or expand a tree.</small>
       </label>
 
       <div className="row">

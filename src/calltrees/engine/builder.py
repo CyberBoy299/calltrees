@@ -112,14 +112,24 @@ def build_trees(
     since, until = search_bounds(params, start, end)
 
     seeds = _unique(normalize_number(n) for n in params.phone_numbers_expansion)
+    excluded = {normalize_number(n) for n in params.phone_numbers_exclude if n}
     say(f"seeding {len(seeds)} number(s), direction {params.direction}")
+    if excluded:
+        say(f"excluding {len(excluded)} number(s)")
+
+    def kept(call: Call) -> bool:
+        # Drop any call whose expandable party is on the deny-list, so an
+        # excluded number is never a root and never expanded into.
+        return pivot(call, params.is_tree_up) not in excluded
 
     seeded = source.fetch(seeds, lookup, since, until)
     result = BuildResult(forests=[], params=params)
     frontier: list[tuple[TreeNode, frozenset[str]]] = []
 
     for seed in seeds:
-        roots = sorted(c for c in seeded.get(seed, ()) if is_root_call(c, start, end))
+        roots = sorted(
+            c for c in seeded.get(seed, ()) if is_root_call(c, start, end) and kept(c)
+        )
         nodes = [TreeNode(call=call, layer=0) for call in roots]
         result.forests.append(Forest(seed=seed, trees=nodes))
         frontier += [(node, frozenset({seed})) for node in nodes]
@@ -151,6 +161,7 @@ def build_trees(
                 child for child in found.get(number, ())
                 if child.call_id != node.call.call_id
                 and links(node.call, child, window, params.is_tree_up)
+                and kept(child)
             )
 
             if params.fan_out_limit is not None and len(candidates) > params.fan_out_limit:

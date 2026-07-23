@@ -140,6 +140,7 @@ Interactive API docs at `/docs`. Details: `docs/service.md` and
 | `start_time`, `end_time` | Search range. Root calls are those overlapping `[start_time, end_time]`. A wide range can surface several unrelated trees per seed, not just one. |
 | `time_difference_between_calls` | Linking window, seconds — the max gap between consecutive calls in a chain. Independent of the range: it does not widen or narrow root search, and the range does not loosen it. |
 | `phone_numbers_expansion` | Seed numbers: tree **sinks** when up, **sources** when down. |
+| `phone_numbers_exclude` | Deny-list: calls whose linked party is one of these are dropped, so the number never enters or expands a tree. |
 | `is_tree_up` | `true` = many callers → one (backwards). `false` = one → many (forwards). |
 | `max_layers` | Expansion **steps**. A tree has `max_layers + 1` tiers of calls. |
 | `minimal_call_length` | Drop calls shorter than this, seconds. |
