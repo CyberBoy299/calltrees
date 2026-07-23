@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from calltrees import FieldMap, RecordError, load_calls, normalize_number, to_epoch
-from calltrees.parsing import parse_record, parse_records
+from calltrees.engine.parsing import parse_record, parse_records
 
 
 class TestTimestamps(unittest.TestCase):

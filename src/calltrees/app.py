@@ -5,7 +5,7 @@ The one place objects are constructed and wired together: settings -> registry
 Nothing here does work; every behaviour lives in the package that owns it
 (registry/, jobs/, builds/, api/). This file should stay boring.
 
-    uvicorn calltrees.service.app:app --host 0.0.0.0 --port 8000
+    uvicorn calltrees.app:app --host 0.0.0.0 --port 8000
 """
 
 from __future__ import annotations

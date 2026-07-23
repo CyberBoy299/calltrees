@@ -2,8 +2,8 @@
 
 These drive the service the way the frontend does: create a build, poll it to
 completion, then fetch the rendered result. The sample dataset from
-`calltrees.sampledata` is the fixture, so the expected tree is the same one the
-CLI and the README produce.
+`calltrees.engine.sampledata` is the fixture, so the expected tree is the same one
+the README documents.
 
     python -m pytest tests/test_api.py -q
 """
@@ -17,9 +17,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from calltrees.sampledata import build_sample
-from calltrees.service.app import create_app
-from calltrees.service.settings import Settings
+from calltrees.app import create_app
+from calltrees.engine.sampledata import build_sample
+from calltrees.settings import Settings
 
 # The planted cascade in the sample data, as used throughout the README.
 ANCHOR = "2026-07-20T12:00:00Z"
@@ -347,9 +347,9 @@ def test_builds_against_one_provider_share_a_limiter():
     would collectively run at N times the intended rate and trip its limit.
     """
     from calltrees import FieldMap, SourceConfig
-    from calltrees.service.api.schemas import BuildRequest
-    from calltrees.service.builds.strategies import AdHocSourceStrategy, PresetStrategy
-    from calltrees.service.registry import ServicePreset, ServiceRegistry
+    from calltrees.api.schemas import BuildRequest
+    from calltrees.builds.strategies import AdHocSourceStrategy, PresetStrategy
+    from calltrees.registry import ServicePreset, ServiceRegistry
 
     def preset(name: str) -> ServicePreset:
         return ServicePreset(
@@ -389,7 +389,7 @@ def test_builds_against_one_provider_share_a_limiter():
 
 
 def test_backend_serves_the_built_ui_when_present(registry_file: Path, tmp_path: Path):
-    """`calltrees serve` alone gives API + UI on one port, once the UI is built."""
+    """`python src/main.py` alone gives API + UI on one port, once the UI is built."""
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<html><body>calltrees ui</body></html>")

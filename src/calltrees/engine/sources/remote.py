@@ -14,6 +14,7 @@ either fetched or not; there are no partial ranges to reconcile.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 import urllib.error
@@ -30,6 +31,8 @@ from ..parsing import normalize_number, parse_records
 from .ratelimit import AdaptiveLimiter
 
 __all__ = ["RemoteCallSource", "SourceStats", "http_json_fetcher"]
+
+logger = logging.getLogger("calltrees.remote")
 
 # Your function: (numbers, lookup, since, until) -> raw record dicts.
 # Raise errors.RateLimited on a 429.
@@ -288,9 +291,11 @@ def http_json_fetcher(
                 since_key: _format_time(since, time_format),
                 until_key: _format_time(until, time_format),
             }
+        sent = json.dumps(payload)
+        logger.debug("POST %s (%d number(s)) body=%s", url, len(numbers), sent)
         request = urllib.request.Request(
             url,
-            data=json.dumps(payload).encode("utf-8"),
+            data=sent.encode("utf-8"),
             headers={"Content-Type": "application/json", **(headers or {})},
             method="POST",
         )
@@ -299,14 +304,36 @@ def http_json_fetcher(
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
+                retry = exc.headers.get("Retry-After") if exc.headers else None
+                logger.warning("429 from %s (Retry-After=%s)", url, retry)
                 raise RateLimited(_retry_after(exc)) from None
-            raise SourceError(f"{exc.code} from {url}: {exc.reason}") from None
+            # The response body is where the service says WHY it refused --
+            # keep it in the error and in the log, or a 400 is undebuggable.
+            answer = _error_body(exc)
+            logger.error(
+                "%s %s from %s\n  request body:  %s\n  response body: %s",
+                exc.code, exc.reason, url, sent, answer or "(empty)",
+            )
+            message = f"{exc.code} from {url}: {exc.reason}"
+            if answer:
+                message += f" -- service says: {answer}"
+            raise SourceError(message) from None
         except urllib.error.URLError as exc:
+            logger.error("cannot reach %s: %s", url, exc.reason)
             raise SourceError(f"cannot reach {url}: {exc.reason}") from None
 
         return _extract_records(body, records_path, records_key, url)
 
     return fetch
+
+
+def _error_body(exc: urllib.error.HTTPError, limit: int = 500) -> str:
+    """The response body of a failed request, truncated to stay one log line."""
+    try:
+        text = exc.read().decode("utf-8", "replace").strip()
+    except Exception:  # noqa: BLE001 - diagnostics must never mask the real error
+        return ""
+    return text[:limit] + ("..." if len(text) > limit else "")
 
 
 def _retry_after(exc: urllib.error.HTTPError) -> float | None:

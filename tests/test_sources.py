@@ -9,8 +9,8 @@ from __future__ import annotations
 import unittest
 
 from calltrees import Lookup, RateLimited, SourceError
-from calltrees.models import Call
-from calltrees.sources import AdaptiveLimiter, LocalCallSource, RemoteCallSource
+from calltrees.engine.models import Call
+from calltrees.engine.sources import AdaptiveLimiter, LocalCallSource, RemoteCallSource
 
 
 def call(call_id: str, caller: str, receiver: str, start: float, end: float) -> Call:
@@ -241,7 +241,7 @@ class TestHttpJsonFetcher(unittest.TestCase):
         import urllib.request
         from unittest import mock
 
-        from calltrees.sources.remote import http_json_fetcher
+        from calltrees.engine.sources.remote import http_json_fetcher
 
         captured = {}
 
@@ -312,6 +312,32 @@ class TestHttpJsonFetcher(unittest.TestCase):
     def test_missing_records_path_is_a_clear_error(self):
         with self.assertRaises(SourceError):
             self.run_fetcher({"hits": {}}, records_path="hits.rows")
+
+    def test_http_400_carries_the_services_explanation(self):
+        """A refused request must say WHY -- the response body is the answer."""
+        import io
+        import urllib.error
+        import urllib.request
+        from unittest import mock
+
+        from calltrees.engine.sources.remote import http_json_fetcher
+
+        def fake_urlopen(request, timeout=None):
+            raise urllib.error.HTTPError(
+                "https://svc.internal/api", 400, "Bad Request", None,
+                io.BytesIO(b'{"error": "time_field must be an object"}'),
+            )
+
+        fetcher = http_json_fetcher("https://svc.internal/api")
+        with (
+            mock.patch.object(urllib.request, "urlopen", fake_urlopen),
+            self.assertRaises(SourceError) as ctx,
+        ):
+            fetcher(["+1"], Lookup.TO, 0.0, 1.0)
+
+        message = str(ctx.exception)
+        self.assertIn("400", message)
+        self.assertIn("time_field must be an object", message)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 
 from calltrees import Call, TreeParams
-from calltrees.linking import is_root_call, links, pivot, search_bounds
+from calltrees.engine.linking import is_root_call, links, pivot, search_bounds
 
 
 def call(call_id: str, caller: str, receiver: str, start: float, end: float) -> Call:

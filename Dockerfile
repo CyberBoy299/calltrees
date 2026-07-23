@@ -18,6 +18,7 @@ COPY src/ /app/src/
 
 # Imported from source; no build step, no packaging dance.
 ENV PYTHONPATH=/app/src \
+    CALLTREES_HOST=0.0.0.0 \
     CALLTREES_REGISTRY=/app/config/services.json
 
 RUN useradd --create-home --uid 10001 calltrees
@@ -28,4 +29,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status==200 else 1)"
 
-CMD ["uvicorn", "calltrees.service.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "/app/src/main.py"]

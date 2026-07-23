@@ -11,12 +11,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..builder import BuildResult
-from ..metrics import measure
+from ..engine.builder import BuildResult
+from ..engine.metrics import measure
 
 __all__ = ["render_html", "ASSETS"]
 
-ASSETS = Path(__file__).resolve().parent.parent / "assets"
+ASSETS = Path(__file__).resolve().parent / "assets"
 TEMPLATE = ASSETS / "template.html"
 VIEWER = ASSETS / "viewer.js"
 

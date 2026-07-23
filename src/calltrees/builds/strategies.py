@@ -30,12 +30,12 @@ from calltrees import (
     CallSource,
     FieldMap,
     LocalCallSource,
+    RecordError,
     SourceConfig,
     TreeParams,
     make_source,
     parse_records,
 )
-from calltrees.errors import RecordError
 
 from ..api.schemas import BuildRequest
 from ..registry import ServiceRegistry

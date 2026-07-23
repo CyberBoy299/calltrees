@@ -1,7 +1,7 @@
 """Domain types.
 
 Deliberately dependency-free and free of I/O, so every other module can import
-these without pulling in fetching, rendering, or the CLI.
+these without pulling in fetching, rendering, or the service.
 """
 
 from __future__ import annotations

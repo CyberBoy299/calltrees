@@ -4,9 +4,11 @@ Build **call trees** from call detail records (CDRs): chains of calls linked in
 time that either converge on a number — who fed into it — or diverge from one —
 how something spread outward.
 
+- **One entry point.** `python src/main.py` serves the HTTP API and the web UI.
+- **Connect your own providers by config.** Point it at your CDR services in a
+  JSON file — each with its own field names and request shape — no code changes.
+- **Built for rate-limited providers.** Batched, cached, adaptively paced.
 - **Offline by design.** The HTML output inlines everything; nothing fetches a CDN.
-- **Built for rate-limited services.** Batched, cached, adaptively paced.
-- **Library, CLI, HTTP service and web UI** in one repo, sharing one implementation.
 
 ```
 +15550100002 → +15550100001  [12:00:00-12:02:00, 120s]  #c001
@@ -24,49 +26,29 @@ Once, from the repo root:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
-```
+pip install -r requirements.txt -r requirements-dev.txt
 
-That puts the `calltrees` command on your PATH; everything below runs by name,
-no flags or environment variables needed.
+cp config/services.example.json config/services.json   # point it at your providers
+cd frontend && npm install && npm run build && cd ..   # builds the UI
+```
 
 ## Running
 
-**The CLI** — build a tree from a file of records and open the result:
+One entry point — `src/main.py`. One process serves the API *and* the web UI:
 
 ```bash
-calltrees sample --out records.json      # synthetic data, to try it out
-
-calltrees build records.json \
-    --start-time 2026-07-20T11:55:00Z \
-    --end-time 2026-07-20T12:05:00Z \
-    --window 300 \
-    --seeds +15550100001 \
-    --is-tree-up \
-    --max-layers 4 \
-    --minimal-call-length 30 \
-    --format html --out trees.html
+python src/main.py             # UI + API on :8000, API docs at /docs
 ```
 
-Open `trees.html` — an interactive tree, a timeline, and a table, in one
-self-contained file.
-
-**The app** — one process serves the API *and* the web UI:
-
-```bash
-cp config/services.example.json config/services.json   # once; point it at your providers
-cd frontend && npm install && npm run build && cd ..   # once; builds the UI
-
-calltrees               # UI + API on :8000, API docs at /docs
-```
-
-Bare `calltrees` is shorthand for `calltrees serve`; use the long form for
-flags (`--port`, `--host`, `--registry`).
+Everything configurable is an environment variable (all optional):
+`CALLTREES_HOST`, `CALLTREES_PORT`, `CALLTREES_REGISTRY`,
+`CALLTREES_LOG_LEVEL` (`debug` logs every outgoing provider request body) —
+full list in `docs/service.md`.
 
 For frontend development with hot reload, run vite alongside instead:
 
 ```bash
-calltrees serve                              # API on :8000
+python src/main.py                           # API on :8000
 cd frontend && npm run dev                   # UI on :5173, proxies /api
 ```
 
@@ -79,8 +61,67 @@ docker compose up --build      # UI on :8080, API proxied under /api
 **The tests:**
 
 ```bash
-pytest tests -q                # 163 tests: core + API
+PYTHONPATH=src pytest tests -q     # engine + API in one suite
 ```
+
+**Sample data**, to try it before wiring a real provider:
+
+```bash
+python -c "import json, sys; sys.path.insert(0, 'src'); \
+  from calltrees.engine.sampledata import build_sample; \
+  json.dump(build_sample(), open('records.json', 'w'))"
+```
+
+then point a registry entry of type `file` at `records.json` (the
+`local-sample` entry in `config/services.example.json` shows the shape) and
+build from the UI with seeds `+15550100001`, range
+`2026-07-20T11:55:00Z`–`12:05:00Z`, window `300`.
+
+## Connecting your providers
+
+This is the point of the tool: run it on an internal network and query your own
+CDR providers, each with its own field names and request shape.
+
+**Providers are configuration, not code.** Each entry in `config/services.json`
+pairs how to reach a provider with how *that provider* names its fields, so
+several services returning the same kind of rows under different key names all
+work unchanged — and per-provider `chunk_size` / `start_rate` / `max_rate`
+tune the batching and pacing to each provider's rate limit:
+
+```json
+"billing-cdr": {
+  "source": {
+    "type": "http",
+    "url": "https://billing.internal/v2/cdr/search",
+    "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+    "chunk_size": 200, "start_rate": 4.0, "max_rate": 8.0
+  },
+  "fields": { "call_id": "cdr_ref", "caller": "calling_party",
+              "receiver": "called_party", "start": "connect_time",
+              "end": "disconnect_time" }
+}
+```
+
+`${ENV_VAR}` is substituted from the environment at startup, so tokens never
+live in the file. Adding or re-pointing a provider is a config edit plus a
+restart.
+
+If a provider expects a **nested** request body rather than a flat object, give
+it a `body_template` — the exact JSON it wants, with `{{numbers}}`, `{{since}}`,
+`{{until}}`, `{{role}}` placeholders dropped wherever they belong, plus
+`time_format` (`epoch` / `epoch_ms` / `iso`) and `records_path` for where the
+records sit in the response. Full details and examples in `docs/service.md`.
+
+When a provider rejects a request, the job fails with the provider's own
+explanation (its response body, not just the status line), and
+`CALLTREES_LOG_LEVEL=debug` logs every outgoing request body so you can see
+exactly what was sent.
+
+Builds run as **async jobs**: `POST /api/builds` validates immediately and
+returns a job id; poll `GET /api/builds/{id}` (or subscribe to `/stream` for
+live progress), then fetch `/result?format=html|json|csv|dot|tree|unicode`.
+Interactive API docs at `/docs`. Details: `docs/service.md` and
+`frontend/README.md`.
 
 ## The parameters
 
@@ -115,7 +156,7 @@ third case. `tests/test_linking.py` pins this.
 
 Down-trees are the mirror image.
 
-## Working against a rate-limited service
+## Working against a rate-limited provider
 
 The naive approach — one lookup per node, depth-first — is pathological: request
 count scales with tree **size**, requests are sequential, and a number on several
@@ -136,37 +177,34 @@ or it is not.
 
 With no documented rate limit, `AdaptiveLimiter` uses **AIMD** — creep up while
 succeeding, halve on every 429 — the same control law TCP uses. It converges
-just under the real ceiling without being told what it is. When the HTTP
-service runs several builds at once, all builds against the same provider share
-**one** limiter, so parallel jobs cannot collectively exceed its ceiling.
+just under the real ceiling without being told what it is. And because the
+limiter is shared **per provider across concurrent builds**, several jobs
+hitting the same provider at once cannot collectively exceed its ceiling.
 
-```python
-from calltrees import RemoteCallSource, AdaptiveLimiter, http_json_fetcher, build_trees
-
-source = RemoteCallSource(
-    http_json_fetcher("https://your-service/api/calls"),
-    chunk_size=50,        # numbers per request — set to the service's cap
-    max_workers=4,
-    limiter=AdaptiveLimiter(start_rate=2.0),
-)
-result = build_trees(source, params)
-```
-
-If your service's payload differs, pass the `*_key` arguments to
-`http_json_fetcher`, or write your own `fetch_batch` — the contract is
-documented on `RemoteCallSource` in `src/calltrees/sources/remote.py`: take a
-list of numbers, return records for all of them, raise `RateLimited` on a 429.
+You configure all of this per provider in the registry (`chunk_size`,
+`start_rate`, `max_rate`, `max_workers`) — see
+[Connecting your providers](#connecting-your-providers). The knobs map onto the
+`RemoteCallSource` the service builds for you; if a provider's request body is
+more than payload-key renaming can express, give it a `body_template`, and if it
+differs by even more, write a `fetch_batch` (contract documented on
+`RemoteCallSource` in `src/calltrees/engine/sources/remote.py`: take a list of
+numbers, return records for all of them, raise `RateLimited` on a 429).
 
 ## Output formats
 
-`--format` accepts `tree` (default), `unicode`, `json`, `csv`, `dot`, `html`.
+Fetch a finished build as `?format=` on the result endpoint — `tree` (default),
+`unicode`, `json`, `csv`, `dot`, or `html`.
 
 - **html** — interactive: collapsible tree, timeline showing propagation delay,
-  sortable table, live filter. One file, no external requests.
+  sortable table, live filter. One file, no external requests. This is what the
+  web UI embeds.
 - **csv** — one row per call with a `parent_call_id`, for pivoting in a spreadsheet.
 - **dot** — Graphviz, if you want to lay the forest out properly.
 
-## Library use
+## Using the engine directly
+
+The analysis engine (`calltrees.engine`) is standard-library-only and usable
+without the service — useful for a notebook or a one-off script:
 
 ```python
 from calltrees import TreeParams, build_trees, LocalCallSource, load_calls
@@ -185,53 +223,6 @@ params = TreeParams(
 print(render_text(build_trees(LocalCallSource(report.calls), params)))
 ```
 
-## Config files
-
-Long invocations belong in a file, not shell history:
-
-```bash
-calltrees validate job.json     # resolve and check, without running
-calltrees build --config job.json --format html
-```
-
-See `docs/configuration.md`.
-
-## Connecting your providers
-
-The FastAPI backend (`calltrees.service`) and the React frontend (`frontend/`)
-run calltrees on an internal network against your own CDR providers — see
-[Running](#running) above for the commands.
-
-**Providers are configuration, not code.** Each entry in `config/services.json`
-pairs how to reach a provider with how *that provider* names its fields, so
-several services returning the same kind of rows under different key names all
-work unchanged — and per-provider `chunk_size` / `start_rate` / `max_rate`
-tune the batching and pacing to each provider's rate limit:
-
-```json
-"billing-cdr": {
-  "source": {
-    "type": "http",
-    "url": "https://billing.internal/v2/cdr/search",
-    "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
-    "chunk_size": 200, "start_rate": 4.0, "max_rate": 8.0
-  },
-  "fields": { "call_id": "cdr_ref", "caller": "calling_party",
-              "receiver": "called_party", "start": "connect_time",
-              "end": "disconnect_time" }
-}
-```
-
-`${ENV_VAR}` is substituted from the environment at startup, so tokens never
-live in the file. Adding or re-pointing a provider is a config edit plus a
-restart.
-
-Builds run as **async jobs**: `POST /api/builds` validates immediately and
-returns a job id; poll `GET /api/builds/{id}` (or subscribe to `/stream` for
-live progress), then fetch `/result?format=html|json|csv|dot|tree|unicode`.
-Interactive API docs at `/docs`. Details: `docs/service.md` and
-`frontend/README.md`.
-
 ## Known limits
 
 - **National vs international numbers are not reconciled.** `05551234` and
@@ -239,29 +230,65 @@ Interactive API docs at `/docs`. Details: `docs/service.md` and
   unrelated subscribers. Convert to E.164 before loading if your data mixes them.
 - **Fan-out is unbounded unless you set `fan_out_limit`.** One call-centre number
   will otherwise expand into thousands of children.
-- **`max_layers` counts steps, not tiers.** `--max-layers 4` yields five tiers.
+- **`max_layers` counts steps, not tiers.** `max_layers: 4` yields five tiers.
 - **Timestamps without a zone are read as UTC.**
 
-## Layout
+## Architecture
+
+The backend is a classic **layered architecture** — presentation, business
+logic, data access — with one-directional dependencies. In the familiar
+PL / BL / DAL vocabulary:
+
+| Layer | Folders | What's inside |
+|---|---|---|
+| **Presentation (PL)** | `api/` | routes (controllers), `schemas/` (the DTOs), auth middleware, SSE progress — HTTP in/out and nothing else |
+| **Business logic (BL)** | `builds/`, `jobs/`, `engine/` | `BuildService` (the use-case layer), the background job lifecycle, and the domain algorithm itself (linking rule, tree builder, metrics) |
+| **Data access (DAL)** | `engine/sources/`, `registry/` | the `CallSource` implementations (file reader, HTTP client, rate limiter) and the provider connection configs |
+| View rendering | `render/` | `BuildResult` → text / json / csv / dot / html |
+| Cross-cutting | `settings.py`, `log.py`, `exceptions.py` | config, logging, error types |
+| Composition root | `app.py` | the one place layers are constructed and wired |
+
+The names follow the Python/FastAPI ecosystem convention (`api`, `schemas`,
+services, repositories-style) rather than literal `PL/BL/DAL` folder names —
+but the rules are the textbook ones:
+
+- **PL never touches the DAL.** Routes call `BuildService`; nothing in `api/`
+  imports `sources/` or knows providers exist.
+- **BL depends on abstractions.** The tree builder depends on the one-method
+  `CallSource` interface; the concrete file/HTTP sources implement it
+  (dependency inversion — which is why `sources/` lives next to the interface
+  it implements, inside `engine/`).
+- **Nothing points back up.** `engine/` is standard-library-only and imports
+  nothing from the layers above — the analysis stays testable without a
+  server.
+
+On disk:
 
 ```
+src/main.py            the entry point -- python src/main.py runs everything below
 src/calltrees/
-    models.py      domain types, no I/O
-    parsing.py     records → Calls, with per-record error reporting
-    linking.py     the temporal rule — pure, and the analytical core
-    builder.py     breadth-first expansion
-    metrics.py     summary statistics
-    sources/       local, remote, adaptive rate limiting
-    render/        text, json/csv/dot, html
-    assets/        viewer.js + template.html (inlined into HTML output)
-    service/       FastAPI backend: registry, jobs, builds, api
-tests/             one pytest suite: core + HTTP API
-frontend/          React UI, talks only to the backend's /api
-config/            services.json — the registry of your CDR services
-docs/              why the design is the way it is
+    app.py             composition root: settings -> registry -> jobs -> routes
+    settings.py        environment variables -> Settings
+    log.py             logging setup
+    exceptions.py      service errors, translated to HTTP statuses in api/
+    api/               PL: routes, schemas, auth, SSE progress
+    registry/          DAL: your providers -- how to reach each, how it names fields
+    jobs/              BL: background execution -- Job, store, worker pool
+    builds/            BL: one build -- pick source strategy -> run engine -> render
+    engine/            BL core + DAL: parsing, linking rule, tree builder, metrics,
+                       and sources/ (local, remote, rate limiting)
+    render/            output formats: text, json/csv/dot, html (+ assets/)
+tests/                 one pytest suite: engine + HTTP API
+frontend/              React UI, talks only to the backend's /api
+config/                services.json -- the registry of your CDR providers
+docs/                  why the design is the way it is
 ```
 
-`docs/architecture.md` explains why the boundaries fall where they do.
+A request flows PL → BL → DAL and back: `POST /api/builds` → `BuildService`
+resolves which provider and queues a job → the worker runs the engine, which
+pulls calls through a `CallSource` → the result renders in the format the
+client asks for. `docs/architecture.md` explains why the boundaries fall
+where they do.
 
 ## Licence
 

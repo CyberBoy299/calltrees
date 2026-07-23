@@ -6,38 +6,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `calltrees` builds **call trees** from call detail records (CDRs): chains of calls linked in time that either converge on a number (up-tree, "who fed into it") or diverge from one (down-tree, "how it spread"). Given seed numbers and a `start_time`/`end_time` search range, it links calls into trees and renders them as text, JSON, CSV, DOT, or a self-contained interactive HTML page. A wide range can surface several unrelated trees per seed, not just one.
 
-It ships as one Python package plus a UI: the **library + CLI + FastAPI service** (`src/calltrees`, with the HTTP layer under `calltrees.service`) and a **React frontend** (`frontend/`). Python dependencies live in `requirements.txt` (fastapi, uvicorn, pydantic); dev/test tools in `requirements-dev.txt`.
+It ships as one Python package plus a UI: the **analysis engine + FastAPI service** (`src/calltrees`, with the analytics under `calltrees.engine` and the HTTP layers as sibling packages) and a **React frontend** (`frontend/`). The single entry point is `src/main.py`, which runs uvicorn; all runtime configuration is `CALLTREES_*` environment variables. Python dependencies live in `requirements.txt` (fastapi, uvicorn, pydantic); dev/test tools in `requirements-dev.txt`.
 
 One hard design constraint shapes the output: **offline output.** HTML output inlines all JS/CSS; it makes no CDN, font, or XHR requests. The environments this runs in cannot reach the internet, and a chart that silently fails to load is worse than none.
 
 ## Commands
 
-One editable install makes everything runnable by name (this repo's `.venv` already has it):
-
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -r requirements.txt -r requirements-dev.txt
 
-pytest tests -q                  # whole suite (core + API)
-pytest tests -k linking          # subset
+PYTHONPATH=src pytest tests -q            # whole suite (core + API)
+PYTHONPATH=src pytest tests -k linking    # subset
 
-node --check src/calltrees/assets/viewer.js   # syntax-check the viewer
+node --check src/calltrees/render/assets/viewer.js   # syntax-check the viewer
 
-# CLI
-calltrees sample --out records.json
-calltrees build records.json --start-time 2026-07-20T11:55:00Z \
-    --end-time 2026-07-20T12:05:00Z --window 300 --seeds +15550100001 \
-    --is-tree-up --max-layers 4 --minimal-call-length 30 \
-    --format html --out trees.html
-calltrees validate job.json      # resolve+check a config, no run
-
-# Backend (registry defaults to config/services.json; --registry to override)
+# Backend -- the one entry point (config via CALLTREES_* env vars)
 cp config/services.example.json config/services.json   # then edit
-calltrees                        # bare = `calltrees serve`: :8000, /docs for API docs
+python src/main.py                        # UI + API on :8000, /docs for API docs
+CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
 # Frontend
 cd frontend && npm install && npm run dev      # :5173, proxies /api to :8000
 BACKEND_URL=http://localhost:8077 npm run dev  # point at another backend port
+cd frontend && npm run build                   # after this, main.py serves the UI too
 
 # Whole stack
 docker compose up --build                      # UI on :8080, proxies /api
@@ -47,33 +39,35 @@ ruff check src tests
 mypy       # strict; files = src/calltrees, service excluded, per pyproject
 ```
 
-CI (`.github/workflows/ci.yml`) installs requirements, runs the full pytest suite on 3.11/3.12 × ubuntu/windows, smoke-tests the CLI, syntax-checks the viewer, and lints (ruff enforcing, mypy tolerated).
+CI (`.github/workflows/ci.yml`) installs requirements, runs the full pytest suite on 3.11/3.12 × ubuntu/windows, smoke-imports the app, syntax-checks the viewer, and lints (ruff enforcing, mypy tolerated).
 
 ## Architecture
 
-Strict one-directional dependency flow (see `docs/architecture.md`):
+The package tree reads in pipeline order — `src/main.py` → `app.py` (composition root) → `api/` → `registry/` → `jobs/` → `builds/` → `engine/` → `render/`. Inside the engine, strict one-directional dependency flow (see `docs/architecture.md`):
 
 ```
 models ──▶ parsing ──▶ sources ──▶ builder ──▶ metrics ──▶ render
    │                                  ▲                       │
-   └──────────── linking ─────────────┘        config ──▶ cli ┘
+   └──────────── linking ─────────────┘   config ──▶ service ┘
 ```
 
 Nothing points back up. `models` and `linking` import nothing from the package but each other, so the analytical core can be tested without touching a file or socket.
+
+The engine's modules (`src/calltrees/engine/`):
 
 - **`models.py`** — pure data: `Call`, `TreeNode`, `TreeParams`, `FieldMap`, `Lookup`. `Call` sorts by `(start, end, call_id)`, which is what makes output deterministic regardless of the order a source returns rows.
 - **`linking.py`** — the temporal predicate (`links`, `pivot`, `is_root_call`) and `search_bounds`. This is the analytical core; everything else is plumbing. Pure, and pinned hard by `test_linking.py`.
 - **`parsing.py`** — records → `Call`s, returning a `ParseReport` that carries rejects alongside successes rather than raising on the first bad row. A silently shrinking dataset is the worst bug in this domain, so rejections are always counted and reportable.
 - **`sources/`** — where calls come from, behind a one-method `CallSource` interface. `LocalCallSource` is the reference implementation a `RemoteCallSource` must agree with. `ratelimit.py` holds `AdaptiveLimiter`.
 - **`builder.py`** — breadth-first expansion. Owns layers, cycle handling, fan-out cap. Knows nothing of HTTP or output.
-- **`metrics.py` / `render/`** — read-only consumers of a `BuildResult`. Every renderer is `BuildResult → str`, so the CLI treats them uniformly.
-- **`factory.py`** — `make_source(config, progress)`, the one place file-vs-http source wiring happens. Both the CLI and the service call it; don't reintroduce a private copy.
+- **`metrics.py` / `render/`** — read-only consumers of a `BuildResult`. Every renderer is `BuildResult → str`, so the service treats them uniformly.
+- **`factory.py`** — `make_source(config, progress)`, the one place file-vs-http source wiring happens. The service calls it for every build; don't reintroduce a private copy.
 
-The core modules above still import only the standard library; `calltrees.service` is where fastapi/pydantic enter, and the core never imports from it.
+The engine imports only the standard library; fastapi/pydantic enter in the sibling packages (`api/`, `jobs/`, `builds/`, `registry/`, `app.py`), and the engine never imports from them.
 
 ### Service and frontend
 
-`src/calltrees/service` is orchestration over the core, nothing more, one package per responsibility: `registry/` (named CDR presets: preset entity, lookup, JSON+`${ENV}` loader), `jobs/` (Job entity owning its state transitions, JobStore for storage, JobExecutor for the thread pool), `builds/` (a `SourceStrategy` per data source — preset / ad-hoc / inline records — behind `BuildResolver`, a `ResultRenderer`, and the `BuildService` facade routes call), and `api/` (schemas, thin routes, `Depends()` providers in `dependencies.py`, exception→HTTP translation in `errors.py`, `ApiKeyMiddleware`, SSE stream). `app.py` is the composition root — the only place objects are constructed and wired. Routes hold no logic; failures are exceptions (`ConfigError`, `JobNotFoundError`, `ResultNotReadyError`) translated in one place. A new way of supplying calls = a new `SourceStrategy` registered in `BuildResolver.default()`.
+Around the engine sits the service — orchestration, nothing more, one package per responsibility: `registry/` (named CDR presets: preset entity, lookup, JSON+`${ENV}` loader), `jobs/` (Job entity owning its state transitions, JobStore for storage, JobExecutor for the thread pool), `builds/` (a `SourceStrategy` per data source — preset / ad-hoc / inline records — behind `BuildResolver`, a `ResultRenderer`, and the `BuildService` facade routes call), and `api/` (schemas, thin routes, `Depends()` providers in `dependencies.py`, exception→HTTP translation in `errors.py`, `ApiKeyMiddleware`, SSE stream). `app.py` is the composition root — the only place objects are constructed and wired. Routes hold no logic; failures are exceptions (`ConfigError`, `JobNotFoundError`, `ResultNotReadyError`) translated in one place. A new way of supplying calls = a new `SourceStrategy` registered in `BuildResolver.default()`.
 
 **The service registry is the "connect to our services" mechanism.** Each entry in `services.json` pairs a `SourceConfig` (transport, payload key names) with **that service's own `FieldMap`** — which is how several in-house services returning the same rows under different key names are supported without code changes. `${ENV_VAR}` in any registry string is interpolated at startup so tokens stay out of the file. Adding or re-pointing a service is config + restart.
 
@@ -91,12 +85,12 @@ Depth-first against a rate-limited service is pathological (requests scale with 
 
 ## The viewer — one copy
 
-`src/calltrees/assets/viewer.js` is the single source of HTML rendering: `render/html.py` inlines it into the self-contained page, and the React frontend embeds that page in an iframe rather than keeping its own renderer. Don't introduce a second copy anywhere.
+`src/calltrees/render/assets/viewer.js` is the single source of HTML rendering: `render/html.py` inlines it into the self-contained page, and the React frontend embeds that page in an iframe rather than keeping its own renderer. Don't introduce a second copy anywhere.
 
 ## Conventions
 
 - ruff line-length 96 (E501 ignored); rule set `E,F,W,I,N,UP,B,C4,SIM,RET`. mypy strict.
-- Parameter names in the domain are spelled out (`time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`) — match the existing spelling; CLI flags are the short forms (`--window`, `--seeds`, `--is-tree-up`).
+- Parameter names in the domain are spelled out (`time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`) — match the existing spelling everywhere: API, config, UI.
 - `max_layers` counts expansion **steps**, not tiers: `--max-layers 4` yields five tiers.
 - Timestamps without a zone are read as UTC. National and international number forms are **not** reconciled (`05551234` ≠ `+97255551234`); convert to E.164 before loading if data mixes them.
 - The test fixture is a planted cascade plus four decoys, **each rejected for a different reason** — keep that property when editing fixtures, or filter bugs become indistinguishable from linking bugs.

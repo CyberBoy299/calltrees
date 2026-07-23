@@ -26,6 +26,9 @@ def _split(raw: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Settings:
+    # Where the server listens.
+    host: str = "127.0.0.1"
+    port: int = 8000
     # Path to the JSON registry of named CDR services.
     registry_path: str = "config/services.json"
     # Built frontend to serve at "/". Ignored when the directory does not
@@ -44,6 +47,8 @@ class Settings:
     @classmethod
     def from_env(cls) -> Settings:
         return cls(
+            host=_env("HOST", "127.0.0.1"),
+            port=int(_env("PORT", "8000")),
             registry_path=_env("REGISTRY", "config/services.json"),
             frontend_dir=_env("FRONTEND", "frontend/dist"),
             api_key=_env("API_KEY") or None,

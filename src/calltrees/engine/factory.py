@@ -1,9 +1,8 @@
 """Assemble a CallSource from resolved configuration.
 
-Shared by the CLI (`cli._run_build`) and the FastAPI service so the
-file-vs-http wiring lives in exactly one place and both entry points agree.
-Stdlib only, like the rest of the package -- this module composes existing
-pieces, it introduces no new dependency.
+The one place file-vs-http source wiring lives, called by the service for
+every build. Stdlib only, like the rest of the core -- this module composes
+existing pieces, it introduces no new dependency.
 """
 
 from __future__ import annotations

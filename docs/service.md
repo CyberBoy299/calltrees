@@ -1,6 +1,6 @@
 # calltrees service
 
-The FastAPI layer of `calltrees` (`calltrees.service`), plus a registry of
+The FastAPI layer of `calltrees`, plus a registry of
 the CDR services you query. It is orchestration over the analytical core —
 the core never imports from it.
 
@@ -8,16 +8,15 @@ the core never imports from it.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
+pip install -r requirements.txt
 
 cp config/services.example.json config/services.json   # then edit
 
-calltrees                  # bare = `calltrees serve`
-calltrees serve --port 9000 --registry /etc/calltrees/services.json   # overrides
+python src/main.py         # environment variables below override the defaults
 ```
 
-Interactive API docs at `http://localhost:8000/docs`. (`calltrees serve` wraps
-`uvicorn calltrees.service.app:app`, which works too.)
+Interactive API docs at `http://localhost:8000/docs`. (`main.py` wraps
+`uvicorn calltrees.app:app`, which works too.)
 
 If a built frontend exists (`cd frontend && npm run build`, or set
 `CALLTREES_FRONTEND` to its `dist/`), the same process serves the UI at `/` —
@@ -68,19 +67,65 @@ under different key names.
   names (`numbers_key`, `role_key`, `role_values`, `since_key`, `until_key`,
   `records_key`), pacing (`start_rate`, `max_rate`), `chunk_size`,
   `max_workers`, `max_retries`, `timeout`.
-- For a **non-flat body**, set `body_template` to the exact JSON your service
-  wants, with `{{numbers}}`, `{{since}}`, `{{until}}`, `{{role}}` placeholders
-  nested wherever they belong; `time_format` (`epoch` / `epoch_ms` / `iso`)
-  renders the time values, and `records_path` (dotted, e.g. `hits.records`)
-  locates the response array. See "A nested request body" in
-  `docs/configuration.md`.
+- `time_format` says how the time bounds are rendered in the request:
+  `"epoch"` (seconds, default), `"epoch_ms"`, or `"iso"` (ISO 8601 UTC).
+  `records_path` is a dotted path to the records array when the response
+  nests it (`"hits.records"`).
 - Adding or re-pointing a service is a config change plus a restart. No rebuild.
 - If your service differs by more than body shape (signed requests, pagination),
   write a `fetch_batch` (contract documented on `RemoteCallSource` in
-  `src/calltrees/sources/remote.py`) rather than bending the registry.
+  `src/calltrees/engine/sources/remote.py`) rather than bending the registry.
 
 The registry may be empty or absent — the API still accepts inline sources and
 uploaded records, which is how you try it before wiring anything real.
+
+### A nested request body
+
+When a service's body is more than a flat object, give a `body_template`: the
+exact JSON it expects, with `{{numbers}}`, `{{since}}`, `{{until}}`, and
+`{{role}}` dropped wherever those values belong. It nests to any depth, and a
+value that is *exactly* a placeholder becomes the real typed value — so
+`"{{numbers}}"` is sent as a JSON array, not as text.
+
+```json
+"source": {
+  "type": "http",
+  "url": "https://REPLACE-ME/query",
+  "headers": { "Authorization": "Bearer ${API_TOKEN}" },
+  "chunk_size": 100,
+  "body_template": {
+    "field": "{{numbers}}",
+    "role": "{{role}}",
+    "time_field": { "match": { "start_time": "{{since}}", "end_time": "{{until}}" } }
+  },
+  "time_format": "iso",
+  "records_path": "hits.records"
+}
+```
+
+`body_template` replaces the flat `*_key` body when set; `role_values` still
+decides what `{{role}}` resolves to (first value up-tree, second down-tree).
+`${ENV_VAR}` interpolation runs over the template too, so a token can sit
+inside it.
+
+## When a provider refuses a query
+
+A 4xx from a provider fails the job with the provider's own explanation — the
+response body is kept in the error (`400 from https://... -- service says:
+{...}`) and shown in the UI, not just the status line. On the server side the
+log records the exact request body and response body together:
+
+```
+12:04:11 ERROR   calltrees.remote: 400 Bad Request from https://billing.internal/query
+  request body:  {"field": ["+1555..."], "time_field": {"match": {...}}}
+  response body: {"error": "time_field.match.start_time: expected ISO 8601, got epoch"}
+```
+
+Run with `CALLTREES_LOG_LEVEL=debug python src/main.py`
+to also log every *successful* outgoing request body — the fastest way to
+compare what is actually sent against what the provider's API expects. Job
+lifecycle (started / done / failed, with tracebacks for crashes) is logged
+under `calltrees.jobs`; the API's own 4xx responses under `calltrees.api`.
 
 ## Rate limits: tuning a provider
 
@@ -112,7 +157,10 @@ All environment variables, prefix `CALLTREES_`:
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `CALLTREES_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in docker) |
+| `CALLTREES_PORT` | `8000` | Bind port |
 | `CALLTREES_REGISTRY` | `config/services.json` | Path to the registry |
+| `CALLTREES_LOG_LEVEL` | `info` | `debug` logs every outgoing provider request body |
 | `CALLTREES_API_KEY` | unset | When set, every `/api` call needs `X-API-Key` (except `/api/health`) |
 | `CALLTREES_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `CALLTREES_MAX_WORKERS` | `4` | Concurrent builds |
@@ -181,10 +229,19 @@ One package per responsibility; `app.py` is the composition root where they
 are wired together, and the only place objects are constructed.
 
 ```
-src/calltrees/service/
+src/main.py           the entry point
+src/calltrees/
     app.py            composition root: settings -> registry -> jobs -> BuildService -> routers
     settings.py       environment -> Settings
+    log.py            logging setup
     exceptions.py     service errors (JobNotFoundError, ResultNotReadyError)
+    api/              everything FastAPI
+        schemas/        request/response models (names match the engine's)
+        routes/         thin controllers: health, services, builds
+        dependencies.py Depends() providers -- routes never touch app.state
+        errors.py       exception -> HTTP status, in one place
+        security.py     optional X-API-Key middleware
+        streams.py      SSE progress stream
     registry/         the named CDR services
         presets.py      ServicePreset -- one configured service
         registry.py     ServiceRegistry -- lookup
@@ -198,13 +255,8 @@ src/calltrees/service/
         resolver.py     BuildResolver -- picks the strategy a request calls for
         renderer.py     ResultRenderer -- BuildResult + format -> body + content type
         service.py      BuildService -- the facade the routes call
-    api/              everything FastAPI
-        schemas/        request/response models (names match the library's)
-        routes/         thin controllers: health, services, builds
-        dependencies.py Depends() providers -- routes never touch app.state
-        errors.py       exception -> HTTP status, in one place
-        security.py     optional X-API-Key middleware
-        streams.py      SSE progress stream
+    engine/           the analysis itself (stdlib only; imports nothing above)
+    render/           output formats + the inlined viewer assets
 ```
 
 To support a new way of supplying calls, add a `SourceStrategy` in

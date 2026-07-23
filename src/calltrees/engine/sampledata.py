@@ -1,6 +1,6 @@
 """A synthetic dataset with a known answer.
 
-Ships inside the package so `calltrees sample` works from an unzipped copy
+Ships inside the package so sample data is available from an unzipped copy
 with no network and no extra files. Every decoy fails for a DIFFERENT reason,
 which is what makes the fixture useful: a dataset where everything is rejected
 the same way cannot tell a filter bug from a linking bug.

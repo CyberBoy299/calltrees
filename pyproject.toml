@@ -27,9 +27,6 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "httpx>=0.27", "ruff>=0.6", "mypy>=1.11"]
 
-[project.scripts]
-calltrees = "calltrees.cli:main"
-
 [tool.setuptools]
 package-dir = { "" = "src" }
 
@@ -37,7 +34,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-calltrees = ["assets/*.html", "assets/*.js"]
+"calltrees.render" = ["assets/*.html", "assets/*.js"]
 
 [tool.ruff]
 line-length = 96
@@ -49,16 +46,16 @@ ignore = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FieldMap is a frozen dataclass; calling it in a default is safe.
-extend-immutable-calls = ["calltrees.FieldMap", "calltrees.models.FieldMap"]
+extend-immutable-calls = ["calltrees.FieldMap", "calltrees.engine.models.FieldMap"]
 
 [tool.ruff.lint.per-file-ignores]
 # RateLimited is public API; renaming it to *Error would break callers.
-"src/calltrees/errors.py" = ["N818"]
+"src/calltrees/engine/errors.py" = ["N818"]
 
 [tool.mypy]
 python_version = "3.11"
 strict = true
 warn_unreachable = true
-files = ["src/calltrees"]
-# The service layer is FastAPI orchestration; not yet strict-clean.
-exclude = ["src/calltrees/service"]
+# Strict on the analysis engine and renderers; the FastAPI layers
+# (api/, jobs/, builds/, registry/, app.py) are not yet strict-clean.
+files = ["src/calltrees/engine", "src/calltrees/render", "src/calltrees/log.py"]

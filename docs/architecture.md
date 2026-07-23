@@ -2,13 +2,19 @@
 
 Why the boundaries fall where they do.
 
-## Dependency direction
+The package reads in pipeline order from the entry point: `src/main.py` runs
+uvicorn on `calltrees/app.py` (the composition root), which wires `api/` (HTTP
+in/out) -> `registry/` (which provider) -> `jobs/` (background execution) ->
+`builds/` (one build, end to end) -> `engine/` (the analysis below) ->
+`render/` (output formats). This page is about the engine.
+
+## Dependency direction (inside the engine)
 
 ```
 models ──▶ parsing ──▶ sources ──▶ builder ──▶ metrics ──▶ render
    │                                  ▲                       │
    └──────────── linking ─────────────┘                       │
-                                             config ──▶ cli ──┘
+                                         config ──▶ service ──┘
 ```
 
 Nothing points back up. `models` and `linking` import nothing from the package
@@ -39,7 +45,7 @@ agree with.
 fan-out cap. Knows nothing about HTTP or output.
 
 **`metrics`** / **`render`** — read-only consumers of a `BuildResult`. Every
-renderer has the same shape (`BuildResult → str`), so the CLI treats them
+renderer has the same shape (`BuildResult → str`), so the service treats them
 uniformly.
 
 ## Why breadth-first
@@ -95,7 +101,6 @@ that silently fails to load is worse than no chart.
 | `test_sources.py` | indexing, pacing, batching, caching, 429 retry — fake clock |
 | `test_parsing.py` | timestamps, normalisation, error reporting, file shapes |
 | `test_render.py` | every format; HTML asserted to be self-contained |
-| `test_cli.py` | argument resolution, config precedence, exit codes |
 | `test_api.py` | the HTTP API end to end, against the same sample data |
 
 The fixture is a planted cascade plus four decoys, **each rejected for a

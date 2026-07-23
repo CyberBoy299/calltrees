@@ -27,10 +27,8 @@ jobs:
       - name: Run tests
         run: python -m pytest tests -q
 
-      - name: Smoke test the CLI
-        run: |
-          calltrees sample --out sample_calls.json
-          calltrees build sample_calls.json --time-stamp 2026-07-20T12:00:00Z --window 300 --seeds +15550100001 --is-tree-up --max-layers 4 --minimal-call-length 30 --format html --out trees.html
+      - name: Smoke test the entry point
+        run: python -c "import sys; sys.path.insert(0, 'src'); from calltrees.service.app import app; print('app imports:', app.title)"
 
   viewer:
     name: Viewer asset
@@ -41,7 +39,7 @@ jobs:
         with:
           node-version: "20"
       - name: Syntax-check the viewer
-        run: node --check src/calltrees/assets/viewer.js
+        run: node --check src/calltrees/render/assets/viewer.js
 
   lint:
     name: Lint and types

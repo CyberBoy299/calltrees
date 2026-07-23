@@ -7,6 +7,8 @@ error responses themselves.
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -16,14 +18,18 @@ from ..exceptions import JobNotFoundError, ResultNotReadyError
 
 __all__ = ["register_error_handlers"]
 
+logger = logging.getLogger("calltrees.api")
+
 
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ConfigError)
     async def config_error(request: Request, exc: ConfigError) -> JSONResponse:
+        logger.warning("400 %s %s: %s", request.method, request.url.path, exc)
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @app.exception_handler(CallTreesError)
     async def calltrees_error(request: Request, exc: CallTreesError) -> JSONResponse:
+        logger.warning("400 %s %s: %s", request.method, request.url.path, exc)
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     @app.exception_handler(JobNotFoundError)
