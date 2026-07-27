@@ -15,6 +15,8 @@ export const DEFAULT_PARAMS = {
   max_layers: 4,
   minimal_call_length: 30,
   fan_out_limit: '',
+  minimal_tree_layers: 0,
+  minimal_tree_width: 0,
 }
 
 const toNumbers = (text) =>
@@ -34,6 +36,8 @@ export function toApiParams(form) {
     is_tree_up: form.is_tree_up,
     max_layers: Number(form.max_layers),
     minimal_call_length: Number(form.minimal_call_length),
+    minimal_tree_layers: Number(form.minimal_tree_layers),
+    minimal_tree_width: Number(form.minimal_tree_width),
   }
   // Omitted rather than sent as null: no cap is the library's default.
   if (String(form.fan_out_limit).trim()) {
@@ -159,6 +163,40 @@ export default function ParamsForm({ value, onChange, disabled }) {
           <small>Guards against hub numbers.</small>
         </label>
       </div>
+
+      <div className="row">
+        <label className="field">
+          <span>Min tree layers</span>
+          <input
+            type="number"
+            min="0"
+            max={value.max_layers}
+            value={value.minimal_tree_layers}
+            onChange={set('minimal_tree_layers')}
+            disabled={disabled}
+          />
+          <small>
+            Steps, like max layers above: {Number(value.minimal_tree_layers) + 1} tiers
+            or more.
+          </small>
+        </label>
+
+        <label className="field">
+          <span>Min tree width</span>
+          <input
+            type="number"
+            min="0"
+            value={value.minimal_tree_width}
+            onChange={set('minimal_tree_width')}
+            disabled={disabled}
+          />
+          <small>Calls in the widest tier. A straight chain is width 1.</small>
+        </label>
+      </div>
+      <small>
+        Both filter the finished forest, discarding trees with too little shape
+        to be worth reading. 0 keeps everything.
+      </small>
 
       <fieldset className="direction">
         <legend>Direction</legend>

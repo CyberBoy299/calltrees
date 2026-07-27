@@ -236,6 +236,97 @@ class TestFanOutLimit(unittest.TestCase):
         self.assertEqual(kept, ["h11", "h10", "h09"])  # earliest starts first
 
 
+class TestShapeMeasures(unittest.TestCase):
+    """layers() and width() on the planted cascade, before any filtering.
+
+    c001 runs c001 -> (c003, c004) -> (c006, c007) -> c008: 4 tiers, so 3
+    expansion steps, and 2 calls in its widest tier. c002 -> c005 is a bare
+    chain: 1 step, width 1. Every filter test below leans on these two.
+    """
+
+    def setUp(self):
+        self.trees = {t.call.call_id: t
+                      for t in build_trees(source_for(), up_params()).forests[0].trees}
+
+    def test_layers_counts_steps_not_tiers(self):
+        self.assertEqual(self.trees["c001"].depth(), 4)
+        self.assertEqual(self.trees["c001"].layers(), 3)
+        self.assertEqual(self.trees["c002"].layers(), 1)
+
+    def test_width_is_the_widest_tier(self):
+        self.assertEqual(self.trees["c001"].width(), 2)
+        self.assertEqual(self.trees["c002"].width(), 1)
+
+    def test_a_lone_root_is_one_layerless_call(self):
+        result = build_trees(source_for(), up_params(max_layers=0))
+        root = result.forests[0].trees[0]
+        self.assertEqual(root.layers(), 0)
+        self.assertEqual(root.width(), 1)
+
+
+class TestShapeFilter(unittest.TestCase):
+    """minimal_tree_layers / minimal_tree_width drop whole trees, after growth."""
+
+    def surviving(self, **overrides) -> list[str]:
+        result = build_trees(source_for(), up_params(**overrides))
+        return [t.call.call_id for t in result.forests[0].trees]
+
+    def test_off_by_default(self):
+        self.assertEqual(sorted(self.surviving()), ["c001", "c002"])
+
+    def test_minimum_layers_drops_the_shallow_tree(self):
+        self.assertEqual(self.surviving(minimal_tree_layers=2), ["c001"])
+
+    def test_minimum_width_drops_the_bare_chain(self):
+        self.assertEqual(self.surviving(minimal_tree_width=2), ["c001"])
+
+    def test_thresholds_at_the_boundary_keep_both(self):
+        # c002 is exactly 1 layer and exactly width 1 -- ">=" must keep it.
+        self.assertEqual(sorted(self.surviving(minimal_tree_layers=1,
+                                               minimal_tree_width=1)),
+                         ["c001", "c002"])
+
+    def test_both_must_pass(self):
+        # c001 clears the layer bar but not a width bar of 3, so nothing is left.
+        self.assertEqual(self.surviving(minimal_tree_layers=3, minimal_tree_width=3), [])
+
+    def test_filtering_everything_keeps_the_empty_forest(self):
+        # "this seed produced nothing that qualified" must stay distinguishable
+        # from "this seed was never asked about".
+        result = build_trees(source_for(), up_params(minimal_tree_width=3))
+        self.assertEqual(len(result.forests), 1)
+        self.assertEqual(result.forests[0].trees, [])
+        self.assertEqual(ids(result), [])
+
+    def test_filtered_count_reported(self):
+        result = build_trees(source_for(), up_params(minimal_tree_layers=2))
+        self.assertEqual(result.trees_filtered, 1)
+        self.assertEqual(result.tree_count(), 1)
+
+    def test_nothing_filtered_reports_zero(self):
+        self.assertEqual(build_trees(source_for(), up_params()).trees_filtered, 0)
+
+    def test_survivors_keep_their_whole_subtree(self):
+        # Trees go whole: filtering must not prune inside a tree that survives.
+        result = build_trees(source_for(), up_params(minimal_tree_width=2))
+        self.assertEqual(ids(result), ["c001", "c003", "c004", "c006", "c007", "c008"])
+
+    def test_meta_records_the_thresholds(self):
+        meta = build_trees(source_for(),
+                           up_params(minimal_tree_layers=2, minimal_tree_width=2))
+        payload = meta.as_dict()["meta"]
+        self.assertEqual(payload["minimal_tree_layers"], 2)
+        self.assertEqual(payload["minimal_tree_width"], 2)
+        self.assertEqual(payload["trees_filtered"], 1)
+
+    def test_filter_does_not_touch_the_search(self):
+        # Expansion still explores everything; only the result is narrowed. If
+        # the filter had leaked into the search, layers_expanded would drop.
+        unfiltered = build_trees(source_for(), up_params())
+        filtered = build_trees(source_for(), up_params(minimal_tree_width=2))
+        self.assertEqual(filtered.layers_expanded, unfiltered.layers_expanded)
+
+
 class TestValidation(unittest.TestCase):
     def test_negative_window_rejected(self):
         with self.assertRaises(ConfigError):
@@ -248,6 +339,20 @@ class TestValidation(unittest.TestCase):
     def test_zero_fan_out_rejected(self):
         with self.assertRaises(ConfigError):
             build_trees(source_for(), up_params(fan_out_limit=0))
+
+    def test_negative_minimum_layers_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(minimal_tree_layers=-1))
+
+    def test_negative_minimum_width_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(minimal_tree_width=-1))
+
+    def test_minimum_layers_above_max_layers_rejected(self):
+        # Unreachable by construction -- fail loudly rather than return an
+        # empty forest that reads as "nothing found".
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(max_layers=2, minimal_tree_layers=3))
 
 
 class TestDeterminism(unittest.TestCase):

@@ -271,8 +271,17 @@ A build names its data in exactly one of three ways:
 `params` mirrors the library's `TreeParams` exactly — `start_time`, `end_time`,
 `time_difference_between_calls`, `phone_numbers_expansion`,
 `phone_numbers_exclude`, `is_tree_up`, `max_layers`, `minimal_call_length`,
-`fan_out_limit`. An optional `fields` object overrides the provider's mapping
-for one request.
+`fan_out_limit`, `minimal_tree_layers`, `minimal_tree_width`. An optional
+`fields` object overrides the provider's mapping for one request.
+
+`minimal_tree_layers` and `minimal_tree_width` discard whole trees once the
+forest is built, keeping only those at least that many expansion steps deep and
+that many calls across their widest tier. Both default to `0`, which keeps
+everything. They narrow the response, not the search — the number of provider
+requests is identical either way. How many trees they removed is reported as
+`trees_filtered` on the job summary and in every rendered format. Setting
+`minimal_tree_layers` above `max_layers` is a `400`: no tree could ever reach
+it, and an empty forest would read as "nothing found".
 
 `start_time`/`end_time` bound the search: a root is any call overlapping that
 range, so a wide range can return several unrelated trees per seed rather than

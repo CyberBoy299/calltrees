@@ -186,6 +186,51 @@ def test_build_from_inline_records(client: TestClient, records):
     assert view["summary"]["calls"] == 8
 
 
+def test_minimum_width_filters_the_bare_chain(client: TestClient):
+    """The unfiltered cascade is two trees; only one is wider than a chain."""
+    view = run_to_completion(
+        client, {"provider": "plain", "params": {**PARAMS, "minimal_tree_width": 2}}
+    )
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["trees"] == 1
+    assert view["summary"]["calls"] == 6      # the 8-call cascade less c002 -> c005
+    assert view["summary"]["trees_filtered"] == 1
+
+
+def test_minimum_layers_filters_the_shallow_tree(client: TestClient):
+    view = run_to_completion(
+        client, {"provider": "plain", "params": {**PARAMS, "minimal_tree_layers": 2}}
+    )
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["trees"] == 1
+    assert view["summary"]["trees_filtered"] == 1
+
+
+def test_shape_filters_default_to_off(client: TestClient):
+    """Omitting them entirely must build exactly what it always did."""
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    assert view["summary"]["trees"] == 2
+    assert view["summary"]["trees_filtered"] == 0
+
+
+def test_minimum_layers_above_max_layers_is_rejected_immediately(client: TestClient):
+    """Unreachable thresholds are a 4xx, not a job that finishes empty."""
+    created = client.post(
+        "/api/builds",
+        json={"provider": "plain",
+              "params": {**PARAMS, "max_layers": 2, "minimal_tree_layers": 3}},
+    )
+    assert created.status_code == 400, created.text
+
+
+def test_negative_thresholds_are_rejected_by_the_schema(client: TestClient):
+    created = client.post(
+        "/api/builds",
+        json={"provider": "plain", "params": {**PARAMS, "minimal_tree_width": -1}},
+    )
+    assert created.status_code == 422, created.text
+
+
 def test_down_tree_walks_the_other_way(client: TestClient):
     """Seeded at the cascade's origin, a down-tree follows it forward.
 
@@ -240,6 +285,22 @@ def test_html_result_is_self_contained(client: TestClient):
     assert "<html" in html.lower()
     for forbidden in ("src=\"http", "href=\"http", "cdn.", "//fonts."):
         assert forbidden not in html, f"page reaches out via {forbidden!r}"
+
+
+def test_html_ships_every_analysis_view(client: TestClient):
+    """The viewer's analytical affordances must survive inlining.
+
+    A cheap structural check, not a rendering test: it catches the viewer being
+    swapped for a copy that lost the graph, the lineage trace or the gap
+    labels. Behaviour is exercised against a real DOM separately.
+    """
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    html = client.get(f"/api/builds/{view['id']}/result?format=html").text
+
+    for name in ("tree", "graph", "timeline", "table"):
+        assert f'data-view="{name}"' in html, f"the {name} view is missing"
+    for marker in ("renderGraph", "gapOf", "treeWidth", "ancestry", "lineage"):
+        assert marker in html, f"the viewer lost {marker}"
 
 
 def test_csv_carries_parent_links(client: TestClient):

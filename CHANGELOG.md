@@ -3,6 +3,31 @@
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Graph view** in the HTML output: a node-link diagram, one column per layer,
+  laid out with parents centred on their children. The indented tree is precise
+  but reads one line at a time; branching shape only really shows as a diagram.
+  Plain SVG — a layout library could not be loaded offline anyway.
+- **Propagation gap shown everywhere** — on tree rows, graph edges and as a table
+  column. This is the quantity the linking rule tests, and it was previously
+  visible only in the aggregate metrics. Overlapping calls (a negative gap) are
+  labelled rather than hidden: they link on purpose and usually matter most.
+- **Lineage tracing** — click any call in any view to highlight the chain of hops
+  back to the seed, with the gap at each hop. The selection survives switching
+  views, and selecting inside a collapsed branch expands it.
+- **Calls-per-layer profile** and a **width** stat tile in the HTML header, plus
+  subtree size and depth badges on collapsed tree rows, so folding a branch no
+  longer hides how much is under it.
+- `minimal_tree_layers` and `minimal_tree_width`, discarding whole trees that
+  are too shallow or too narrow to be worth reading. A wide search range
+  surfaces every root in it, most of which are lone calls that went nowhere;
+  these keep only the trees with some shape. Both filter the built forest, not
+  the search — expansion is unchanged and the provider request count is
+  identical. How many were dropped is reported as `trees_filtered`. Exposed on
+  `TreeParams`, the `POST /api/builds` params, and the UI.
+
 ## [1.0.0] — 2026-07-20
 
 First packaged release. Restructured from a set of loose scripts into an

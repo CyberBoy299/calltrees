@@ -110,6 +110,27 @@ class TreeNode:
     def depth(self) -> int:
         return 1 + max((child.depth() for child in self.children), default=0)
 
+    def layers(self) -> int:
+        """Expansion steps below the root -- tiers minus one.
+
+        Counted the same way as max_layers, so "at least 2 layers" means the
+        same thing whether you are capping growth or filtering the result.
+        """
+        return self.depth() - 1
+
+    def width(self) -> int:
+        """The widest tier: the most calls sharing one layer.
+
+        A straight chain is width 1 however far it runs; width only rises
+        where several calls converge on (or spread from) one number at the
+        same remove. That makes it the natural companion to depth -- one
+        measures how far a tree reaches, the other how much it branches.
+        """
+        per_layer: dict[int, int] = {}
+        for node in self.walk():
+            per_layer[node.layer] = per_layer.get(node.layer, 0) + 1
+        return max(per_layer.values(), default=0)
+
     def leaves(self) -> Iterator[TreeNode]:
         for node in self.walk():
             if not node.children:
@@ -149,6 +170,15 @@ class TreeParams:
     these numbers is dropped, so a known-noise number never enters a tree and
     is never expanded. Enforced here for every source, and also exposed to HTTP
     providers as the {{exclude}} template placeholder for server-side filtering.
+
+    minimal_tree_layers and minimal_tree_width discard whole trees once the
+    forest has grown, keeping only those that reach minimal_tree_layers
+    expansion steps deep AND minimal_tree_width calls across their widest tier.
+    A wide search range surfaces every root in it, most of which are lone calls
+    that went nowhere; these two are how you ask for only the trees with some
+    shape to them. They filter the RESULT and never the search -- expansion
+    still explores everything, because a tree that ends up deep or wide is only
+    known to be so after it is built.
     """
 
     start_time: Any
@@ -161,6 +191,8 @@ class TreeParams:
     fan_out_limit: int | None = None
     max_call_duration: float = DEFAULT_MAX_CALL_DURATION
     phone_numbers_exclude: Sequence[str] = ()
+    minimal_tree_layers: int = 0
+    minimal_tree_width: int = 0
 
     @property
     def lookup(self) -> Lookup:
@@ -183,6 +215,17 @@ class TreeParams:
             raise ConfigError("minimal_call_length must not be negative")
         if self.fan_out_limit is not None and self.fan_out_limit < 1:
             raise ConfigError("fan_out_limit must be at least 1 when set")
+        if self.minimal_tree_layers < 0:
+            raise ConfigError("minimal_tree_layers must not be negative")
+        if self.minimal_tree_width < 0:
+            raise ConfigError("minimal_tree_width must not be negative")
+        if self.minimal_tree_layers > self.max_layers:
+            # Growth stops at max_layers, so no tree could ever clear the bar.
+            # Silently returning an empty forest would read as "nothing found".
+            raise ConfigError(
+                f"minimal_tree_layers ({self.minimal_tree_layers}) exceeds max_layers "
+                f"({self.max_layers}); no tree could ever reach it"
+            )
         if self.max_call_duration <= 0:
             raise ConfigError("max_call_duration must be positive")
         if not self.phone_numbers_expansion:

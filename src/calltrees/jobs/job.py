@@ -90,6 +90,7 @@ class Job:
                     "depth": self.result.depth(),
                     "layers_expanded": self.result.layers_expanded,
                     "truncated_nodes": self.result.truncated_nodes,
+                    "trees_filtered": self.result.trees_filtered,
                 }
             return {
                 "id": self.id,

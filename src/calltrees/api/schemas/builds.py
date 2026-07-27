@@ -55,6 +55,16 @@ class BuildParams(BaseModel):
     fan_out_limit: int | None = Field(
         None, ge=1, description="Max children per node; guards against hub numbers"
     )
+    minimal_tree_layers: int = Field(
+        0, ge=0,
+        description="Keep only trees reaching at least this many expansion steps "
+                    "(same units as max_layers); 0 keeps every tree",
+    )
+    minimal_tree_width: int = Field(
+        0, ge=0,
+        description="Keep only trees with at least this many calls in their widest "
+                    "tier; 0 keeps every tree",
+    )
     max_call_duration: float = Field(
         DEFAULT_MAX_CALL_DURATION, gt=0, description="Longest plausible call, seconds"
     )

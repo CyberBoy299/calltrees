@@ -145,6 +145,8 @@ Interactive API docs at `/docs`. Details: `docs/service.md` and
 | `max_layers` | Expansion **steps**. A tree has `max_layers + 1` tiers of calls. |
 | `minimal_call_length` | Drop calls shorter than this, seconds. |
 | `fan_out_limit` | Max children per node. Guards against hub numbers. |
+| `minimal_tree_layers` | Keep only trees reaching this many expansion **steps**, same units as `max_layers`. `0` keeps every tree. |
+| `minimal_tree_width` | Keep only trees with this many calls in their widest tier. A straight chain is width 1. `0` keeps every tree. |
 | `max_call_duration` | Longest plausible call, seconds. Bounds the fetch window. |
 
 ### How two calls link
@@ -206,11 +208,33 @@ numbers, return records for all of them, raise `RateLimited` on a 429).
 Fetch a finished build as `?format=` on the result endpoint — `tree` (default),
 `unicode`, `json`, `csv`, `dot`, or `html`.
 
-- **html** — interactive: collapsible tree, timeline showing propagation delay,
-  sortable table, live filter. One file, no external requests. This is what the
-  web UI embeds.
+- **html** — interactive, four views over the same forest. One file, no external
+  requests. This is what the web UI embeds.
 - **csv** — one row per call with a `parent_call_id`, for pivoting in a spreadsheet.
 - **dot** — Graphviz, if you want to lay the forest out properly.
+
+### Reading the HTML view
+
+| View | For |
+|---|---|
+| **Tree** | Exact detail, one call per line. Collapsible; collapsed parents show how many calls and how many layers are folded underneath. |
+| **Graph** | Branching shape as a node-link diagram, one column per layer, drawn as SVG. Where a hub fanning out or a chain running deep is obvious at a glance. |
+| **Timeline** | When each call happened, against a shared axis. |
+| **Table** | Every call as sortable rows, including the gap column. |
+
+Two things run through all four:
+
+- **The gap** — seconds between a call and the parent it extends, which is the
+  quantity [the linking rule](#how-two-calls-link) actually tests. Shown on tree
+  rows, on graph edges, and as a table column. **Overlaps are labelled, not
+  hidden**: a negative gap means the calls were concurrent, which links on
+  purpose and is usually the interesting case.
+- **Lineage** — click any call, in any view, to trace the chain of hops back to
+  the seed. The selection survives switching views, and the chain is listed with
+  the gap at every hop.
+
+The header carries a **calls-per-layer profile** and a **width** tile — the widest
+tier of any single tree, the same measure `minimal_tree_width` filters on.
 
 ## Using the engine directly
 
@@ -242,6 +266,11 @@ print(render_text(build_trees(LocalCallSource(report.calls), params)))
 - **Fan-out is unbounded unless you set `fan_out_limit`.** One call-centre number
   will otherwise expand into thousands of children.
 - **`max_layers` counts steps, not tiers.** `max_layers: 4` yields five tiers.
+- **`minimal_tree_layers` / `minimal_tree_width` filter the result, not the search.**
+  Expansion still explores everything and the fetch count is unchanged — a tree is
+  only known to be deep or wide once it is built. They make the output readable,
+  not the build cheaper. `minimal_tree_layers` above `max_layers` is rejected
+  rather than silently returning an empty forest.
 - **Timestamps without a zone are read as UTC.**
 
 ## Architecture

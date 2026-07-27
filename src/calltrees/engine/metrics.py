@@ -60,6 +60,7 @@ class ForestMetrics:
     depth: int = 0
     unique_numbers: int = 0
     truncated_nodes: int = 0
+    trees_filtered: int = 0
     per_layer: dict[int, int] = field(default_factory=dict)
     span_seconds: float = 0.0
     total_talk_seconds: float = 0.0
@@ -96,6 +97,8 @@ class ForestMetrics:
             out.append(f"overlapping links {self.overlapping_links}")
         if self.truncated_nodes:
             out.append(f"truncated nodes  {self.truncated_nodes} (hit fan_out_limit)")
+        if self.trees_filtered:
+            out.append(f"trees filtered   {self.trees_filtered} (below minimum layers/width)")
         if self.hubs:
             busiest = ", ".join(f"{number} ({count})" for number, count in self.hubs)
             out.append(f"busiest numbers  {busiest}")
@@ -123,6 +126,7 @@ def measure(result: BuildResult, top_hubs: int = 5) -> ForestMetrics:
         seeds=len(result.forests),
         depth=result.depth(),
         truncated_nodes=result.truncated_nodes,
+        trees_filtered=result.trees_filtered,
     )
     if not nodes:
         return metrics

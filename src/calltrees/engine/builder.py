@@ -59,6 +59,7 @@ class BuildResult:
     params: TreeParams
     layers_expanded: int = 0
     truncated_nodes: int = 0
+    trees_filtered: int = 0  # dropped by minimal_tree_layers / minimal_tree_width
 
     def walk(self) -> Iterator[TreeNode]:
         for forest in self.forests:
@@ -82,9 +83,12 @@ class BuildResult:
                 "max_layers": self.params.max_layers,
                 "minimal_call_length": self.params.minimal_call_length,
                 "fan_out_limit": self.params.fan_out_limit,
+                "minimal_tree_layers": self.params.minimal_tree_layers,
+                "minimal_tree_width": self.params.minimal_tree_width,
                 "direction": self.params.direction,
                 "layers_expanded": self.layers_expanded,
                 "truncated_nodes": self.truncated_nodes,
+                "trees_filtered": self.trees_filtered,
             },
             "forests": [forest.as_dict() for forest in self.forests],
         }
@@ -183,7 +187,37 @@ def build_trees(
         say(f"note: {result.truncated_nodes} node(s) hit fan_out_limit"
             f"={params.fan_out_limit} and were truncated")
 
+    _filter_by_shape(result, params, say)
     return result
+
+
+def _filter_by_shape(result: BuildResult, params: TreeParams, say: Progress) -> None:
+    """Drop whole trees that are too shallow or too narrow to be interesting.
+
+    Applied after the forest is grown, not during: a tree's depth and width are
+    only known once expansion has finished. Trees go whole -- pruning part of
+    one would leave a shape that no longer means what the tree said.
+
+    A seed whose every tree is filtered keeps its (now empty) Forest, so the
+    caller can still tell "seed produced nothing that qualified" apart from
+    "seed was never asked about".
+    """
+    if not (params.minimal_tree_layers or params.minimal_tree_width):
+        return
+
+    for forest in result.forests:
+        kept = [
+            tree for tree in forest.trees
+            if tree.layers() >= params.minimal_tree_layers
+            and tree.width() >= params.minimal_tree_width
+        ]
+        result.trees_filtered += len(forest.trees) - len(kept)
+        forest.trees = kept
+
+    if result.trees_filtered:
+        say(f"filtered {result.trees_filtered} tree(s) below "
+            f"minimal_tree_layers={params.minimal_tree_layers}, "
+            f"minimal_tree_width={params.minimal_tree_width}")
 
 
 def _unique(values) -> list[str]:
