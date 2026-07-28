@@ -18,7 +18,8 @@ __all__ = ["render_json", "render_csv", "render_dot"]
 
 CSV_COLUMNS = [
     "seed", "tree_index", "layer", "call_id", "parent_call_id",
-    "caller", "receiver", "start_iso", "end_iso", "duration_sec", "truncated",
+    "caller", "caller_name", "receiver", "receiver_name",
+    "start_iso", "end_iso", "duration_sec", "truncated",
 ]
 
 
@@ -50,7 +51,9 @@ def _emit_rows(writer, seed: str, tree_index: int, node: TreeNode,
         "call_id": node.call.call_id,
         "parent_call_id": parent.call.call_id if parent else "",
         "caller": node.call.caller,
+        "caller_name": node.call.caller_name,
         "receiver": node.call.receiver,
+        "receiver_name": node.call.receiver_name,
         "start_iso": iso(node.call.start),
         "end_iso": iso(node.call.end),
         "duration_sec": round(node.call.duration, 3),
@@ -78,7 +81,9 @@ def render_dot(result: BuildResult) -> str:
         for node in forest.walk():
             fill = shades[min(node.layer, len(shades) - 1)]
             font = "#ffffff" if node.layer <= 2 else "#0b0b0b"
-            label = (f"{node.call.caller}\\n{node.call.receiver}\\n"
+            caller = _with_name(node.call.caller, node.call.caller_name)
+            receiver = _with_name(node.call.receiver, node.call.receiver_name)
+            label = (f"{caller}\\n{receiver}\\n"
                      f"{iso(node.call.start)[11:19]} · {node.call.duration:.0f}s")
             lines.append(
                 f'  "{node.call.call_id}" [label="{label}", '
@@ -89,3 +94,11 @@ def render_dot(result: BuildResult) -> str:
 
     lines.append("}")
     return "\n".join(lines)
+
+
+def _with_name(number: str, name: str) -> str:
+    """`number (Name)` for a DOT label, escaped, when a name is present."""
+    if not name:
+        return number
+    safe = name.replace("\\", "\\\\").replace('"', '\\"')
+    return f"{number} ({safe})"

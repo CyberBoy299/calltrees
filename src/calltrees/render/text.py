@@ -24,9 +24,20 @@ def _clock(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, UTC).strftime("%H:%M:%S")
 
 
+def _party(number: str, name: str) -> str:
+    """`number (Name)` when a name is present, else just the number.
+
+    Kept conditional so records without names render exactly as they did
+    before names existed.
+    """
+    return f"{number} ({name})" if name else number
+
+
 def _label(call: Call, arrow: str) -> str:
+    caller = _party(call.caller, call.caller_name)
+    receiver = _party(call.receiver, call.receiver_name)
     return (
-        f"{call.caller} {arrow} {call.receiver}"
+        f"{caller} {arrow} {receiver}"
         f"  [{_clock(call.start)}-{_clock(call.end)}, {call.duration:.0f}s]"
         f"  #{call.call_id}"
     )

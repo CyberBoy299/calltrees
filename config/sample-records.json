@@ -1,0 +1,571 @@
+[
+  {
+    "call_id": "d0-c1",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-20T12:20:00Z",
+    "end_time": "2026-07-20T12:22:00Z"
+  },
+  {
+    "call_id": "d0-c2",
+    "caller": "+15550000003",
+    "receiver": "+15550000001",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-20T12:19:00Z",
+    "end_time": "2026-07-20T12:20:00Z"
+  },
+  {
+    "call_id": "d0-c8",
+    "caller": "+15550000009",
+    "receiver": "+15550000001",
+    "caller_name": "",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-20T12:16:00Z",
+    "end_time": "2026-07-20T12:17:00Z"
+  },
+  {
+    "call_id": "d0-c3",
+    "caller": "+15550000004",
+    "receiver": "+15550000002",
+    "caller_name": "Dmitri Volkov",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-20T12:10:00Z",
+    "end_time": "2026-07-20T12:14:00Z"
+  },
+  {
+    "call_id": "d0-c4",
+    "caller": "+15550000005",
+    "receiver": "+15550000002",
+    "caller_name": "Elena Rossi",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-20T12:15:00Z",
+    "end_time": "2026-07-20T12:17:00Z"
+  },
+  {
+    "call_id": "d0-c5",
+    "caller": "+15550000006",
+    "receiver": "+15550000003",
+    "caller_name": "Farah Haddad",
+    "receiver_name": "Carla Nunez",
+    "start_time": "2026-07-20T12:08:00Z",
+    "end_time": "2026-07-20T12:11:00Z"
+  },
+  {
+    "call_id": "d0-c6",
+    "caller": "+15550000007",
+    "receiver": "+15550000004",
+    "caller_name": "George Miller",
+    "receiver_name": "Dmitri Volkov",
+    "start_time": "2026-07-20T12:02:00Z",
+    "end_time": "2026-07-20T12:05:00Z"
+  },
+  {
+    "call_id": "d0-c7",
+    "caller": "+15550000008",
+    "receiver": "+15550000006",
+    "caller_name": "Hana Sato",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-20T12:00:00Z",
+    "end_time": "2026-07-20T12:02:00Z"
+  },
+  {
+    "call_id": "d0-dec-short",
+    "caller": "+15550000010",
+    "receiver": "+15550000002",
+    "caller_name": "",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-20T12:14:54Z",
+    "end_time": "2026-07-20T12:14:58.980000Z"
+  },
+  {
+    "call_id": "d0-dec-gap",
+    "caller": "+15550000009",
+    "receiver": "+15550000002",
+    "caller_name": "",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-20T10:40:00Z",
+    "end_time": "2026-07-20T10:45:00Z"
+  },
+  {
+    "call_id": "d0-dec-offanchor",
+    "caller": "+15550000010",
+    "receiver": "+15550000001",
+    "caller_name": "",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-20T07:00:00Z",
+    "end_time": "2026-07-20T07:05:00Z"
+  },
+  {
+    "call_id": "d0-dec-wrongdir",
+    "caller": "+15550000001",
+    "receiver": "+15550000009",
+    "caller_name": "Alice Carter",
+    "receiver_name": "",
+    "start_time": "2026-07-20T12:18:00Z",
+    "end_time": "2026-07-20T12:20:00Z"
+  },
+  {
+    "call_id": "d1-h0",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:42:00Z",
+    "end_time": "2026-07-21T12:44:00Z"
+  },
+  {
+    "call_id": "d1-h1",
+    "caller": "+15550000003",
+    "receiver": "+15550000001",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:43:00Z",
+    "end_time": "2026-07-21T12:45:00Z"
+  },
+  {
+    "call_id": "d1-h2",
+    "caller": "+15550000004",
+    "receiver": "+15550000001",
+    "caller_name": "Dmitri Volkov",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:44:00Z",
+    "end_time": "2026-07-21T12:46:00Z"
+  },
+  {
+    "call_id": "d1-h3",
+    "caller": "+15550000005",
+    "receiver": "+15550000001",
+    "caller_name": "Elena Rossi",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:45:00Z",
+    "end_time": "2026-07-21T12:47:00Z"
+  },
+  {
+    "call_id": "d1-h4",
+    "caller": "+15550000006",
+    "receiver": "+15550000001",
+    "caller_name": "Farah Haddad",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:46:00Z",
+    "end_time": "2026-07-21T12:48:00Z"
+  },
+  {
+    "call_id": "d1-h5",
+    "caller": "+15550000007",
+    "receiver": "+15550000001",
+    "caller_name": "George Miller",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:47:00Z",
+    "end_time": "2026-07-21T12:49:00Z"
+  },
+  {
+    "call_id": "d1-h6",
+    "caller": "+15550000008",
+    "receiver": "+15550000001",
+    "caller_name": "Hana Sato",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:48:00Z",
+    "end_time": "2026-07-21T12:50:00Z"
+  },
+  {
+    "call_id": "d1-h7",
+    "caller": "+15550000009",
+    "receiver": "+15550000001",
+    "caller_name": "",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:49:00Z",
+    "end_time": "2026-07-21T12:51:00Z"
+  },
+  {
+    "call_id": "d1-h8",
+    "caller": "+15550000010",
+    "receiver": "+15550000001",
+    "caller_name": "",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-21T12:50:00Z",
+    "end_time": "2026-07-21T12:52:00Z"
+  },
+  {
+    "call_id": "d1-h1c0",
+    "caller": "+15550000004",
+    "receiver": "+15550000002",
+    "caller_name": "Dmitri Volkov",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-21T12:36:00Z",
+    "end_time": "2026-07-21T12:38:00Z"
+  },
+  {
+    "call_id": "d1-h1c1",
+    "caller": "+15550000005",
+    "receiver": "+15550000002",
+    "caller_name": "Elena Rossi",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-21T12:37:00Z",
+    "end_time": "2026-07-21T12:39:00Z"
+  },
+  {
+    "call_id": "d1-h1c2",
+    "caller": "+15550000006",
+    "receiver": "+15550000002",
+    "caller_name": "Farah Haddad",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-21T12:38:00Z",
+    "end_time": "2026-07-21T12:40:00Z"
+  },
+  {
+    "call_id": "d1-h1c3",
+    "caller": "+15550000007",
+    "receiver": "+15550000002",
+    "caller_name": "George Miller",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-21T12:39:00Z",
+    "end_time": "2026-07-21T12:41:00Z"
+  },
+  {
+    "call_id": "d1-h1c4",
+    "caller": "+15550000008",
+    "receiver": "+15550000002",
+    "caller_name": "Hana Sato",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-21T12:40:00Z",
+    "end_time": "2026-07-21T12:42:00Z"
+  },
+  {
+    "call_id": "d2-hop1",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-22T13:00:00Z",
+    "end_time": "2026-07-22T13:02:00Z"
+  },
+  {
+    "call_id": "d2-hop2",
+    "caller": "+15550000003",
+    "receiver": "+15550000002",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-22T12:50:00Z",
+    "end_time": "2026-07-22T12:52:00Z"
+  },
+  {
+    "call_id": "d2-hop3",
+    "caller": "+15550000004",
+    "receiver": "+15550000003",
+    "caller_name": "Dmitri Volkov",
+    "receiver_name": "Carla Nunez",
+    "start_time": "2026-07-22T12:40:00Z",
+    "end_time": "2026-07-22T12:42:00Z"
+  },
+  {
+    "call_id": "d2-hop4",
+    "caller": "+15550000005",
+    "receiver": "+15550000004",
+    "caller_name": "Elena Rossi",
+    "receiver_name": "Dmitri Volkov",
+    "start_time": "2026-07-22T12:30:00Z",
+    "end_time": "2026-07-22T12:32:00Z"
+  },
+  {
+    "call_id": "d2-hop5",
+    "caller": "+15550000006",
+    "receiver": "+15550000005",
+    "caller_name": "Farah Haddad",
+    "receiver_name": "Elena Rossi",
+    "start_time": "2026-07-22T12:20:00Z",
+    "end_time": "2026-07-22T12:22:00Z"
+  },
+  {
+    "call_id": "d2-hop6",
+    "caller": "+15550000007",
+    "receiver": "+15550000006",
+    "caller_name": "George Miller",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-22T12:10:00Z",
+    "end_time": "2026-07-22T12:12:00Z"
+  },
+  {
+    "call_id": "d3-cycA-a",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-23T13:30:00Z",
+    "end_time": "2026-07-23T13:31:00Z"
+  },
+  {
+    "call_id": "d3-cycA-b",
+    "caller": "+15550000003",
+    "receiver": "+15550000002",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-23T13:20:00Z",
+    "end_time": "2026-07-23T13:21:00Z"
+  },
+  {
+    "call_id": "d3-cycA-c",
+    "caller": "+15550000001",
+    "receiver": "+15550000003",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Carla Nunez",
+    "start_time": "2026-07-23T13:10:00Z",
+    "end_time": "2026-07-23T13:11:00Z"
+  },
+  {
+    "call_id": "d3-cycB-a",
+    "caller": "+15550000005",
+    "receiver": "+15550000004",
+    "caller_name": "Elena Rossi",
+    "receiver_name": "Dmitri Volkov",
+    "start_time": "2026-07-23T13:30:00Z",
+    "end_time": "2026-07-23T13:31:00Z"
+  },
+  {
+    "call_id": "d3-cycB-b",
+    "caller": "+15550000006",
+    "receiver": "+15550000005",
+    "caller_name": "Farah Haddad",
+    "receiver_name": "Elena Rossi",
+    "start_time": "2026-07-23T13:20:00Z",
+    "end_time": "2026-07-23T13:21:00Z"
+  },
+  {
+    "call_id": "d3-cycB-c",
+    "caller": "+15550000004",
+    "receiver": "+15550000006",
+    "caller_name": "Dmitri Volkov",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-23T13:10:00Z",
+    "end_time": "2026-07-23T13:11:00Z"
+  },
+  {
+    "call_id": "d4-e0",
+    "caller": "+15550000001",
+    "receiver": "+15550000002",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-24T13:40:00Z",
+    "end_time": "2026-07-24T13:41:00Z"
+  },
+  {
+    "call_id": "d4-e1",
+    "caller": "+15550000001",
+    "receiver": "+15550000003",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Carla Nunez",
+    "start_time": "2026-07-24T13:41:00Z",
+    "end_time": "2026-07-24T13:42:00Z"
+  },
+  {
+    "call_id": "d4-e2",
+    "caller": "+15550000001",
+    "receiver": "+15550000004",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Dmitri Volkov",
+    "start_time": "2026-07-24T13:42:00Z",
+    "end_time": "2026-07-24T13:43:00Z"
+  },
+  {
+    "call_id": "d4-e3",
+    "caller": "+15550000001",
+    "receiver": "+15550000005",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Elena Rossi",
+    "start_time": "2026-07-24T13:43:00Z",
+    "end_time": "2026-07-24T13:44:00Z"
+  },
+  {
+    "call_id": "d4-e4",
+    "caller": "+15550000001",
+    "receiver": "+15550000006",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-24T13:44:00Z",
+    "end_time": "2026-07-24T13:45:00Z"
+  },
+  {
+    "call_id": "d4-e5",
+    "caller": "+15550000001",
+    "receiver": "+15550000007",
+    "caller_name": "Alice Carter",
+    "receiver_name": "George Miller",
+    "start_time": "2026-07-24T13:45:00Z",
+    "end_time": "2026-07-24T13:46:00Z"
+  },
+  {
+    "call_id": "d4-e6",
+    "caller": "+15550000001",
+    "receiver": "+15550000008",
+    "caller_name": "Alice Carter",
+    "receiver_name": "Hana Sato",
+    "start_time": "2026-07-24T13:46:00Z",
+    "end_time": "2026-07-24T13:47:00Z"
+  },
+  {
+    "call_id": "d4-e7",
+    "caller": "+15550000001",
+    "receiver": "+15550000009",
+    "caller_name": "Alice Carter",
+    "receiver_name": "",
+    "start_time": "2026-07-24T13:47:00Z",
+    "end_time": "2026-07-24T13:48:00Z"
+  },
+  {
+    "call_id": "d4-e8",
+    "caller": "+15550000001",
+    "receiver": "+15550000010",
+    "caller_name": "Alice Carter",
+    "receiver_name": "",
+    "start_time": "2026-07-24T13:48:00Z",
+    "end_time": "2026-07-24T13:49:00Z"
+  },
+  {
+    "call_id": "d4-e1c1",
+    "caller": "+15550000002",
+    "receiver": "+15550000008",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Hana Sato",
+    "start_time": "2026-07-24T13:50:00Z",
+    "end_time": "2026-07-24T13:51:00Z"
+  },
+  {
+    "call_id": "d4-e1c2",
+    "caller": "+15550000002",
+    "receiver": "+15550000009",
+    "caller_name": "Ben Osei",
+    "receiver_name": "",
+    "start_time": "2026-07-24T13:51:00Z",
+    "end_time": "2026-07-24T13:52:00Z"
+  },
+  {
+    "call_id": "d4-e2c1",
+    "caller": "+15550000003",
+    "receiver": "+15550000010",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "",
+    "start_time": "2026-07-24T13:52:00Z",
+    "end_time": "2026-07-24T13:53:00Z"
+  },
+  {
+    "call_id": "d5-ov1",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-25T14:00:00Z",
+    "end_time": "2026-07-25T14:10:00Z"
+  },
+  {
+    "call_id": "d5-ov2",
+    "caller": "+15550000003",
+    "receiver": "+15550000002",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-25T14:05:00Z",
+    "end_time": "2026-07-25T14:15:00Z"
+  },
+  {
+    "call_id": "d6-b1",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-26T14:20:00Z",
+    "end_time": "2026-07-26T14:21:00Z"
+  },
+  {
+    "call_id": "d6-b2",
+    "caller": "+15550000003",
+    "receiver": "+15550000002",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-26T14:18:00Z",
+    "end_time": "2026-07-26T14:19:00Z"
+  },
+  {
+    "call_id": "d7-m1",
+    "caller": "+15550000002",
+    "receiver": "+15550000001",
+    "caller_name": "Ben Osei",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-27T14:50:00Z",
+    "end_time": "2026-07-27T14:51:00Z"
+  },
+  {
+    "call_id": "d7-m1c",
+    "caller": "+15550000008",
+    "receiver": "+15550000002",
+    "caller_name": "Hana Sato",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-27T14:40:00Z",
+    "end_time": "2026-07-27T14:42:00Z"
+  },
+  {
+    "call_id": "d7-m2",
+    "caller": "+15550000003",
+    "receiver": "+15550000001",
+    "caller_name": "Carla Nunez",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-27T14:35:00Z",
+    "end_time": "2026-07-27T14:36:00Z"
+  },
+  {
+    "call_id": "d7-m2c",
+    "caller": "+15550000009",
+    "receiver": "+15550000003",
+    "caller_name": "",
+    "receiver_name": "Carla Nunez",
+    "start_time": "2026-07-27T14:25:00Z",
+    "end_time": "2026-07-27T14:27:00Z"
+  },
+  {
+    "call_id": "d7-m3",
+    "caller": "+15550000005",
+    "receiver": "+15550000001",
+    "caller_name": "Elena Rossi",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-27T14:20:00Z",
+    "end_time": "2026-07-27T14:21:00Z"
+  },
+  {
+    "call_id": "d7-m3c",
+    "caller": "+15550000010",
+    "receiver": "+15550000005",
+    "caller_name": "",
+    "receiver_name": "Elena Rossi",
+    "start_time": "2026-07-27T14:10:00Z",
+    "end_time": "2026-07-27T14:12:00Z"
+  },
+  {
+    "call_id": "d8-dec-national",
+    "caller": "05550001",
+    "receiver": "+15550000002",
+    "caller_name": "",
+    "receiver_name": "Ben Osei",
+    "start_time": "2026-07-28T15:10:00Z",
+    "end_time": "2026-07-28T15:11:00Z"
+  },
+  {
+    "call_id": "d8-dec-bad-timestamp",
+    "caller": "+15550000003",
+    "receiver": "+15550000004",
+    "start_time": "not-a-timestamp",
+    "end_time": "2026-07-28T15:11:00Z"
+  },
+  {
+    "call_id": "d8-dec-end-before-start",
+    "caller": "+15550000005",
+    "receiver": "+15550000006",
+    "start_time": "2026-07-28T15:11:00Z",
+    "end_time": "2026-07-28T15:10:00Z"
+  },
+  {
+    "call_id": "d8-dec-missing-field",
+    "caller": "+15550000007",
+    "start_time": "2026-07-28T15:10:00Z",
+    "end_time": "2026-07-28T15:11:00Z"
+  }
+]

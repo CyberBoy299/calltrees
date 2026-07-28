@@ -52,6 +52,8 @@ class CdrProvider:
                 "call_id": self.fields.call_id,
                 "caller": self.fields.caller,
                 "receiver": self.fields.receiver,
+                "caller_name": self.fields.caller_name,
+                "receiver_name": self.fields.receiver_name,
                 "start": self.fields.start,
                 "end": self.fields.end,
             },

@@ -39,6 +39,11 @@ class FieldMap:
     """Maps internal names onto the keys present in your JSON records.
 
     Adjust this to match your data rather than reshaping the data to match us.
+
+    caller_name/receiver_name are OPTIONAL display labels the source may carry
+    alongside the numbers (a subscriber's full name, say). They never take part
+    in linking -- only the numbers do -- so a record missing them is not
+    rejected; the name is simply left blank.
     """
 
     call_id: str = "call_id"
@@ -46,6 +51,8 @@ class FieldMap:
     receiver: str = "receiver"
     start: str = "start_time"
     end: str = "end_time"
+    caller_name: str = "caller_name"
+    receiver_name: str = "receiver_name"
 
     def required(self) -> tuple[str, ...]:
         return (self.caller, self.receiver, self.start, self.end)
@@ -64,6 +71,10 @@ class Call:
     call_id: str
     caller: str
     receiver: str
+    # Display-only labels; excluded from comparison so identity, sort order and
+    # deduplication stay keyed on (start, end, call_id, caller, receiver) alone.
+    caller_name: str = field(default="", compare=False)
+    receiver_name: str = field(default="", compare=False)
 
     @property
     def duration(self) -> float:
@@ -78,6 +89,8 @@ class Call:
             "call_id": self.call_id,
             "caller": self.caller,
             "receiver": self.receiver,
+            "caller_name": self.caller_name,
+            "receiver_name": self.receiver_name,
             "start": self.start,
             "end": self.end,
             "start_iso": iso(self.start),

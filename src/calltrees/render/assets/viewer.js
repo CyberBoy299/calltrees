@@ -6,8 +6,10 @@
  *   renderViewer(data, rootElement)
  *
  * data = { meta: {...}, forests: [ { seed, trees: [node] } ] }
- * node = { call_id, caller, receiver, start, end, duration_sec, layer, children }
- * start/end are epoch seconds.
+ * node = { call_id, caller, receiver, caller_name, receiver_name,
+ *          start, end, duration_sec, layer, children }
+ * caller_name/receiver_name are optional display labels; "" when the source
+ * did not supply them. start/end are epoch seconds.
  */
 (function () {
   "use strict";
@@ -106,6 +108,10 @@
     background:var(--plane); color:var(--text-secondary); line-height:1; padding:0; }
   .viz-root .tw.leaf { visibility:hidden; }
   .viz-root .num { font-variant-numeric:tabular-nums; font-weight:600; }
+  /* the optional full name: present when the source carries one, muted so the
+   * number stays the primary identifier */
+  .viz-root .nm { color:var(--text-secondary); font-weight:500; margin-left:5px; }
+  .viz-root td .sub { color:var(--muted); font-size:11px; font-weight:400; }
   .viz-root .arr { color:var(--muted); }
   .viz-root .meta { color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
   .viz-root .cid { color:var(--muted); font-size:11px; }
@@ -189,10 +195,20 @@
 
   /* -- node-link graph -- */
   .viz-root .graph { display:block; overflow:visible; }
+  /* one edge per call: a thin line + arrowhead, with a fat invisible hit path
+   * so the thin stroke is still easy to hover/click */
+  .viz-root .graph .gedge { cursor:pointer; }
+  .viz-root .graph .ehit { fill:none; stroke:transparent; stroke-width:12px; }
   .viz-root .graph .edge { fill:none; stroke:var(--baseline); stroke-width:1.25px; }
-  .viz-root .graph .edge.anc { stroke:var(--text-primary); stroke-width:2px; }
-  .viz-root .graph .elabel { font-size:10px; fill:var(--muted); font-variant-numeric:tabular-nums; }
-  .viz-root .graph .gnode { cursor:pointer; }
+  .viz-root .graph .ehead { fill:var(--baseline); stroke:none; }
+  .viz-root .graph .gedge.anc .edge, .viz-root .graph .gedge.hit .edge {
+    stroke:var(--text-primary); stroke-width:2px; }
+  .viz-root .graph .gedge.anc .ehead, .viz-root .graph .gedge.hit .ehead { fill:var(--text-primary); }
+  .viz-root .graph .gedge.sel .edge { stroke:var(--text-primary); stroke-width:2.5px; }
+  .viz-root .graph .gedge.sel .ehead { fill:var(--text-primary); }
+  .viz-root .graph .gedge.dim { opacity:.3; }
+  /* one node per number/person */
+  .viz-root .graph .gnode { cursor:default; }
   .viz-root .graph .gbox { rx:7; ry:7; fill:var(--surface-1); stroke:var(--border); stroke-width:1px; }
   .viz-root .graph .gnode.anc .gbox { stroke:var(--text-primary); stroke-width:1.5px; }
   .viz-root .graph .gnode.sel .gbox { stroke:var(--text-primary); stroke-width:2.5px; }
@@ -200,10 +216,10 @@
   .viz-root .graph .gdot { r:4.5; }
   .viz-root .graph .glabel { font-size:11.5px; fill:var(--text-primary); font-weight:600;
     font-variant-numeric:tabular-nums; }
-  .viz-root .graph .gsub { font-size:10px; fill:var(--muted); font-variant-numeric:tabular-nums; }
-  .viz-root .graph .gtrunc { font-size:9.5px; font-weight:700; fill:#0b0b0b; }
-  .viz-root .graph .gtruncbg { fill:#fab219; rx:6; ry:6; }
+  .viz-root .graph .gsub { font-size:10px; fill:var(--muted); }
   .viz-root .graph .gnode.hit .gbox { stroke:var(--text-primary); stroke-width:1.5px; }
+  /* separates one tree's subgraph from the next -- trees never fuse */
+  .viz-root .graph .gdivide { stroke:var(--grid); stroke-width:1px; stroke-dasharray:3 5; }
   /* SVG paints with fill, not background -- the ramp needs both spellings */
   .viz-root .graph .lay-0{fill:var(--L0)} .viz-root .graph .lay-1{fill:var(--L1)}
   .viz-root .graph .lay-2{fill:var(--L2)} .viz-root .graph .lay-3{fill:var(--L3)}
@@ -250,6 +266,16 @@
    * gets expanded. Up-trees walk back through callers, down-trees forwards
    * through receivers. */
   function pivotOf(n, down) { return down ? n.receiver : n.caller; }
+
+  /* Optional display names. Sources may omit them, so every reader coalesces
+   * to "" and shows the name alongside the number, never in place of it. */
+  /* number + faint name span, for the HTML tree card. */
+  function partyHtml(number, name) {
+    return '<span class="num">' + esc(number) + "</span>" +
+      (name ? '<span class="nm">' + esc(name) + "</span>" : "");
+  }
+  /* "number (Name)" as plain text, for SVG / textContent surfaces. */
+  function partyText(number, name) { return name ? number + " (" + name + ")" : number; }
 
   /* Widest tier of ONE tree -- the same measure minimal_tree_width filters on.
    * Deliberately not the widest tier of the whole forest: two unrelated trees
@@ -390,10 +416,15 @@
       '<span style="margin-left:auto">Click any call to trace it back to the seed.</span>';
 
     function showTip(e, n) {
+      var kv = [];
+      if (n.caller_name) kv.push(["caller", esc(n.caller_name)]);
+      if (n.receiver_name) kv.push(["receiver", esc(n.receiver_name)]);
+      kv.push(["start", clock(n.start)], ["end", clock(n.end)],
+              ["duration", dur(n.duration_sec)], ["layer", n.layer],
+              ["call id", esc(n.call_id)]);
+      if (n.truncated) kv.push(["truncated", "fan-out limit reached"]);
       tipEl.innerHTML = "<b>" + esc(n.caller) + " → " + esc(n.receiver) + "</b>" +
-        [["start", clock(n.start)], ["end", clock(n.end)], ["duration", dur(n.duration_sec)],
-         ["layer", n.layer], ["call id", esc(n.call_id)]]
-          .map(function (kv) { return '<div class="r"><span>' + kv[0] + "</span><span>" + kv[1] + "</span></div>"; })
+        kv.map(function (kv) { return '<div class="r"><span>' + kv[0] + "</span><span>" + kv[1] + "</span></div>"; })
           .join("");
       tipEl.style.opacity = 1;
       tipEl.style.left = Math.min(e.clientX + 14, window.innerWidth - 290) + "px";
@@ -404,7 +435,28 @@
       el.addEventListener("mousemove", function (e) { showTip(e, n); });
       el.addEventListener("mouseleave", hideTip);
     }
-    function textKey(n) { return (n.caller + " " + n.receiver + " " + n.call_id).toLowerCase(); }
+    // A number/person node in the graph view: its identity and how many calls
+    // it placed and took. (Calls themselves are the edges, tipped via showTip.)
+    function placeTip(e) {
+      tipEl.style.opacity = 1;
+      tipEl.style.left = Math.min(e.clientX + 14, window.innerWidth - 290) + "px";
+      tipEl.style.top = Math.min(e.clientY + 14, window.innerHeight - tipEl.offsetHeight - 10) + "px";
+    }
+    function bindNodeTip(el, info) {
+      el.addEventListener("mousemove", function (e) {
+        tipEl.innerHTML = "<b>" + esc(info.num) + "</b>" +
+          (info.name ? '<div class="r"><span>name</span><span>' + esc(info.name) + "</span></div>" : "") +
+          '<div class="r"><span>calls placed</span><span>' + info.out + "</span></div>" +
+          '<div class="r"><span>calls received</span><span>' + info["in"] + "</span></div>";
+        placeTip(e);
+      });
+      el.addEventListener("mouseleave", hideTip);
+    }
+    function textKey(n) {
+      return (n.caller + " " + (n.caller_name || "") + " " +
+              n.receiver + " " + (n.receiver_name || "") + " " +
+              n.call_id).toLowerCase();
+    }
 
     // -- lineage: one selected call, and the chain of hops back to the seed ---
 
@@ -449,9 +501,18 @@
         el.classList.toggle("sel", vid === selected);
         el.classList.toggle("anc", !!inChain[vid] && vid !== selected);
       });
-      // An edge is on the chain when the call it leads INTO is.
-      root.querySelectorAll("[data-evid]").forEach(function (el) {
-        el.classList.toggle("anc", !!inChain[Number(el.dataset.evid)]);
+      // Graph view: number nodes carry data-node. A number lights up when the
+      // selected call chain runs through it. (No such elements in other views,
+      // so this loop is a no-op there.)
+      var chainNums = Object.create(null), selNums = Object.create(null);
+      chain.forEach(function (n) { chainNums[n.caller] = 1; chainNums[n.receiver] = 1; });
+      if (selected != null) {
+        var sc = flat[selected]; selNums[sc.caller] = 1; selNums[sc.receiver] = 1;
+      }
+      root.querySelectorAll("[data-node]").forEach(function (el) {
+        var num = el.dataset.node;
+        el.classList.toggle("sel", !!selNums[num]);
+        el.classList.toggle("anc", !!chainNums[num] && !selNums[num]);
       });
       renderLineage(chain);
     }
@@ -500,8 +561,8 @@
       row.innerHTML =
         '<button class="tw' + (kids ? "" : " leaf") + '" aria-expanded="true">' + (kids ? "−" : "") + "</button>" +
         '<span class="sw ' + layClass(n.layer) + '"></span>' +
-        '<span class="num">' + esc(n.caller) + '</span><span class="arr">→</span>' +
-        '<span class="num">' + esc(n.receiver) + "</span>" +
+        partyHtml(n.caller, n.caller_name) + '<span class="arr">→</span>' +
+        partyHtml(n.receiver, n.receiver_name) +
         '<span class="meta">' + clock(n.start) + " · " + dur(n.duration_sec) + "</span>" +
         (gap === null ? ""
           : '<span class="gap' + (gap < 0 ? " ov" : "") + '" title="' +
@@ -565,24 +626,6 @@
       return el;
     }
 
-    function layout(trees) {
-      var slot = 0, placed = [];
-      function place(n, parent) {
-        var rec = { n: n, parent: parent, depth: n.layer, y: 0 };
-        placed.push(rec);
-        if (!n.children.length) {
-          rec.y = slot;
-          slot += 1;
-        } else {
-          var kids = n.children.map(function (c) { return place(c, rec); });
-          rec.y = (kids[0].y + kids[kids.length - 1].y) / 2;   // centred on its children
-        }
-        return rec;
-      }
-      trees.forEach(function (t) { place(t, null); slot += 0.7; });  // breathing room between trees
-      return { placed: placed, rows: slot };
-    }
-
     function renderGraph() {
       panel.innerHTML = "";
       data.forests.forEach(function (f) {
@@ -592,61 +635,142 @@
           panel.appendChild(seedBlock(f, box));
           return;
         }
-        var L = layout(f.trees);
-        var maxDepth = Math.max.apply(null, L.placed.map(function (r) { return r.depth; }));
+
+        // Each TREE becomes its OWN number-subgraph: dedup is per-tree, so a
+        // number shared by two unrelated trees stays two nodes and the trees
+        // never fuse -- calls are joined in the graph only when they belong to
+        // the same window-linked tree. pivotOf() is the party expanded one hop
+        // further from the seed (depth = layer + 1); the call's other party
+        // sits at depth = layer; the edge IS the call, drawn caller -> receiver.
+        function buildTree(t) {
+          var nodes = Object.create(null), edges = [], seq = 0;
+          function touch(number, name, depth) {
+            var rec = nodes[number];
+            if (!rec) {
+              rec = nodes[number] =
+                { num: number, name: name || "", depth: depth, seq: seq++, "in": 0, out: 0 };
+            } else {
+              if (depth < rec.depth) rec.depth = depth;  // as close to the seed as any role puts it
+              if (!rec.name && name) rec.name = name;    // names are per-call; keep the first we see
+            }
+            return rec;
+          }
+          (function walk(n) {
+            touch(down ? n.caller : n.receiver, down ? n.caller_name : n.receiver_name, n.layer);
+            touch(pivotOf(n, down), down ? n.receiver_name : n.caller_name, n.layer + 1);
+            nodes[n.caller].out += 1;
+            nodes[n.receiver]["in"] += 1;
+            edges.push(n);
+            n.children.forEach(walk);
+          })(t);
+
+          var cols = [], maxDepth = 0, rows = 1;
+          Object.keys(nodes).forEach(function (k) {
+            var r = nodes[k];
+            (cols[r.depth] || (cols[r.depth] = [])).push(r);
+            if (r.depth > maxDepth) maxDepth = r.depth;
+          });
+          cols.forEach(function (col) {
+            if (!col) return;
+            col.sort(function (a, b) { return a.seq - b.seq; });
+            col.forEach(function (r, i) { r.row = i; });
+            if (col.length > rows) rows = col.length;
+          });
+          return { nodes: nodes, edges: edges, maxDepth: maxDepth, rows: rows };
+        }
+
+        // Stack the tree subgraphs vertically, each in its own row band.
+        var built = f.trees.map(buildTree);
+        var GAP = 1, maxDepth = 0, base = 0, bases = [];
+        built.forEach(function (b) {
+          bases.push(base);
+          base += b.rows + GAP;
+          if (b.maxDepth > maxDepth) maxDepth = b.maxDepth;
+        });
+        var lastRow = bases[built.length - 1] + built[built.length - 1].rows - 1;
         var w = PAD * 2 + NODE_W + maxDepth * DX;
-        var h = PAD * 2 + Math.max(L.rows, 1) * DY;
+        var h = PAD * 2 + lastRow * DY + NODE_H;
         var s = svgEl("svg", {
           "class": "graph", width: w, height: h, viewBox: "0 0 " + w + " " + h,
-          role: "img", "aria-label": "Call tree for seed " + f.seed
+          role: "img", "aria-label": f.trees.length + " call tree(s) for seed " + f.seed
         });
 
-        function X(r) { return PAD + r.depth * DX; }
-        function Y(r) { return PAD + r.y * DY + NODE_H / 2; }
+        built.forEach(function (b, ti) {
+          var yBase = bases[ti];
+          function NX(r) { return PAD + r.depth * DX; }         // box left edge
+          function NY(r) { return PAD + (yBase + r.row) * DY; }  // box top edge
+          function CY(r) { return NY(r) + NODE_H / 2; }          // box mid-height
 
-        // Edges first, so the node boxes paint over them.
-        L.placed.forEach(function (r) {
-          if (!r.parent) return;
-          var x1 = X(r.parent) + NODE_W, y1 = Y(r.parent), x2 = X(r), y2 = Y(r);
-          var mx = (x1 + x2) / 2;
-          s.appendChild(svgEl("path", {
-            "class": "edge", "data-evid": r.n.__vid,
-            d: "M" + x1 + "," + y1 + "C" + mx + "," + y1 + " " + mx + "," + y2 + " " + x2 + "," + y2
-          }));
-          var g = gapOf(r.parent.n, r.n, down);
-          var label = svgEl("text", {
-            "class": "elabel", x: mx, y: (y1 + y2) / 2 - 5, "text-anchor": "middle"
-          });
-          label.textContent = (g < 0 ? "overlap " : "+") + gapText(g);
-          s.appendChild(label);
-        });
-
-        L.placed.forEach(function (r) {
-          var n = r.n, x = X(r), y = PAD + r.y * DY;
-          var g = svgEl("g", { "class": "gnode", "data-vid": n.__vid, "data-text": textKey(n) });
-          g.appendChild(svgEl("rect", { "class": "gbox", x: x, y: y, width: NODE_W, height: NODE_H }));
-          g.appendChild(svgEl("circle", {
-            "class": "gdot " + layClass(n.layer), cx: x + 13, cy: y + NODE_H / 2, r: 4.5
-          }));
-          var name = svgEl("text", { "class": "glabel", x: x + 24, y: y + 13 });
-          name.textContent = pivotOf(n, down);
-          var sub = svgEl("text", { "class": "gsub", x: x + 24, y: y + 24 });
-          sub.textContent = clock(n.start) + " · " + dur(n.duration_sec);
-          g.appendChild(name);
-          g.appendChild(sub);
-          if (n.truncated) {
-            g.appendChild(svgEl("rect", {
-              "class": "gtruncbg", x: x + NODE_W - 36, y: y + 4, width: 32, height: 12
-            }));
-            var badge = svgEl("text", {
-              "class": "gtrunc", x: x + NODE_W - 20, y: y + 13, "text-anchor": "middle"
-            });
-            badge.textContent = "trunc";
-            g.appendChild(badge);
+          // a faint divider makes the separate trees explicit
+          if (ti > 0) {
+            var dvy = PAD + (yBase - GAP / 2) * DY;
+            s.appendChild(svgEl("line", { "class": "gdivide", x1: PAD, y1: dvy, x2: w - PAD, y2: dvy }));
           }
-          bindTip(g, n);
-          bindPick(g, n);
-          s.appendChild(g);
+
+          // edges first, so node boxes paint over them; parallel calls between
+          // the same ordered pair fan out vertically, each its own hover target
+          var lanes = Object.create(null);
+          b.edges.forEach(function (n) {
+            var key = n.caller + "\u0001" + n.receiver;
+            (lanes[key] || (lanes[key] = [])).push(n);
+          });
+          b.edges.forEach(function (n) {
+            var a = b.nodes[n.caller], bb = b.nodes[n.receiver];   // caller, receiver
+            var group = lanes[n.caller + "\u0001" + n.receiver];
+            var off = (group.indexOf(n) - (group.length - 1) / 2) * 9;
+
+            var acx = NX(a) + NODE_W / 2, bcx = NX(bb) + NODE_W / 2;
+            var x1, x2, y1 = CY(a) + off, y2 = CY(bb) + off, dir, same = false;
+            if (bcx > acx) { x1 = NX(a) + NODE_W; x2 = NX(bb); dir = 1; }        // receiver to the right
+            else if (bcx < acx) { x1 = NX(a); x2 = NX(bb) + NODE_W; dir = -1; }  // receiver to the left
+            else { x1 = NX(a) + NODE_W; x2 = NX(bb) + NODE_W; dir = -1; same = true; }  // stacked
+
+            var d;
+            if (same) {
+              d = "M" + x1 + "," + y1 + "C" + (x1 + 46) + "," + y1 + " " +
+                  (x2 + 46) + "," + y2 + " " + x2 + "," + y2;
+            } else {
+              var mx = (x1 + x2) / 2;
+              d = "M" + x1 + "," + y1 + "C" + mx + "," + y1 + " " + mx + "," + y2 + " " + x2 + "," + y2;
+            }
+
+            var g = svgEl("g", { "class": "gedge", "data-vid": n.__vid, "data-text": textKey(n) });
+            g.appendChild(svgEl("path", { "class": "ehit", d: d }));   // fat invisible hit target
+            g.appendChild(svgEl("path", { "class": "edge", d: d }));
+            var hx = x2 - 7 * dir;                                     // arrowhead: true call direction
+            g.appendChild(svgEl("path", {
+              "class": "ehead",
+              d: "M" + x2 + "," + y2 + "L" + hx + "," + (y2 - 3.6) + "L" + hx + "," + (y2 + 3.6) + "Z"
+            }));
+            bindTip(g, n);
+            bindPick(g, n);
+            s.appendChild(g);
+          });
+
+          // number / person nodes
+          Object.keys(b.nodes).forEach(function (k) {
+            var r = b.nodes[k], x = NX(r), y = NY(r);
+            var g = svgEl("g", {
+              "class": "gnode", "data-node": r.num,
+              "data-text": (r.num + " " + r.name).toLowerCase()
+            });
+            g.appendChild(svgEl("rect", { "class": "gbox", x: x, y: y, width: NODE_W, height: NODE_H }));
+            g.appendChild(svgEl("circle", {
+              "class": "gdot " + layClass(r.depth), cx: x + 13, cy: y + NODE_H / 2, r: 4.5
+            }));
+            // The number is the identity, always shown; the name (person) rides
+            // below it when the source supplied one, else the number centres.
+            var num = svgEl("text", { "class": "glabel", x: x + 24, y: y + (r.name ? 13 : 20) });
+            num.textContent = r.num;
+            g.appendChild(num);
+            if (r.name) {
+              var nm = svgEl("text", { "class": "gsub", x: x + 24, y: y + 24 });
+              nm.textContent = r.name;
+              g.appendChild(nm);
+            }
+            bindNodeTip(g, r);
+            s.appendChild(g);
+          });
         });
 
         box.appendChild(s);
@@ -688,7 +812,8 @@
             var label = document.createElement("div");
             label.className = "tlabel";
             label.style.paddingLeft = n.layer * 12 + "px";
-            label.textContent = n.caller + " → " + n.receiver;
+            label.textContent = partyText(n.caller, n.caller_name) + " → " +
+              partyText(n.receiver, n.receiver_name);
             var track = document.createElement("div");
             track.className = "track";
             var bar = document.createElement("div");
@@ -714,7 +839,10 @@
         var gap = parent ? gapOf(parent, n, down) : null;
         return '<tr data-text="' + textKey(n) + '" data-vid="' + n.__vid + '">' +
           '<td><span class="sw ' + layClass(n.layer) + '"></span> ' + n.layer + "</td>" +
-          '<td class="n">' + esc(n.caller) + '</td><td class="n">' + esc(n.receiver) + "</td>" +
+          '<td class="n">' + esc(n.caller) +
+            (n.caller_name ? '<div class="sub">' + esc(n.caller_name) + "</div>" : "") + "</td>" +
+          '<td class="n">' + esc(n.receiver) +
+            (n.receiver_name ? '<div class="sub">' + esc(n.receiver_name) + "</div>" : "") + "</td>" +
           '<td class="n">' + day(n.start) + " " + clock(n.start) + "</td>" +
           '<td class="n">' + clock(n.end) + "</td>" +
           '<td class="n">' + dur(n.duration_sec) + "</td>" +

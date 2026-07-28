@@ -82,7 +82,16 @@ def parse_record(
         call_id=call_id,
         caller=normalize_number(record[fields.caller]),
         receiver=normalize_number(record[fields.receiver]),
+        # Optional display labels: absent is fine, and they are NOT run through
+        # normalize_number -- a name is not a phone number.
+        caller_name=_optional_text(record.get(fields.caller_name)),
+        receiver_name=_optional_text(record.get(fields.receiver_name)),
     )
+
+
+def _optional_text(value: Any) -> str:
+    """A trimmed string, or '' when the field is absent or null."""
+    return "" if value is None else str(value).strip()
 
 
 @dataclass

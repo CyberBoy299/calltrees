@@ -34,7 +34,9 @@
         "caller": "a_number",
         "receiver": "b_number",
         "start": "start_ts",
-        "end": "end_ts"
+        "end": "end_ts",
+        "caller_name": "a_name",
+        "receiver_name": "b_name"
       }
     },
 
