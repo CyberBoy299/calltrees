@@ -355,6 +355,68 @@ class TestValidation(unittest.TestCase):
             build_trees(source_for(), up_params(max_layers=2, minimal_tree_layers=3))
 
 
+class TestCircle(unittest.TestCase):
+    """phone_numbers_circle: trees restricted to a closed circle of numbers.
+
+    The cascade, read against the circle used here ({2, 4, 7, 9}): c001 (2->1)
+    and its chain c003 (4->2), c006 (7->4), c008 (9->7) stay -- every linked
+    party is in the circle -- while c002's branch (caller 3) and c004's (5) go.
+    """
+
+    def test_seeds_with_circle_filters_every_layer(self):
+        circle = [number(2), number(4), number(7), number(9)]
+        result = build_trees(source_for(),
+                             up_params(phone_numbers_circle=circle))
+        self.assertEqual(ids(result), ["c001", "c003", "c006", "c008"])
+
+    def test_root_outside_circle_is_dropped(self):
+        # c002's caller (3) is outside the circle, so it is not even a root.
+        circle = [number(2), number(4), number(7), number(9)]
+        result = build_trees(source_for(),
+                             up_params(phone_numbers_circle=circle))
+        roots = [t.call.call_id for t in result.forests[0].trees]
+        self.assertNotIn("c002", roots)
+
+    def test_no_seeds_every_circle_number_seeds_a_tree(self):
+        circle = [number(2), number(4)]
+        result = build_trees(
+            source_for(),
+            up_params(phone_numbers_expansion=[], phone_numbers_circle=circle),
+        )
+        # One forest per circle number, in the order given.
+        self.assertEqual([f.seed for f in result.forests], circle)
+        # Number 2 received c003 (caller 4, in circle) inside the root band;
+        # c004's caller (5) is outside. Number 4 received nothing in-band.
+        self.assertEqual(ids(result), ["c003"])
+        self.assertEqual(len(result.forests[1].trees), 0)
+
+    def test_exclude_wins_over_circle(self):
+        circle = [number(2), number(4)]
+        result = build_trees(
+            source_for(),
+            up_params(phone_numbers_circle=circle,
+                      phone_numbers_exclude=[number(4)]),
+        )
+        self.assertEqual(ids(result), ["c001"])
+
+    def test_seed_may_reappear_inside_its_own_tree(self):
+        # A ring back into the seed: the seed counts as circle membership, so
+        # the returning call is kept (cycle handling then stops the branch).
+        ring = [
+            record("r1", 2, 1, 0, 2),
+            record("r2", 1, 2, -5, -4),
+        ]
+        result = build_trees(
+            source_for(ring, minimal_call_length=0),
+            up_params(phone_numbers_circle=[number(2)], minimal_call_length=0),
+        )
+        self.assertEqual(ids(result), ["r1", "r2"])
+
+    def test_both_empty_is_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(phone_numbers_expansion=[]))
+
+
 class TestDeterminism(unittest.TestCase):
     def test_repeated_builds_match(self):
         first = build_trees(source_for(), up_params()).as_dict()

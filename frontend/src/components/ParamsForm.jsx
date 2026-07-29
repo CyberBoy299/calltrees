@@ -7,10 +7,11 @@
 
 export const DEFAULT_PARAMS = {
   start_time: '2026-07-20T11:55:00Z',
-  end_time: '2026-07-20T12:05:00Z',
-  time_difference_between_calls: 300,
-  phone_numbers_expansion: '+15550100001',
+  end_time: '2026-07-25T12:05:00Z',
+  time_difference_between_calls: 1000,
+  phone_numbers_expansion: '+15550000001',
   phone_numbers_exclude: '',
+  phone_numbers_circle: '',
   is_tree_up: true,
   max_layers: 4,
   minimal_call_length: 30,
@@ -25,6 +26,32 @@ const toNumbers = (text) =>
     .map((number) => number.trim())
     .filter(Boolean)
 
+const pad2 = (n) => String(n).padStart(2, '0')
+
+/**
+ * Stored value (ISO 8601, with or without a zone, or epoch seconds) -> the
+ * value a <input type="datetime-local"> wants: "YYYY-MM-DDTHH:mm:ss", no zone.
+ * We render the UTC wall-clock, so a stored "12:00Z" shows as 12:00 in the
+ * picker -- matching how the backend reads a zone-less time as UTC.
+ */
+function toPickerValue(stored) {
+  if (stored === '' || stored == null) return ''
+  const text = String(stored).trim()
+  const ms = /^\d+(\.\d+)?$/.test(text) ? Number(text) * 1000 : Date.parse(text)
+  if (!Number.isFinite(ms)) return '' // let the user keep typing an odd value
+  const d = new Date(ms)
+  return (
+    `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}` +
+    `T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`
+  )
+}
+
+/** Picker value ("...THH:mm" or "...THH:mm:ss", read as UTC) -> stored ISO-Z. */
+function fromPickerValue(value) {
+  if (!value) return ''
+  return value.length <= 16 ? `${value}:00Z` : `${value}Z`
+}
+
 /** Form state (strings) -> the API's params object. */
 export function toApiParams(form) {
   const params = {
@@ -33,6 +60,7 @@ export function toApiParams(form) {
     time_difference_between_calls: Number(form.time_difference_between_calls),
     phone_numbers_expansion: toNumbers(form.phone_numbers_expansion),
     phone_numbers_exclude: toNumbers(form.phone_numbers_exclude),
+    phone_numbers_circle: toNumbers(form.phone_numbers_circle),
     is_tree_up: form.is_tree_up,
     max_layers: Number(form.max_layers),
     minimal_call_length: Number(form.minimal_call_length),
@@ -55,37 +83,38 @@ export default function ParamsForm({ value, onChange, disabled }) {
     })
   }
 
+  // Datetime fields store ISO-Z but edit through a native picker (UTC clock).
+  const setDate = (key) => (event) =>
+    onChange({ ...value, [key]: fromPickerValue(event.target.value) })
+
   return (
     <section className="panel">
       <h2>Parameters</h2>
 
-      <div className="row">
-        <label className="field">
-          <span>Start time</span>
-          <input
-            type="text"
-            value={value.start_time}
-            onChange={set('start_time')}
-            placeholder="2026-07-20T11:55:00Z"
-            disabled={disabled}
-          />
-        </label>
+      <label className="field">
+        <span>Start time (UTC)</span>
+        <input
+          type="datetime-local"
+          step="1"
+          value={toPickerValue(value.start_time)}
+          onChange={setDate('start_time')}
+          disabled={disabled}
+        />
+      </label>
 
-        <label className="field">
-          <span>End time</span>
-          <input
-            type="text"
-            value={value.end_time}
-            onChange={set('end_time')}
-            placeholder="2026-07-20T12:05:00Z"
-            disabled={disabled}
-          />
-        </label>
-      </div>
+      <label className="field">
+        <span>End time (UTC)</span>
+        <input
+          type="datetime-local"
+          step="1"
+          value={toPickerValue(value.end_time)}
+          onChange={setDate('end_time')}
+          disabled={disabled}
+        />
+      </label>
       <small>
-        ISO 8601 or epoch seconds, no zone means UTC. Root calls are any call
-        overlapping this range -- a wide range can surface several unrelated
-        trees, not just one.
+        Times are UTC. Root calls are any call overlapping this range -- a wide
+        range can surface several unrelated trees, not just one.
       </small>
 
       <label className="field">
@@ -97,7 +126,25 @@ export default function ParamsForm({ value, onChange, disabled }) {
           placeholder="+15550100001, +15550100002"
           disabled={disabled}
         />
-        <small>Comma or space separated.</small>
+        <small>
+          Comma or space separated. Optional when circle numbers are set —
+          every circle number then seeds a tree.
+        </small>
+      </label>
+
+      <label className="field">
+        <span>Circle numbers</span>
+        <textarea
+          rows={2}
+          value={value.phone_numbers_circle}
+          onChange={set('phone_numbers_circle')}
+          placeholder="closed circle (optional)"
+          disabled={disabled}
+        />
+        <small>
+          When set, trees only contain these numbers (plus the seeds). The
+          whole circle is fetched in one batch, so builds are faster too.
+        </small>
       </label>
 
       <label className="field">

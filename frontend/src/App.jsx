@@ -39,8 +39,12 @@ export default function App() {
     start(payload)
   }
 
+  // Runnable with seeds, with circle numbers (each then seeds a tree), or both.
   const canRun =
-    !running && provider !== '' && form.phone_numbers_expansion.trim() !== ''
+    !running &&
+    provider !== '' &&
+    (form.phone_numbers_expansion.trim() !== '' ||
+      form.phone_numbers_circle.trim() !== '')
 
   return (
     <div className="app">

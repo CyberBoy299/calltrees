@@ -22,7 +22,6 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from datetime import UTC
 from typing import Any
 
@@ -30,6 +29,7 @@ from ..domain import Call, FieldMap, Lookup
 from ..errors import RateLimited, SourceError
 from ..parsing import normalize_number, parse_records
 from .ratelimit import AdaptiveLimiter
+from .stats import SourceStats
 
 __all__ = ["RemoteCallSource", "SourceStats", "http_json_fetcher"]
 
@@ -38,18 +38,6 @@ logger = logging.getLogger("calltrees.remote")
 # Your function: (numbers, lookup, since, until) -> raw record dicts.
 # Raise errors.RateLimited on a 429.
 FetchBatch = Callable[[Sequence[str], Lookup, float, float], Iterable[dict]]
-
-
-@dataclass
-class SourceStats:
-    requests: int = 0
-    cache_hits: int = 0
-    numbers_fetched: int = 0
-    records_received: int = 0
-    records_rejected: int = 0
-
-    def as_dict(self) -> dict:
-        return dict(self.__dict__)
 
 
 class RemoteCallSource:
@@ -96,6 +84,7 @@ class RemoteCallSource:
         wanted = [n for n in (normalize_number(x) for x in numbers) if n]
 
         with self._lock:
+            self.stats.lookups += 1
             missing = sorted({n for n in wanted if (lookup, n) not in self._cache})
             self.stats.cache_hits += len(set(wanted)) - len(missing)
 
@@ -263,6 +252,7 @@ def http_json_fetcher(
     time_format: str = "epoch",
     records_path: str | None = None,
     exclude: Sequence[str] = (),
+    circle: Sequence[str] = (),
     min_call_length: float = 0.0,
 ) -> FetchBatch:
     """Build a fetch_batch that POSTs JSON, using only the standard library.
@@ -280,10 +270,13 @@ def http_json_fetcher(
         {{role}}             "receiver"/"caller" -- which side {{numbers}} are on
         {{since}} {{until}}  the time bounds (rendered per `time_format`)
         {{exclude}}          numbers to filter out server-side (a JSON array)
+        {{circle}}           when set, only calls whose OTHER party is in this
+                             array matter (a JSON array; empty = no restriction)
         {{min_call_length}}  drop calls shorter than this many seconds
       `records_path` says where the records array sits in the response (dotted,
-      e.g. "data.rows"). {{exclude}} and {{min_call_length}} are also enforced
-      by the builder, so a source that ignores them still yields correct trees.
+      e.g. "data.rows"). {{exclude}}, {{circle}} and {{min_call_length}} are
+      also enforced by the builder, so a source that ignores them still yields
+      correct trees -- honouring them just returns fewer wasted rows.
     """
 
     def fetch(numbers: Sequence[str], lookup: Lookup, since: float, until: float):
@@ -295,6 +288,7 @@ def http_json_fetcher(
                 "until": _format_time(until, time_format),
                 "role": role,
                 "exclude": list(exclude),
+                "circle": list(circle),
                 "min_call_length": min_call_length,
             }
             payload = _fill_template(body_template, values)

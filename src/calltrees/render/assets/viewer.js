@@ -207,6 +207,12 @@
   .viz-root .graph .gedge.sel .edge { stroke:var(--text-primary); stroke-width:2.5px; }
   .viz-root .graph .gedge.sel .ehead { fill:var(--text-primary); }
   .viz-root .graph .gedge.dim { opacity:.3; }
+  /* a bundled edge (several calls between the same pair) draws heavier, and its
+   * x N badge carries a halo so it stays legible over the line */
+  .viz-root .graph .gedge.multi .edge { stroke-width:2px; }
+  .viz-root .graph .ecount { font-size:10px; font-weight:700; fill:var(--text-secondary);
+    paint-order:stroke; stroke:var(--surface-1); stroke-width:3px; }
+  .viz-root .graph .gedge.anc .ecount, .viz-root .graph .gedge.sel .ecount { fill:var(--text-primary); }
   /* one node per number/person */
   .viz-root .graph .gnode { cursor:default; }
   .viz-root .graph .gbox { rx:7; ry:7; fill:var(--surface-1); stroke:var(--border); stroke-width:1px; }
@@ -220,6 +226,9 @@
   .viz-root .graph .gnode.hit .gbox { stroke:var(--text-primary); stroke-width:1.5px; }
   /* separates one tree's subgraph from the next -- trees never fuse */
   .viz-root .graph .gdivide { stroke:var(--grid); stroke-width:1px; stroke-dasharray:3 5; }
+  /* per-tree caption: how long that tree lasted */
+  .viz-root .graph .gcap { font-size:11px; font-weight:600; fill:var(--text-secondary);
+    font-variant-numeric:tabular-nums; }
   /* SVG paints with fill, not background -- the ramp needs both spellings */
   .viz-root .graph .lay-0{fill:var(--L0)} .viz-root .graph .lay-1{fill:var(--L1)}
   .viz-root .graph .lay-2{fill:var(--L2)} .viz-root .graph .lay-3{fill:var(--L3)}
@@ -234,11 +243,20 @@
     return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds());
   }
   function day(s) { return new Date(s * 1000).toISOString().slice(0, 10); }
+  /* Duration in whatever unit fits the scale: seconds, then m/s, then h/m,
+   * then d/h. Two units at most, so it stays glanceable. */
   function dur(s) {
     if (s == null) return "—";
-    if (s < 60) return Math.round(s) + "s";
-    var m = Math.floor(s / 60), r = Math.round(s % 60);
-    return m + "m" + (r ? " " + r + "s" : "");
+    var neg = s < 0; s = Math.abs(s);
+    var out;
+    if (s < 60) out = Math.round(s) + "s";
+    else if (s < 3600) { var m = Math.floor(s / 60), rs = Math.floor(s % 60);
+      out = m + "m" + (rs ? " " + rs + "s" : ""); }
+    else if (s < 86400) { var h = Math.floor(s / 3600), rm = Math.floor((s % 3600) / 60);
+      out = h + "h" + (rm ? " " + rm + "m" : ""); }
+    else { var d = Math.floor(s / 86400), rh = Math.floor((s % 86400) / 3600);
+      out = d + "d" + (rh ? " " + rh + "h" : ""); }
+    return (neg ? "−" : "") + out;
   }
   function layClass(n) { return "lay-" + Math.min(n, MAXL); }
   function esc(v) {
@@ -369,11 +387,15 @@
     flat.forEach(function (n) { numbers[n.caller] = 1; numbers[n.receiver] = 1; });
     var truncated = flat.filter(function (n) { return n.truncated; }).length;
     var tiles = [
-      ["calls", flat.length],
-      ["trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0)],
-      ["depth", flat.length ? maxLayer + 1 : 0],
-      ["numbers", Object.keys(numbers).length],
-      ["span", flat.length ? dur(span) : "—"]
+      ["calls", flat.length, "total calls across every tree in the result"],
+      ["trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0),
+        "separate call trees found -- a wide time range surfaces several unrelated trees per seed"],
+      ["depth", flat.length ? maxLayer + 1 : 0,
+        "deepest tree, in tiers of calls (max_layers + 1)"],
+      ["numbers", Object.keys(numbers).length,
+        "distinct phone numbers taking part across the result"],
+      ["span", flat.length ? dur(span) : "—",
+        "wall-clock time from the earliest call start to the latest call end, across everything"]
     ];
     var perLayer = [];
     flat.forEach(function (n) { perLayer[n.layer] = (perLayer[n.layer] || 0) + 1; });
@@ -448,6 +470,34 @@
           (info.name ? '<div class="r"><span>name</span><span>' + esc(info.name) + "</span></div>" : "") +
           '<div class="r"><span>calls placed</span><span>' + info.out + "</span></div>" +
           '<div class="r"><span>calls received</span><span>' + info["in"] + "</span></div>";
+        placeTip(e);
+      });
+      el.addEventListener("mouseleave", hideTip);
+    }
+    // A graph EDGE: one call, or several between the same pair bundled into one.
+    // When bundled it reports the run length and the combined time span.
+    function bindEdgeTip(el, bd) {
+      el.addEventListener("mousemove", function (e) {
+        var rep = bd.calls[0], kv = [];
+        if (rep.caller_name) kv.push(["caller", esc(rep.caller_name)]);
+        if (rep.receiver_name) kv.push(["receiver", esc(rep.receiver_name)]);
+        if (bd.count > 1) {
+          kv.push(["calls in a row", String(bd.count)]);
+          kv.push(["first", clock(bd.t0)], ["last", clock(bd.t1)]);
+          kv.push(["total talk", dur(bd.talk)]);
+        } else {
+          kv.push(["start", clock(rep.start)], ["end", clock(rep.end)],
+                  ["duration", dur(rep.duration_sec)]);
+          if (rep.truncated) kv.push(["truncated", "fan-out limit reached"]);
+        }
+        if (bd.relayGap != null) {
+          kv.push(["gap to parent", bd.relayGap < 0
+            ? dur(-bd.relayGap) + " overlap" : dur(bd.relayGap)]);
+        }
+        kv.push(["layer", rep.layer]);
+        tipEl.innerHTML = "<b>" + esc(bd.from) + " → " + esc(bd.to) + "</b>" +
+          kv.map(function (x) { return '<div class="r"><span>' + x[0] + "</span><span>" + x[1] + "</span></div>"; })
+            .join("");
         placeTip(e);
       });
       el.addEventListener("mouseleave", hideTip);
@@ -641,9 +691,12 @@
         // never fuse -- calls are joined in the graph only when they belong to
         // the same window-linked tree. pivotOf() is the party expanded one hop
         // further from the seed (depth = layer + 1); the call's other party
-        // sits at depth = layer; the edge IS the call, drawn caller -> receiver.
+        // sits at depth = layer; each edge is a call, caller -> receiver.
+        // Repeated calls between the same ordered pair are BUNDLED into a
+        // single edge tagged with how many there were.
         function buildTree(t) {
-          var nodes = Object.create(null), edges = [], seq = 0;
+          var nodes = Object.create(null), bmap = Object.create(null), bundles = [], seq = 0;
+          var t0 = Infinity, t1 = -Infinity, calls = 0;
           function touch(number, name, depth) {
             var rec = nodes[number];
             if (!rec) {
@@ -660,9 +713,23 @@
             touch(pivotOf(n, down), down ? n.receiver_name : n.caller_name, n.layer + 1);
             nodes[n.caller].out += 1;
             nodes[n.receiver]["in"] += 1;
-            edges.push(n);
+            calls += 1;
+            if (n.start < t0) t0 = n.start;
+            if (n.end > t1) t1 = n.end;
+            var key = n.caller + "," + n.receiver;   // bundle by ordered pair
+            var bd = bmap[key];
+            if (!bd) { bd = bmap[key] = { from: n.caller, to: n.receiver, calls: [] }; bundles.push(bd); }
+            bd.calls.push(n);
             n.children.forEach(walk);
           })(t);
+
+          bundles.forEach(function (bd) {
+            bd.calls.sort(function (a, b) { return a.start - b.start; });
+            bd.count = bd.calls.length;
+            bd.t0 = bd.calls[0].start;
+            bd.t1 = Math.max.apply(null, bd.calls.map(function (c) { return c.end; }));
+            bd.talk = bd.calls.reduce(function (a, c) { return a + c.duration_sec; }, 0);
+          });
 
           var cols = [], maxDepth = 0, rows = 1;
           Object.keys(nodes).forEach(function (k) {
@@ -676,48 +743,64 @@
             col.forEach(function (r, i) { r.row = i; });
             if (col.length > rows) rows = col.length;
           });
-          return { nodes: nodes, edges: edges, maxDepth: maxDepth, rows: rows };
+          return { nodes: nodes, bundles: bundles, maxDepth: maxDepth, rows: rows,
+                   t0: t0, t1: t1, calls: calls };
         }
 
-        // Stack the tree subgraphs vertically, each in its own row band.
+        // Stack the tree subgraphs vertically; each gets a caption strip above
+        // it (how long that tree lasted) and a divider from the previous one.
+        var CAP = 20, TGAP = 22;
         var built = f.trees.map(buildTree);
-        var GAP = 1, maxDepth = 0, base = 0, bases = [];
+        var maxDepth = 0, yCursor = PAD;
         built.forEach(function (b) {
-          bases.push(base);
-          base += b.rows + GAP;
           if (b.maxDepth > maxDepth) maxDepth = b.maxDepth;
+          b.capY = yCursor + 12;
+          b.top = yCursor + CAP;
+          b.bottom = b.top + (b.rows - 1) * DY + NODE_H;
+          yCursor = b.bottom + TGAP;
         });
-        var lastRow = bases[built.length - 1] + built[built.length - 1].rows - 1;
-        var w = PAD * 2 + NODE_W + maxDepth * DX;
-        var h = PAD * 2 + lastRow * DY + NODE_H;
+        var w = Math.max(PAD * 2 + NODE_W + maxDepth * DX, 320);
+        var h = yCursor - TGAP + PAD;
         var s = svgEl("svg", {
           "class": "graph", width: w, height: h, viewBox: "0 0 " + w + " " + h,
           role: "img", "aria-label": f.trees.length + " call tree(s) for seed " + f.seed
         });
 
         built.forEach(function (b, ti) {
-          var yBase = bases[ti];
-          function NX(r) { return PAD + r.depth * DX; }         // box left edge
-          function NY(r) { return PAD + (yBase + r.row) * DY; }  // box top edge
-          function CY(r) { return NY(r) + NODE_H / 2; }          // box mid-height
+          function NX(r) { return PAD + r.depth * DX; }   // box left edge
+          function NY(r) { return b.top + r.row * DY; }    // box top edge
+          function CY(r) { return NY(r) + NODE_H / 2; }    // box mid-height
 
-          // a faint divider makes the separate trees explicit
           if (ti > 0) {
-            var dvy = PAD + (yBase - GAP / 2) * DY;
+            var dvy = b.top - CAP - TGAP / 2;
             s.appendChild(svgEl("line", { "class": "gdivide", x1: PAD, y1: dvy, x2: w - PAD, y2: dvy }));
           }
 
-          // edges first, so node boxes paint over them; parallel calls between
-          // the same ordered pair fan out vertically, each its own hover target
-          var lanes = Object.create(null);
-          b.edges.forEach(function (n) {
-            var key = n.caller + "\u0001" + n.receiver;
-            (lanes[key] || (lanes[key] = [])).push(n);
-          });
-          b.edges.forEach(function (n) {
-            var a = b.nodes[n.caller], bb = b.nodes[n.receiver];   // caller, receiver
-            var group = lanes[n.caller + "\u0001" + n.receiver];
-            var off = (group.indexOf(n) - (group.length - 1) / 2) * 9;
+          // per-tree caption: WHEN this tree started and how long it took
+          var cap = svgEl("text", { "class": "gcap", x: PAD, y: b.capY });
+          cap.textContent = "tree " + (ti + 1) + " · started " +
+            day(b.t0) + " " + clock(b.t0).slice(0, 5) +
+            " · lasted " + dur(b.t1 - b.t0) +
+            " · " + b.calls + " call" + (b.calls === 1 ? "" : "s");
+          var capTitle = svgEl("title");
+          capTitle.textContent = "This tree ran from " + day(b.t0) + " " + clock(b.t0) +
+            " (earliest call start) to " + day(b.t1) + " " + clock(b.t1) +
+            " (latest call end). " + b.calls + " call(s) across " +
+            b.bundles.length + " number pair(s).";
+          cap.appendChild(capTitle);
+          s.appendChild(cap);
+
+          // edges, one per bundle; opposite-direction bundles between the same
+          // two nodes get offset so they don't overlap
+          var pairLanes = Object.create(null);
+          function pkey(bd) {
+            return bd.from < bd.to ? bd.from + "," + bd.to : bd.to + "," + bd.from;
+          }
+          b.bundles.forEach(function (bd) { (pairLanes[pkey(bd)] || (pairLanes[pkey(bd)] = [])).push(bd); });
+          b.bundles.forEach(function (bd) {
+            var a = b.nodes[bd.from], bb = b.nodes[bd.to];
+            var lane = pairLanes[pkey(bd)];
+            var off = (lane.indexOf(bd) - (lane.length - 1) / 2) * 11;
 
             var acx = NX(a) + NODE_W / 2, bcx = NX(bb) + NODE_W / 2;
             var x1, x2, y1 = CY(a) + off, y2 = CY(bb) + off, dir, same = false;
@@ -725,16 +808,21 @@
             else if (bcx < acx) { x1 = NX(a); x2 = NX(bb) + NODE_W; dir = -1; }  // receiver to the left
             else { x1 = NX(a) + NODE_W; x2 = NX(bb) + NODE_W; dir = -1; same = true; }  // stacked
 
-            var d;
+            var mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d;
             if (same) {
               d = "M" + x1 + "," + y1 + "C" + (x1 + 46) + "," + y1 + " " +
                   (x2 + 46) + "," + y2 + " " + x2 + "," + y2;
+              mx = Math.max(x1, x2) + 26;
             } else {
-              var mx = (x1 + x2) / 2;
               d = "M" + x1 + "," + y1 + "C" + mx + "," + y1 + " " + mx + "," + y2 + " " + x2 + "," + y2;
             }
 
-            var g = svgEl("g", { "class": "gedge", "data-vid": n.__vid, "data-text": textKey(n) });
+            var rep = bd.calls[0];
+            var g = svgEl("g", {
+              "class": "gedge" + (bd.count > 1 ? " multi" : ""),
+              "data-vid": rep.__vid,
+              "data-text": bd.calls.map(textKey).join(" ")
+            });
             g.appendChild(svgEl("path", { "class": "ehit", d: d }));   // fat invisible hit target
             g.appendChild(svgEl("path", { "class": "edge", d: d }));
             var hx = x2 - 7 * dir;                                     // arrowhead: true call direction
@@ -742,8 +830,23 @@
               "class": "ehead",
               d: "M" + x2 + "," + y2 + "L" + hx + "," + (y2 - 3.6) + "L" + hx + "," + (y2 + 3.6) + "Z"
             }));
-            bindTip(g, n);
-            bindPick(g, n);
+            // label: the relay gap to the parent call (how long after the child
+            // ended the parent began; negative = they overlapped), plus x N when
+            // several calls are bundled.
+            var parts = [];
+            var pnode = parentOf[rep.__vid];
+            bd.relayGap = pnode ? gapOf(pnode, rep, down) : null;
+            if (bd.relayGap != null) {
+              parts.push(bd.relayGap < 0 ? "−" + dur(-bd.relayGap) : "+" + dur(bd.relayGap));
+            }
+            if (bd.count > 1) parts.push("×" + bd.count);
+            if (parts.length) {
+              var badge = svgEl("text", { "class": "ecount", x: mx, y: my - 4, "text-anchor": "middle" });
+              badge.textContent = parts.join("  ");
+              g.appendChild(badge);
+            }
+            bindEdgeTip(g, bd);
+            bindPick(g, rep);
             s.appendChild(g);
           });
 

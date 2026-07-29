@@ -231,6 +231,39 @@ def test_negative_thresholds_are_rejected_by_the_schema(client: TestClient):
     assert created.status_code == 422, created.text
 
 
+def test_circle_restricts_trees_to_the_circle(client: TestClient):
+    """phone_numbers_circle keeps only chains that stay inside the circle."""
+    circle = ["+15550100002", "+15550100004", "+15550100007", "+15550100009"]
+    view = run_to_completion(
+        client,
+        {"provider": "plain",
+         "params": {**PARAMS, "phone_numbers_circle": circle}},
+    )
+    assert view["status"] == "done", view["error"]
+    # Only c001's chain survives: 2->1, 4->2, 7->4, 9->7. The branches through
+    # 3, 5, 6 and 8 leave the circle and are cut.
+    assert view["summary"]["calls"] == 4
+    assert view["summary"]["trees"] == 1
+
+
+def test_circle_without_seeds_seeds_every_circle_number(client: TestClient):
+    params = {**PARAMS, "phone_numbers_circle": ["+15550100002", "+15550100004"]}
+    del params["phone_numbers_expansion"]
+    view = run_to_completion(client, {"provider": "plain", "params": params})
+    assert view["status"] == "done", view["error"]
+    # 2 received c003 from 4 (in circle, in the root band); 4 received nothing
+    # in-band. One tree of one call.
+    assert view["summary"]["calls"] == 1
+
+
+def test_no_seeds_and_no_circle_is_rejected_immediately(client: TestClient):
+    params = {**PARAMS, "phone_numbers_expansion": []}
+    created = client.post(
+        "/api/builds", json={"provider": "plain", "params": params}
+    )
+    assert created.status_code == 400, created.text
+
+
 def test_down_tree_walks_the_other_way(client: TestClient):
     """Seeded at the cascade's origin, a down-tree follows it forward.
 
@@ -334,11 +367,15 @@ def test_must_name_exactly_one_data_source(client: TestClient):
 
 
 def test_invalid_params_are_rejected(client: TestClient):
+    # Empty seeds are only valid alongside phone_numbers_circle; with neither,
+    # the request is refused before any job exists. (Validated by TreeParams,
+    # not the schema, since either field can satisfy the requirement -> 400.)
     response = client.post(
         "/api/builds",
         json={"provider": "plain", "params": {**PARAMS, "phone_numbers_expansion": []}},
     )
-    assert response.status_code == 422
+    assert response.status_code == 400
+    assert "phone_numbers_circle" in response.json()["detail"]
 
 
 def test_unreachable_source_fails_the_job_cleanly(client: TestClient):

@@ -13,6 +13,58 @@ const TILES = [
   ['unique_numbers', 'numbers'],
 ]
 
+/** Precise wall-clock duration: keeps sub-millisecond detail for fast builds,
+ *  then rolls up to seconds and minutes. */
+function fmtDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—'
+  const ms = seconds * 1000
+  if (ms < 1) return `${ms.toFixed(3)}ms`
+  if (ms < 100) return `${ms.toFixed(2)}ms`
+  if (ms < 1000) return `${ms.toFixed(1)}ms`
+  if (seconds < 60) return `${seconds.toFixed(2)}s`
+  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`
+}
+
+/** The performance metrics to show for a finished build: runtime plus the
+ *  source's fetch counters. Local/in-memory sources report requests and cached
+ *  as 0 (nothing was queried); the rest are meaningful for every source. */
+function perfItems(job) {
+  const s = job.source_stats
+  const n = (v) => (typeof v === 'number' ? v : '—')
+  return [
+    [
+      'runtime',
+      fmtDuration(job.finished_at - job.started_at),
+      'Wall-clock time the build took, from start to finish.',
+    ],
+    [
+      'requests',
+      s ? n(s.requests) : 0,
+      'Network requests sent to the provider. 0 for a local / in-memory source.',
+    ],
+    [
+      'cached',
+      s ? n(s.cache_hits) : 0,
+      'Numbers answered from an earlier fetch this build instead of re-queried.',
+    ],
+    [
+      'lookups',
+      s ? n(s.lookups) : '—',
+      'Batched fetches issued — about one per expansion layer. Scales with max_layers, not tree size.',
+    ],
+    [
+      'queried',
+      s ? n(s.numbers_fetched) : '—',
+      'Distinct phone numbers looked up across all fetches.',
+    ],
+    [
+      'rows',
+      s ? n(s.records_received) : '—',
+      'Records the source returned across all fetches.',
+    ],
+  ]
+}
+
 export default function BuildStatus({ job, error, running }) {
   if (error) {
     return (
@@ -61,6 +113,20 @@ export default function BuildStatus({ job, error, running }) {
         </p>
       )}
 
+      {job.started_at != null && job.finished_at != null && (
+        <div className="perf" aria-label="run performance">
+          <span className="perf-h">performance</span>
+          <div className="perf-items">
+            {perfItems(job).map(([label, value, title]) => (
+              <div className="perf-item" key={label} title={title}>
+                <strong>{value}</strong>
+                <span>{label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {metrics?.truncated_nodes > 0 && (
         <p className="warn">
           {metrics.truncated_nodes} node(s) hit the fan-out limit and were
@@ -72,17 +138,6 @@ export default function BuildStatus({ job, error, running }) {
         <details open={running || failed}>
           <summary>Progress</summary>
           <pre className="log">{job.progress.join('\n')}</pre>
-        </details>
-      )}
-
-      {job.source_stats && (
-        <details>
-          <summary>Fetch stats</summary>
-          <pre className="log">
-            {Object.entries(job.source_stats)
-              .map(([key, val]) => `${key.padEnd(18)} ${val}`)
-              .join('\n')}
-          </pre>
         </details>
       )}
     </section>

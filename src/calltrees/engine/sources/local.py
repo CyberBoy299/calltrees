@@ -10,6 +10,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 
 from ..domain import Call, Lookup
+from .stats import SourceStats
 
 __all__ = ["LocalCallSource"]
 
@@ -35,6 +36,9 @@ class LocalCallSource:
             for lookup, index in self._by.items()
         }
         self.max_duration = max((c.duration for c in self._calls), default=0.0)
+        # Counted for parity with the remote source, so a local build reports the
+        # same performance shape. Being in memory, requests and cache_hits stay 0.
+        self.stats = SourceStats()
 
     def __len__(self) -> int:
         return len(self._calls)
@@ -54,6 +58,8 @@ class LocalCallSource:
         starts = self._starts[lookup]
         found: dict[str, list[Call]] = {}
 
+        self.stats.lookups += 1
+        self.stats.numbers_fetched += len(numbers)
         for number in numbers:
             bucket = index.get(number)
             if not bucket:
@@ -64,6 +70,8 @@ class LocalCallSource:
             # earlier, so widen the lower bound before slicing.
             lo = bisect_left(starts[number], since - self.max_duration)
             hi = bisect_right(starts[number], until)
-            found[number] = [c for c in bucket[lo:hi] if c.end >= since and c.start <= until]
+            matched = [c for c in bucket[lo:hi] if c.end >= since and c.start <= until]
+            found[number] = matched
+            self.stats.records_received += len(matched)
 
         return found

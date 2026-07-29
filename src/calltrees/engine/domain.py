@@ -184,6 +184,16 @@ class TreeParams:
     is never expanded. Enforced here for every source, and also exposed to HTTP
     providers as the {{exclude}} template placeholder for server-side filtering.
 
+    phone_numbers_circle is the opposite: a closed circle. When set, trees may
+    only contain these numbers (plus the seeds). With seeds, roots still start
+    at the seeds but every linked party must be in the circle; without seeds,
+    every circle number is a seed. Because the set of numbers a tree can ever
+    visit is then known up front, the builder prefetches the whole circle in
+    one batched fetch instead of one round trip per layer -- against a remote
+    provider this collapses N sequential layer fetches into one parallel
+    batch. Exposed to HTTP providers as {{circle}} for server-side filtering,
+    and enforced here regardless. The deny-list wins where they overlap.
+
     minimal_tree_layers and minimal_tree_width discard whole trees once the
     forest has grown, keeping only those that reach minimal_tree_layers
     expansion steps deep AND minimal_tree_width calls across their widest tier.
@@ -204,6 +214,7 @@ class TreeParams:
     fan_out_limit: int | None = None
     max_call_duration: float = DEFAULT_MAX_CALL_DURATION
     phone_numbers_exclude: Sequence[str] = ()
+    phone_numbers_circle: Sequence[str] = ()
     minimal_tree_layers: int = 0
     minimal_tree_width: int = 0
 
@@ -241,8 +252,11 @@ class TreeParams:
             )
         if self.max_call_duration <= 0:
             raise ConfigError("max_call_duration must be positive")
-        if not self.phone_numbers_expansion:
-            raise ConfigError("phone_numbers_expansion needs at least one number")
+        if not self.phone_numbers_expansion and not self.phone_numbers_circle:
+            raise ConfigError(
+                "need at least one number in phone_numbers_expansion or "
+                "phone_numbers_circle"
+            )
         try:
             start, end = to_epoch(self.start_time), to_epoch(self.end_time)
         except RecordError as exc:

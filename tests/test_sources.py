@@ -358,5 +358,57 @@ class TestHttpJsonFetcher(unittest.TestCase):
         self.assertIn("time_field must be an object", message)
 
 
+class TestCirclePrefetch(unittest.TestCase):
+    """The circle optimization: round trips stop scaling with tree depth.
+
+    A 3-hop chain against a remote source needs one request per layer when
+    walked normally. With a circle, every number the tree can contain is known
+    up front, so the builder prefetches them all in one batch and each layer
+    is then answered from cache.
+    """
+
+    CHAIN = {
+        # keyed by receiver: what a Lookup.TO fetch for that number returns
+        "1": [{"call_id": "c1", "caller": "2", "receiver": "1",
+               "start_time": 100, "end_time": 160}],
+        "2": [{"call_id": "c2", "caller": "3", "receiver": "2",
+               "start_time": 40, "end_time": 90}],
+        "3": [{"call_id": "c3", "caller": "4", "receiver": "3",
+               "start_time": 0, "end_time": 30}],
+    }
+
+    def build(self, **overrides):
+        from calltrees import TreeParams, build_trees
+
+        service = FakeService(dict(self.CHAIN))
+        clock = FakeClock()
+        limiter = AdaptiveLimiter(start_rate=1e6, burst=1e6,
+                                  sleeper=clock.sleep, clock=clock)
+        source = RemoteCallSource(service, limiter=limiter,
+                                  chunk_size=50, max_workers=1)
+        params = {
+            "start_time": 0, "end_time": 200,
+            "time_difference_between_calls": 60,
+            "phone_numbers_expansion": ["1"],
+            "is_tree_up": True, "max_layers": 3,
+        }
+        params.update(overrides)
+        result = build_trees(source, TreeParams(**params))
+        return result, service, source
+
+    def test_without_circle_one_request_per_layer(self):
+        result, service, _ = self.build()
+        self.assertEqual(result.size(), 3)
+        self.assertEqual(len(service.requests), 4)  # seed + 3 layers
+
+    def test_with_circle_one_batched_request_total(self):
+        result, service, source = self.build(
+            phone_numbers_circle=["2", "3", "4"])
+        self.assertEqual(result.size(), 3)  # same tree...
+        self.assertEqual(len(service.requests), 1)  # ...a quarter the trips
+        self.assertEqual(sorted(service.requests[0]), ["1", "2", "3", "4"])
+        self.assertGreater(source.stats.cache_hits, 0)  # layers hit the cache
+
+
 if __name__ == "__main__":
     unittest.main()

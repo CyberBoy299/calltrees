@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from ..domain import Call, Lookup
 from ..errors import SourceError
 from .protocol import CallSource
+from .stats import SourceStats
 
 __all__ = ["PrefixRoute", "RoutingCallSource"]
 
@@ -49,6 +50,24 @@ class RoutingCallSource:
             key=lambda pair: len(pair[0]),
             reverse=True,
         )
+
+    @property
+    def stats(self) -> SourceStats:
+        """Combined counters across every routed endpoint, for reporting.
+
+        Each child keeps its own; a routed provider's cost is their sum.
+        """
+        total = SourceStats()
+        seen: set[int] = set()
+        children = [source for _, source in self._table]
+        if self._default is not None:
+            children.append(self._default)
+        for source in children:
+            child = getattr(source, "stats", None)
+            if child is not None and id(source) not in seen:
+                seen.add(id(source))
+                total.merge(child)
+        return total
 
     def _match(self, number: str) -> CallSource | None:
         for prefix, source in self._table:

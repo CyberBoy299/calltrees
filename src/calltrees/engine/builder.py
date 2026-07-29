@@ -115,18 +115,40 @@ def build_trees(
     lookup = params.lookup
     since, until = search_bounds(params, start, end)
 
+    circle_list = _unique(normalize_number(n) for n in params.phone_numbers_circle)
     seeds = _unique(normalize_number(n) for n in params.phone_numbers_expansion)
+    if not seeds:
+        # No explicit seeds: every circle number may root a tree.
+        seeds = list(circle_list)
+    # Membership includes the seeds, so a seed reappearing deeper in a chain is
+    # treated like any circle number rather than filtered out of its own tree.
+    circle = set(circle_list) | set(seeds) if circle_list else set()
     excluded = {normalize_number(n) for n in params.phone_numbers_exclude if n}
     say(f"seeding {len(seeds)} number(s), direction {params.direction}")
+    if circle:
+        say(f"closed circle of {len(circle)} number(s)")
     if excluded:
         say(f"excluding {len(excluded)} number(s)")
 
     def kept(call: Call) -> bool:
         # Drop any call whose expandable party is on the deny-list, so an
-        # excluded number is never a root and never expanded into.
-        return pivot(call, params.is_tree_up) not in excluded
+        # excluded number is never a root and never expanded into. With a
+        # circle, the same party must also be IN the circle -- the other party
+        # is always the number we fetched for, already known to be inside.
+        party = pivot(call, params.is_tree_up)
+        if party in excluded:
+            return False
+        return not circle or party in circle
 
-    seeded = source.fetch(seeds, lookup, since, until)
+    if circle:
+        # Every number a tree can ever contain is known up front, so fetch them
+        # all in ONE batched call. The source caches by number, so each later
+        # layer is answered from cache: round trips stop scaling with depth.
+        prefetch = _unique(seeds + circle_list)
+        say(f"circle mode: prefetching all {len(prefetch)} number(s) in one batch")
+        seeded = source.fetch(prefetch, lookup, since, until)
+    else:
+        seeded = source.fetch(seeds, lookup, since, until)
     result = BuildResult(forests=[], params=params)
     frontier: list[tuple[TreeNode, frozenset[str]]] = []
 

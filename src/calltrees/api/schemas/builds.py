@@ -36,12 +36,22 @@ class BuildParams(BaseModel):
                     "(independent of the start_time/end_time range)",
     )
     phone_numbers_expansion: list[str] = Field(
-        ..., min_length=1, description="Seed numbers: sinks when up, sources when down"
+        default_factory=list,
+        description="Seed numbers: sinks when up, sources when down. May be empty "
+                    "only when phone_numbers_circle is set (every circle number "
+                    "then seeds a tree)",
     )
     phone_numbers_exclude: list[str] = Field(
         default_factory=list,
         description="Deny-list: calls whose linked party is one of these are dropped "
                     "(sent to providers as {{exclude}}, also enforced locally)",
+    )
+    phone_numbers_circle: list[str] = Field(
+        default_factory=list,
+        description="Closed circle: when set, trees may only contain these numbers "
+                    "(plus the seeds). The whole circle is prefetched in one batch, "
+                    "so round trips stop scaling with depth (sent to providers as "
+                    "{{circle}}, also enforced locally)",
     )
     is_tree_up: bool = Field(
         True, description="true = many callers -> one; false = one -> many"
