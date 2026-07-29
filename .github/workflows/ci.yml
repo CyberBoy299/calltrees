@@ -28,7 +28,7 @@ jobs:
         run: python -m pytest tests -q
 
       - name: Smoke test the entry point
-        run: python -c "import sys; sys.path.insert(0, 'src'); from calltrees.service.app import app; print('app imports:', app.title)"
+        run: python -c "import sys; sys.path.insert(0, 'src'); from calltrees.app import create_app; print('app builds:', create_app().title)"
 
   viewer:
     name: Viewer asset
