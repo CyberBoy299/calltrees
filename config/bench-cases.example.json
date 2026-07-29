@@ -1,0 +1,182 @@
+{
+  "_comment": [
+    "Benchmark suite for tools/bench.py. Copy, then point the cases at YOUR",
+    "providers and numbers -- each case's request is exactly a POST /api/builds",
+    "body, so anything the API accepts can be a case.",
+    "",
+    "These examples run against the local-sample provider so the suite works",
+    "out of the box:",
+    "  python tools/bench.py run config/bench-cases.example.json -o baseline.json",
+    "",
+    "The interesting performance shapes to cover when you adapt this:",
+    "  - depth        (max_layers high, chain-heavy data: one round trip per layer)",
+    "  - fan-out      (hub numbers: many rows per request, fan_out_limit on/off)",
+    "  - width of the time range  (more roots, more trees)",
+    "  - circle vs no circle      (the prefetch optimization, pair them to A/B)",
+    "  - multi-seed   (several numbers in one build)",
+    "  - direction    (up vs down)"
+  ],
+
+  "base_url": "http://localhost:8000",
+  "repeat": 3,
+
+  "cases": [
+    {
+      "name": "cascade-baseline",
+      "description": "The day-0 cascade: 2 trees, depth 4. The reference case.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-20T11:00:00Z",
+          "end_time": "2026-07-20T13:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": true,
+          "max_layers": 4,
+          "minimal_call_length": 30
+        }
+      }
+    },
+    {
+      "name": "deep-chain",
+      "description": "6 hops; runtime dominated by per-layer round trips.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-22T06:00:00Z",
+          "end_time": "2026-07-22T16:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": true,
+          "max_layers": 6
+        }
+      }
+    },
+    {
+      "name": "hub-fanout",
+      "description": "9 callers into one number, plus a second tier.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-21T11:00:00Z",
+          "end_time": "2026-07-21T13:00:00Z",
+          "time_difference_between_calls": 900,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": true,
+          "max_layers": 3
+        }
+      }
+    },
+    {
+      "name": "hub-fanout-capped",
+      "description": "Same hub with fan_out_limit=3 -- cheaper trees, same fetches.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-21T11:00:00Z",
+          "end_time": "2026-07-21T13:00:00Z",
+          "time_difference_between_calls": 900,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": true,
+          "max_layers": 3,
+          "fan_out_limit": 3
+        }
+      }
+    },
+    {
+      "name": "down-tree",
+      "description": "One source out to many receivers.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-24T06:00:00Z",
+          "end_time": "2026-07-24T16:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": false,
+          "max_layers": 3
+        }
+      }
+    },
+    {
+      "name": "wide-range-multi-tree",
+      "description": "A wide window surfacing several unrelated trees per seed.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-27T06:00:00Z",
+          "end_time": "2026-07-27T16:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": true,
+          "max_layers": 3
+        }
+      }
+    },
+    {
+      "name": "multi-seed",
+      "description": "Two seeds in one build (cycle band).",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-23T06:00:00Z",
+          "end_time": "2026-07-23T16:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001", "+15550000004"],
+          "is_tree_up": true,
+          "max_layers": 6
+        }
+      }
+    },
+    {
+      "name": "chain-no-circle",
+      "description": "A/B pair with the next case: the same tree walked layer by layer.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-22T06:00:00Z",
+          "end_time": "2026-07-22T16:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001"],
+          "is_tree_up": true,
+          "max_layers": 6
+        }
+      }
+    },
+    {
+      "name": "chain-with-circle",
+      "description": "Same chain restricted to a circle: prefetched in one batch. Versions without phone_numbers_circle ignore it, so compare will flag the output difference.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-22T06:00:00Z",
+          "end_time": "2026-07-22T16:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_expansion": ["+15550000001"],
+          "phone_numbers_circle": [
+            "+15550000002", "+15550000003", "+15550000004",
+            "+15550000005", "+15550000006", "+15550000007"
+          ],
+          "is_tree_up": true,
+          "max_layers": 6
+        }
+      }
+    },
+    {
+      "name": "circle-only-no-seeds",
+      "description": "Every circle number seeds a tree; trees stay inside the circle.",
+      "request": {
+        "provider": "local-sample",
+        "params": {
+          "start_time": "2026-07-20T11:00:00Z",
+          "end_time": "2026-07-20T13:00:00Z",
+          "time_difference_between_calls": 600,
+          "phone_numbers_circle": ["+15550000001", "+15550000002", "+15550000004"],
+          "is_tree_up": true,
+          "max_layers": 4,
+          "minimal_call_length": 30
+        }
+      }
+    }
+  ]
+}

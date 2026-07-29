@@ -7,8 +7,11 @@ how something spread outward.
 - **One entry point.** `python src/main.py` serves the HTTP API and the web UI.
 - **Connect your own providers by config.** Point it at your CDR providers in a
   JSON file — each with its own field names and request shape — no code changes.
-- **Built for rate-limited providers.** Batched, cached, adaptively paced.
+- **Built for rate-limited providers.** Batched, cached, adaptively paced — and
+  a closed **circle** search prefetches every possible number in one batch.
 - **Offline by design.** The HTML output inlines everything; nothing fetches a CDN.
+- **Measurable.** Every build reports its runtime and provider query counts, and
+  `tools/bench.py` runs whole suites of cases and diffs two versions.
 
 ```
 +15550100002 → +15550100001  [12:00:00-12:02:00, 120s]  #c001
@@ -65,18 +68,24 @@ docker compose up --build      # UI on :8080, API proxied under /api
 PYTHONPATH=src pytest tests -q     # engine + API in one suite
 ```
 
-**Sample data**, to try it before wiring a real provider:
+**Sample data**, to try it before wiring a real provider: the repo ships
+`config/sample-records.json` — 10 numbers (each with a display name) across
+scenario bands, one per calendar day, so different cases never bleed into each
+other. Point a registry entry of type `file` at it (the `local-sample` entry in
+`config/providers.example.json` shows the shape) and build from the UI with
+seed `+15550000001`, range `2026-07-20T11:00:00Z`–`13:00:00Z`, window `600`,
+min call length `30`. Other days hold a fan-out hub (`07-21`), a 6-hop chain
+(`07-22`), cycles (`07-23`), a down-tree (`07-24`), overlapping calls
+(`07-25`), an exact boundary gap (`07-26`), several unrelated trees on one
+seed (`07-27`), parse rejects (`07-28`) and repeated calls in a row (`07-29`).
+
+A larger randomized set is also generatable:
 
 ```bash
 python -c "import json, sys; sys.path.insert(0, 'src'); \
   from calltrees.engine.sampledata import build_sample; \
   json.dump(build_sample(), open('records.json', 'w'))"
 ```
-
-then point a registry entry of type `file` at `records.json` (the
-`local-sample` entry in `config/providers.example.json` shows the shape) and
-build from the UI with seeds `+15550100001`, range
-`2026-07-20T11:55:00Z`–`12:05:00Z`, window `300`.
 
 ## Connecting your providers
 
@@ -107,11 +116,19 @@ tune the batching and pacing to each provider's rate limit:
 live in the file. Adding or re-pointing a provider is a config edit plus a
 restart.
 
+`fields` may also map the optional `caller_name` / `receiver_name` — the
+subscribers' full names, when your provider returns them. They show up in every
+output (text, CSV, DOT, the HTML views and tooltips) next to the numbers, and
+fall back to the bare number when absent. Linking always uses the numbers.
+
 If a provider expects a **nested** request body rather than a flat object, give
 it a `body_template` — the exact JSON it wants, with `{{numbers}}`, `{{since}}`,
-`{{until}}`, `{{role}}` placeholders dropped wherever they belong, plus
-`time_format` (`epoch` / `epoch_ms` / `iso`) and `records_path` for where the
-records sit in the response. Full details and examples in `docs/service.md`.
+`{{until}}`, `{{role}}`, `{{exclude}}`, `{{circle}}`, `{{min_call_length}}`
+placeholders dropped wherever they belong, plus `time_format`
+(`epoch` / `epoch_ms` / `iso`) and `records_path` for where the records sit in
+the response. The filter placeholders are also enforced locally, so a provider
+that ignores them still yields correct trees — honouring them just returns
+fewer wasted rows. Full details and examples in `docs/service.md`.
 
 If one database is reached through several endpoints **partitioned by phone
 prefix** (endpoint A for `+1…`, endpoint B for the rest), give the provider
@@ -139,8 +156,9 @@ Interactive API docs at `/docs`. Details: `docs/service.md` and
 |---|---|
 | `start_time`, `end_time` | Search range. Root calls are those overlapping `[start_time, end_time]`. A wide range can surface several unrelated trees per seed, not just one. |
 | `time_difference_between_calls` | Linking window, seconds — the max gap between consecutive calls in a chain. Independent of the range: it does not widen or narrow root search, and the range does not loosen it. |
-| `phone_numbers_expansion` | Seed numbers: tree **sinks** when up, **sources** when down. |
+| `phone_numbers_expansion` | Seed numbers: tree **sinks** when up, **sources** when down. Optional when `phone_numbers_circle` is set — every circle number then seeds a tree. |
 | `phone_numbers_exclude` | Deny-list: calls whose linked party is one of these are dropped, so the number never enters or expands a tree. |
+| `phone_numbers_circle` | Closed circle: when set, trees may only contain these numbers (plus the seeds). Also a big optimization — see [circle searches](#closed-circle-searches). The deny-list wins where they overlap. |
 | `is_tree_up` | `true` = many callers → one (backwards). `false` = one → many (forwards). |
 | `max_layers` | Expansion **steps**. A tree has `max_layers + 1` tiers of calls. |
 | `minimal_call_length` | Drop calls shorter than this, seconds. |
@@ -203,6 +221,75 @@ differs by even more, write a `fetch_batch` (contract documented on
 `RemoteCallSource` in `src/calltrees/engine/sources/remote.py`: take a list of
 numbers, return records for all of them, raise `RateLimited` on a 429).
 
+### Closed-circle searches
+
+When the investigation is about a known group, set `phone_numbers_circle` and
+trees are restricted to those numbers. That is also the strongest optimization
+available: since every number a tree can ever contain is known **before the
+first request**, the builder prefetches the whole circle in one batched fetch
+and every layer is then answered from the exact per-number cache. Round trips
+stop scaling with tree depth entirely:
+
+|              | normal walk                       | with a circle          |
+|--------------|-----------------------------------|------------------------|
+| round trips  | one batch per layer, sequential   | `⌈circle ÷ chunk_size⌉`, concurrent |
+
+The circle also reaches HTTP providers as the `{{circle}}` body-template
+placeholder, so a provider that supports filtering by the other party returns
+only rows that can possibly link.
+
+## Measuring performance
+
+Every finished build reports how much it cost: the job view (and the UI's
+*performance* block, under the result tiles) carries the wall-clock **runtime**
+and the source's fetch counters — **requests** sent to the provider, numbers
+answered from **cache**, batched **lookups** (≈ one per layer), distinct
+numbers **queried**, and **rows** received. Local file sources report the same
+shape with requests/cache at zero, so a case is comparable across sources.
+Routed providers report the sum over their endpoints.
+
+For systematic testing — many use cases, against the real providers on your
+internal network — there is a benchmark harness:
+
+```bash
+# Run a suite of cases against a deployment, save the measurements
+python tools/bench.py run config/bench-cases.example.json -o baseline.json \
+    --base-url http://calltrees.internal:8000 --api-key "$KEY" --label "v1.0"
+
+# The same suite against another deployment (or another version)
+python tools/bench.py run config/bench-cases.example.json -o current.json \
+    --base-url http://localhost:8000 --label "working tree"
+
+# Side by side: runtime and request deltas, and whether the output matches
+python tools/bench.py compare baseline.json current.json
+```
+
+`tools/bench.py` is standard-library-only — copy the one file anywhere Python
+3.11+ runs, no installs. A cases file is a list of named `POST /api/builds`
+bodies (so anything the API accepts can be a case) plus a default `base_url`
+and `repeat`; each case runs several reps and records median/min/max runtime,
+the query counters and the result summary. Results files are stamped with the
+service's own `/api/health` version, your `--label` and a timestamp, so they
+stay self-identifying.
+
+`compare` prints per-case runtime and request deltas — and checks **output
+equality**: a faster run that changes the resulting trees is flagged
+`DIFFERS` and the command exits non-zero, because that is a regression, not a
+win. Older service versions that predate some counters show `—` and fall back
+to client-measured time, so comparing against a previous release works.
+
+To benchmark against a previous version of this repo locally:
+
+```bash
+git worktree add ../calltrees-old <old-rev>
+# start it on another port, run the same cases file against both, compare
+```
+
+`config/bench-cases.example.json` ships ready to run against `local-sample`
+and covers the shapes worth measuring: deep chains, hub fan-out (with and
+without `fan_out_limit`), down-trees, wide ranges, multi-seed, and a
+circle/no-circle A/B pair.
+
 ## Output formats
 
 Fetch a finished build as `?format=` on the result endpoint — `tree` (default),
@@ -218,9 +305,14 @@ Fetch a finished build as `?format=` on the result endpoint — `tree` (default)
 | View | For |
 |---|---|
 | **Tree** | Exact detail, one call per line. Collapsible; collapsed parents show how many calls and how many layers are folded underneath. |
-| **Graph** | Branching shape as a node-link diagram, one column per layer, drawn as SVG. Where a hub fanning out or a chain running deep is obvious at a glance. |
+| **Graph** | The social picture: **each node is a number/person, each edge is a call**, arrow from caller to receiver. Repeated calls between the same pair join into one edge tagged `×N`; edges carry the gap to their parent call; every tree is its own subgraph (unrelated trees never fuse through a shared number) captioned with when it started and how long it lasted. |
 | **Timeline** | When each call happened, against a shared axis. |
 | **Table** | Every call as sortable rows, including the gap column. |
+
+Names travel with the numbers: when a provider maps `caller_name` /
+`receiver_name`, every view shows the person next to (never instead of) the
+number, and search matches names too. Durations everywhere pick the unit that
+fits — seconds, `2m 5s`, `2h 12m`, `1d 1h`.
 
 Two things run through all four:
 

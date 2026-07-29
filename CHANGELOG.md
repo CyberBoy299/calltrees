@@ -6,10 +6,45 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
-- **Graph view** in the HTML output: a node-link diagram, one column per layer,
-  laid out with parents centred on their children. The indented tree is precise
-  but reads one line at a time; branching shape only really shows as a diagram.
-  Plain SVG — a layout library could not be loaded offline anyway.
+- **Graph view** in the HTML output: a node-link diagram where **each node is a
+  number/person and each edge is a call**, arrow from caller to receiver.
+  Repeated calls between the same pair bundle into one edge tagged `×N` (run
+  length, first/last and total talk time in the tooltip); edges are labelled
+  with the gap to their parent call; each tree renders as its own subgraph —
+  unrelated trees never fuse through a shared number — captioned with when the
+  tree started and how long it lasted. Plain SVG — a layout library could not
+  be loaded offline anyway.
+- **`phone_numbers_circle`** — closed-circle searches: trees may only contain
+  the given numbers (plus the seeds); with no seeds, every circle number seeds
+  a tree. Doubles as the strongest fetch optimization: the whole circle is
+  prefetched in one batched fetch, so provider round trips stop scaling with
+  tree depth (`⌈circle ÷ chunk_size⌉` total). Exposed to HTTP providers as the
+  `{{circle}}` body-template placeholder, enforced locally regardless; the
+  deny-list wins where they overlap. On `TreeParams`, the API and the UI.
+- **`caller_name` / `receiver_name`** — optional display names mapped per
+  provider in `fields`, carried through every output format and all four HTML
+  views (searchable, falling back to the bare number). Linking always uses the
+  numbers.
+- **Per-build performance metrics**: every source now reports fetch counters
+  (`lookups`, `requests`, `cache_hits`, `numbers_fetched`, `records_received`,
+  `records_rejected`; routed providers sum their endpoints), surfaced with the
+  runtime in the job view and a quiet *performance* block in the UI.
+- **`tools/bench.py`** — a stdlib-only benchmark harness: run a JSON suite of
+  build cases against any deployment (`run`), then diff two results files
+  (`compare`) with runtime/request deltas and an output-equality check that
+  flags a result change as a regression. `config/bench-cases.example.json`
+  ships a ready suite.
+
+### Changed
+- Durations in the HTML output pick the unit that fits the scale (`45s`,
+  `2m 5s`, `2h 12m`, `1d 1h`) instead of always minutes.
+- The UI's start/end times are native datetime pickers (UTC), replacing free-
+  text ISO fields, and the sample dataset spans labelled per-day scenario
+  bands over 10 named numbers.
+- An empty `phone_numbers_expansion` is now valid **when
+  `phone_numbers_circle` is set**; with neither, the request is still rejected
+  before a job is created (now 400 from parameter validation rather than a
+  schema 422).
 - **Propagation gap shown everywhere** — on tree rows, graph edges and as a table
   column. This is the quantity the linking rule tests, and it was previously
   visible only in the aggregate metrics. Overlapping calls (a negative gap) are
