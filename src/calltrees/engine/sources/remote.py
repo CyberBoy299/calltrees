@@ -142,8 +142,12 @@ class RemoteCallSource:
             report = parse_records(raw, self.fields, self.minimal_call_length)
             if report.errors:
                 self.stats.records_rejected += len(report.errors)
+                # Every reason with its count, not one row picked out of the
+                # batch -- naming record 4 while rejecting 140 invites reading
+                # it as "one row is bad", which is exactly what it does not say.
                 self.progress(
-                    f"{len(report.errors)} record(s) rejected: {report.errors[0]}"
+                    f"{len(report.errors)} of {len(raw)} record(s) rejected -- "
+                    f"{report.why()}"
                 )
             return report.calls
 

@@ -8,6 +8,15 @@
     "${ENV_VAR} anywhere in a string is substituted from the environment at",
     "startup, so this file can be committed while tokens stay out of it.",
     "",
+    "A number matching no prefix of a routed provider is reported in the build",
+    "progress and left unexpanded -- it does not fail the build. Add a route",
+    "with \"default\": true to send those somewhere instead.",
+    "",
+    "A field may name ONE key or a LIST of keys tried in order, for a provider",
+    "whose rows are not uniform -- see billing-cdr below. A key that is present",
+    "but null counts as absent, so a row that returns every column and nulls",
+    "the ones it has no value for still falls through to the next name.",
+    "",
     "Copy to providers.json and edit."
   ],
 
@@ -41,7 +50,7 @@
     },
 
     "billing-cdr": {
-      "description": "Billing warehouse - same rows, different names",
+      "description": "Billing warehouse - renamed some columns, so each field lists both",
       "source": {
         "type": "http",
         "url": "https://billing.internal/v2/cdr/search",
@@ -51,11 +60,11 @@
         "records_key": "data"
       },
       "fields": {
-        "call_id": "cdr_ref",
-        "caller": "calling_party",
-        "receiver": "called_party",
-        "start": "connect_time",
-        "end": "disconnect_time"
+        "call_id": ["cdr_ref", "id"],
+        "caller": ["calling_party", "a_number"],
+        "receiver": ["called_party", "b_number"],
+        "start": ["connect_time", "start_ts"],
+        "end": ["disconnect_time", "end_ts"]
       }
     },
 

@@ -25,13 +25,22 @@ class RecordError(CallTreesError):
 
     Carries the record's position so a batch can report every bad row at once
     instead of dying on the first.
+
+    `kind` is what the row failed AT, with any per-row detail stripped out, so
+    a batch can be summarised by cause. It defaults to the message, which is
+    right whenever the message is already the same for every row that fails
+    that way ("missing field(s): B_PHONE_NUMBER"); pass it explicitly where
+    the message quotes the offending value and would otherwise put every row
+    in a group of its own.
     """
 
-    def __init__(self, message: str, index: int | None = None, call_id: str | None = None):
+    def __init__(self, message: str, index: int | None = None,
+                 call_id: str | None = None, kind: str | None = None):
         super().__init__(message)
         self.message = message
         self.index = index
         self.call_id = call_id
+        self.kind = kind or message
 
     def __str__(self) -> str:
         where = []

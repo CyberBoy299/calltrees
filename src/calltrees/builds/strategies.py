@@ -37,6 +37,7 @@ from calltrees import (
     TreeParams,
     make_source,
     parse_records,
+    say_rejections,
 )
 
 from ..api.schemas import BuildRequest
@@ -104,7 +105,9 @@ class PresetStrategy(SourceStrategy):
 
     A routed provider partitions one database across several endpoints by phone
     prefix; it becomes a RoutingCallSource wrapping one RemoteCallSource per
-    route, each with its own endpoint-keyed limiter.
+    route, each with its own endpoint-keyed limiter. Numbers no route serves
+    are reported through the build's progress and left unexpanded rather than
+    failing the job -- see RoutingCallSource.
     """
 
     def __init__(self, catalog: ProviderCatalog):
@@ -145,7 +148,7 @@ class PresetStrategy(SourceStrategy):
                 default = child
             else:
                 routes.append(PrefixRoute(prefixes=route.prefixes, source=child))
-        return RoutingCallSource(routes, default=default)
+        return RoutingCallSource(routes, default=default, progress=progress)
 
     def _one_source(
         self, source: SourceConfig, config: AppConfig, progress: Progress
@@ -196,10 +199,7 @@ class InlineRecordsStrategy(SourceStrategy):
         records = request.records or []
         report = parse_records(records, config.fields, config.params.minimal_call_length)
         progress(f"parsed {len(records)} inline record(s): {report.summary()}")
-        for error in report.errors[:5]:
-            progress(f"  rejected: {error}")
-        if len(report.errors) > 5:
-            progress(f"  ... and {len(report.errors) - 5} more")
+        say_rejections(progress, report)
         if not report.calls:
             raise RecordError(
                 "no usable records: every row was rejected -- check the field mapping"

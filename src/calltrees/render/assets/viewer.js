@@ -67,7 +67,13 @@
   .viz-root .stat .v { font-size:21px; font-weight:600; letter-spacing:-0.02em; }
   .viz-root .stat .k { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
 
-  .viz-root .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  /* The toolbar follows you down a long forest: sticky to the top of whatever
+   * is scrolling (the page standalone, the iframe in the web UI). Opaque and
+   * gutter-bleeding so rows pass underneath rather than through it. */
+  .viz-root .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+    position:sticky; top:0; z-index:30; background:var(--plane);
+    margin:0 -24px 12px; padding:10px 24px; border-bottom:1px solid var(--border); }
+  .viz-root.big .bar { margin:0 -20px 12px; padding:10px 20px; }   /* matches the enlarged padding */
   .viz-root .tabs { display:flex; gap:2px; background:var(--surface-1);
     border:1px solid var(--border); border-radius:8px; padding:2px; }
   .viz-root .tabs button { font:inherit; font-size:13px; border:0; background:transparent;
@@ -78,6 +84,10 @@
   .viz-root .ghost { font:inherit; font-size:12px; cursor:pointer; padding:6px 11px;
     border:1px solid var(--border); border-radius:8px; background:var(--surface-1); color:var(--text-secondary); }
   .viz-root .ghost:hover { color:var(--text-primary); }
+  /* icon-only button: same box as a text ghost, so the bar stays level */
+  .viz-root .ghost.icon { display:inline-flex; align-items:center; justify-content:center;
+    padding:8px 9px; }
+  .viz-root .ghost.icon svg { display:block; }
 
   .viz-root .legend { display:flex; align-items:center; gap:14px; flex-wrap:wrap;
     margin-bottom:12px; font-size:12px; color:var(--text-secondary); }
@@ -91,6 +101,16 @@
 
   .viz-root .panel { background:var(--surface-1); border:1px solid var(--border);
     border-radius:12px; padding:16px; overflow-x:auto; }
+
+  /* Enlarged: whichever view is showing takes the screen. The overlay class is
+   * the fallback for when the browser will not grant real fullscreen -- same
+   * result, drawn ourselves. */
+  .viz-root.overlay { position:fixed; inset:0; z-index:100; overflow:auto;
+    background:var(--plane); padding:20px; }
+  .viz-root.big .panel { min-height:calc(100vh - 240px); }
+  .viz-root.big .tl, .viz-root.big table { font-size:14px; }
+  .viz-root:fullscreen { background:var(--plane); padding:20px; overflow:auto; }
+  .viz-root:-webkit-full-screen { background:var(--plane); padding:20px; overflow:auto; }
   .viz-root .seed-h { font-size:13px; font-weight:600; margin:0 0 2px; }
   .viz-root .seed-s { font-size:12px; color:var(--muted); margin-bottom:12px; }
   .viz-root .seed + .seed { margin-top:20px; padding-top:18px; border-top:1px solid var(--grid); }
@@ -162,9 +182,14 @@
       background:#1a1a19; color:#fff; border-color:rgba(255,255,255,.10); }
   }
   :root[data-theme="dark"] .viz-tip { background:#1a1a19; color:#fff; border-color:rgba(255,255,255,.10); }
-  .viz-tip .r { display:flex; justify-content:space-between; gap:14px; }
-  .viz-tip .r span:first-child { opacity:.6; }
-  .viz-tip .r span:last-child { font-variant-numeric:tabular-nums; }
+  /* The tip is where a shortened name is recovered in full, so its value
+   * column has to be able to wrap and its label column must not be squeezed
+   * away by a long one. */
+  .viz-tip .r { display:flex; justify-content:space-between; gap:14px;
+    align-items:baseline; }
+  .viz-tip .r span:first-child { opacity:.6; flex:none; }
+  .viz-tip .r span:last-child { font-variant-numeric:tabular-nums;
+    text-align:right; min-width:0; overflow-wrap:anywhere; }
   .viz-tip b { display:block; margin-bottom:4px; font-variant-numeric:tabular-nums; }
 
   /* -- width profile: calls per layer, the shape of the forest at a glance -- */
@@ -215,14 +240,45 @@
   .viz-root .node.anc, .viz-root .trow.anc, .viz-root tr.anc { background:var(--hit); }
   .viz-root .node.sel, .viz-root .trow.sel, .viz-root tr.sel {
     background:var(--hit); box-shadow:inset 2px 0 0 var(--text-primary); }
+  /* The strip is a FIXED height, and clips. Nothing it can be asked to show
+   * changes its size: not the bold hop labels, not a chain long enough to
+   * wrap, not the Clear button arriving. 52px is the Clear button (the tallest
+   * thing in there, always in the DOM and merely invisible when idle) plus the
+   * padding and border, with a couple of pixels of slack for font metrics.
+   *
+   * This matters more than it sounds. Anything that resizes here moves every
+   * view below it, and it resizes at exactly the moment you have clicked
+   * something -- so the thing you aimed at slides out from under the pointer. */
   .viz-root .lineage { font-size:12px; color:var(--text-secondary); margin-bottom:12px;
     padding:8px 12px; background:var(--surface-1); border:1px solid var(--border);
-    border-radius:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    border-radius:10px; display:flex; align-items:center; gap:8px;
+    height:52px; overflow:hidden; }
+  .viz-root .lineage.idle { color:var(--muted); }
+  .viz-root .lineage .lbody { flex:1 1 auto; min-width:0; display:flex; align-items:center;
+    gap:8px; white-space:nowrap; overflow-x:auto; overflow-y:hidden;
+    scrollbar-width:none; -ms-overflow-style:none; }
+  /* A scrollbar in a 32px strip would eat the line it is scrolling. */
+  .viz-root .lineage .lbody::-webkit-scrollbar { display:none; }
+  .viz-root .lineage .x-clear { flex:none; }
+  .viz-root .lineage.idle .x-clear { visibility:hidden; }
   .viz-root .lineage b { color:var(--text-primary); font-variant-numeric:tabular-nums; }
   .viz-root .lineage .hop { display:inline-flex; align-items:center; gap:5px; }
   .viz-root .lineage .sep { color:var(--muted); }
 
   /* -- node-link graph -- */
+  /* The graph behaves like a workspace -- numbers move, the background pans
+   * and clears the selection -- but looks like the rest of the panel. Nothing
+   * is drawn to announce that: a texture behind a diagram competes with it. */
+  .viz-root .gcanvas { position:relative; overflow:auto; overscroll-behavior:contain;
+    max-height:min(68vh, 760px); cursor:grab; touch-action:none; }
+  /* Belt and braces against a pan turning into a text selection: the press is
+   * cancelled in JS, and while the pan runs nothing in here is selectable at
+   * all. Only while it runs -- a number in the graph stays copyable when you
+   * are not dragging. */
+  .viz-root .gcanvas.panning { cursor:grabbing;
+    -webkit-user-select:none; user-select:none; }
+  .viz-root .big .gcanvas { max-height:calc(100vh - 260px); }
+
   .viz-root .graph { display:block; overflow:visible; }
   /* one edge per call: a thin line + arrowhead, with a fat invisible hit path
    * so the thin stroke is still easy to hover/click */
@@ -243,7 +299,14 @@
     paint-order:stroke; stroke:var(--surface-1); stroke-width:3px; }
   .viz-root .graph .gedge.anc .ecount, .viz-root .graph .gedge.sel .ecount { fill:var(--text-primary); }
   /* one node per number/person */
-  .viz-root .graph .gnode { cursor:default; }
+  /* Numbers are grabbable: the layered grid is a starting point, and a hub
+   * only becomes readable once you pull it clear of its neighbours.
+   * touch-action:none hands the gesture to the pointer handler rather than to
+   * the scroller, so a drag on a touchscreen moves the node. */
+  .viz-root .graph .gnode { cursor:grab; touch-action:none;
+    -webkit-user-select:none; user-select:none; }
+  .viz-root .graph .gnode.dragging { cursor:grabbing; }
+  .viz-root .graph .gnode.dragging .gbox { stroke:var(--text-primary); stroke-width:2px; }
   .viz-root .graph .gbox { rx:7; ry:7; fill:var(--surface-1); stroke:var(--border); stroke-width:1px; }
   .viz-root .graph .gnode.anc .gbox { stroke:var(--text-primary); stroke-width:1.5px; }
   .viz-root .graph .gnode.sel .gbox { stroke:var(--text-primary); stroke-width:2.5px; }
@@ -265,6 +328,18 @@
   `;
 
   var MAXL = 4; // ramp has 5 steps; deeper layers clamp to the last
+
+  /* Corner brackets, pointing out to enlarge and in to come back. Inline so
+   * the page stays one file that fetches nothing, and drawn in currentColor so
+   * they sit on the same ramp as the buttons beside them in either theme. */
+  var ICON_STROKE = 'fill="none" stroke="currentColor" stroke-width="1.6" ' +
+    'stroke-linecap="round" stroke-linejoin="round"';
+  function icon(d) {
+    return '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" ' +
+      'focusable="false"><path d="' + d + '" ' + ICON_STROKE + "/></svg>";
+  }
+  var ICON_ENLARGE = icon("M6.5 2H2v4.5M14 6.5V2H9.5M9.5 14H14V9.5M2 9.5V14h4.5");
+  var ICON_SHRINK = icon("M2 6.5h4.5V2M14 6.5H9.5V2M9.5 14V9.5H14M6.5 14V9.5H2");
 
   function pad(n) { return String(n).padStart(2, "0"); }
   function clock(s) {
@@ -323,14 +398,47 @@
   function pivotOf(n, down) { return down ? n.receiver : n.caller; }
 
   /* Optional display names. Sources may omit them, so every reader coalesces
-   * to "" and shows the name alongside the number, never in place of it. */
+   * to "" and shows the name alongside the number, never in place of it.
+   *
+   * Real subscriber names run long -- given names, several family names,
+   * patronymics, a title -- and one of them is enough to push the timestamp
+   * off a tree row or double the width of a graph box. So every view shows the
+   * FIRST FEW WORDS, and hovering shows the whole thing: every view already
+   * pops a tooltip on the row, node or edge under the pointer, and those
+   * carry the name in full.
+   *
+   * Nothing is actually lost by this. Search still matches the full name (see
+   * textKey), the tooltips still show it, and every non-HTML format -- text,
+   * CSV, JSON, DOT -- is untouched, because none of them has a hover to
+   * recover it from. */
+  var NAME_WORDS = 3;      // the rule, everywhere
+  var NAME_CHARS = 24;     // a guard against one pathologically long word
+
+  function shortName(name) {
+    var full = String(name == null ? "" : name).trim();
+    if (!full) return "";
+    var cap = NAME_CHARS;
+    var words = full.split(/\s+/);
+    var out = words.slice(0, NAME_WORDS).join(" "), clipped = words.length > NAME_WORDS;
+    if (out.length > cap) {
+      // One very long word, or three long ones. Cut at a word boundary if
+      // there is one to cut at, otherwise mid-word rather than not at all.
+      var cut = out.slice(0, cap).replace(/\s+\S*$/, "");
+      out = cut || out.slice(0, cap);
+      clipped = true;
+    }
+    return clipped ? out + "…" : out;
+  }
+
   /* number + faint name span, for the HTML tree card. */
   function partyHtml(number, name) {
     return '<span class="num">' + esc(number) + "</span>" +
-      (name ? '<span class="nm">' + esc(name) + "</span>" : "");
+      (name ? '<span class="nm">' + esc(shortName(name)) + "</span>" : "");
   }
   /* "number (Name)" as plain text, for SVG / textContent surfaces. */
-  function partyText(number, name) { return name ? number + " (" + name + ")" : number; }
+  function partyText(number, name) {
+    return name ? number + " (" + shortName(name) + ")" : number;
+  }
 
   /* Widest tier of ONE tree -- the same measure minimal_tree_width filters on.
    * Deliberately not the widest tier of the whole forest: two unrelated trees
@@ -371,12 +479,17 @@
 
     // Every node gets a stable id and a link to its parent, so a call can be
     // traced back to the seed from whichever view you are looking at.
+    // __tree keys a call to the tree it belongs to. Highlighting a number is a
+    // question about one tree ("how did it reach the seed here?"), so it needs
+    // to know where a call sits, not only what it is.
     var flat = [], parentOf = Object.create(null), byId = Object.create(null);
-    data.forests.forEach(function (f) {
-      f.trees.forEach(function (t) {
+    data.forests.forEach(function (f, fi) {
+      f.trees.forEach(function (t, ti) {
+        t.__key = fi + ":" + ti;
         t.roots.forEach(function (r) {
           (function walk(n, parent) {
             n.__vid = flat.length;
+            n.__tree = t.__key;
             flat.push(n);
             byId[n.call_id] = n;
             if (parent) parentOf[n.__vid] = parent;
@@ -386,6 +499,7 @@
       });
     });
 
+    var hasNames = flat.some(function (n) { return n.caller_name || n.receiver_name; });
     var maxLayer = flat.length ? Math.max.apply(null, flat.map(function (n) { return n.layer; })) : 0;
     var t0 = flat.length ? Math.min.apply(null, flat.map(function (n) { return n.start; })) : 0;
     var t1 = flat.length ? Math.max.apply(null, flat.map(function (n) { return n.end; })) : 1;
@@ -396,18 +510,29 @@
     root.innerHTML =
       '<div class="sub"></div><div class="chips"></div><div class="stats"></div>' +
       '<div class="profile"></div>' +
+      // Graph leads: who called whom is the question people arrive with, and
+      // the diagram answers it before the indented list does.
       '<div class="bar"><div class="tabs" role="tablist">' +
-      '<button role="tab" aria-selected="true" data-view="tree">Tree</button>' +
-      '<button role="tab" aria-selected="false" data-view="graph">Graph</button>' +
+      '<button role="tab" aria-selected="true" data-view="graph">Graph</button>' +
+      '<button role="tab" aria-selected="false" data-view="tree">Tree</button>' +
       '<button role="tab" aria-selected="false" data-view="timeline">Timeline</button>' +
       '<button role="tab" aria-selected="false" data-view="table">Table</button></div>' +
       '<input type="search" class="q" placeholder="Filter by number or call id…" aria-label="Filter">' +
       '<button class="ghost x-expand">Expand all</button>' +
-      '<button class="ghost x-collapse">Collapse all</button></div>' +
-      '<div class="legend"></div><div class="lineage" hidden></div><div class="panel"></div>';
+      '<button class="ghost x-collapse">Collapse all</button>' +
+      '<button class="ghost x-reset" title="Put every dragged number back where it was">' +
+      'Reset layout</button>' +
+      '<button class="ghost icon x-big" aria-pressed="false" style="margin-left:auto" ' +
+      'aria-label="Enlarge" ' +
+      'title="Fill the screen with whichever view is showing">' +
+      ICON_ENLARGE + "</button></div>" +
+      '<div class="legend"></div><div class="lineage idle"></div><div class="panel"></div>';
 
     var $ = function (s) { return root.querySelector(s); };
     var panel = $(".panel");
+    // Where the reader has dragged each graph number, keyed tree|number, so a
+    // hand-arranged layout survives switching views and re-rendering.
+    var moved = Object.create(null);
 
     $(".sub").textContent = M.direction === "down"
       ? "Diverging — one number outwards to many, walking forwards in time."
@@ -485,7 +610,9 @@
         return '<span class="item"><span class="sw ' + layClass(i) + '"></span>' +
           (i === 0 ? "0 (root)" : i) + "</span>";
       }).join("") + "</div>" +
-      '<span style="margin-left:auto">Click any call to trace it back to the seed.</span>';
+      '<span style="margin-left:auto">Click a number to trace it back to the seed ' +
+      'in its tree; click a call for every call between that pair. In the graph, ' +
+      'drag a number to move it, drag the background to pan, click it to clear.</span>';
 
     function showTip(e, n) {
       var kv = [];
@@ -567,9 +694,22 @@
               n.call_id).toLowerCase();
     }
 
-    // -- lineage: one selected call, and the chain of hops back to the seed ---
+    /* -- selection: two questions, two answers ----------------------------
+     *
+     * Clicking a NUMBER asks "how did this reach the seed?" -- every call on a
+     * path between the two lights up, and only inside the tree you clicked in.
+     * The same number in another tree is a different episode and stays dim,
+     * which is the whole point of trees being disjoint.
+     *
+     * Clicking a CALL asks "what else did these two say to each other?" --
+     * every call between the same pair lights up, across every tree. That is
+     * the run the ×N edge badge counts, and it reads in either direction:
+     * A calling B and B calling A is one relationship, not two.
+     */
 
-    var selected = null;   // __vid, or null for nothing selected
+    var selection = null;  // {kind:"number", num, tree} | {kind:"pair", key, a, b}
+
+    function pairKey(a, b) { return a < b ? a + " " + b : b + " " + a; }
 
     function ancestry(n) {
       var chain = [], cur = n;
@@ -577,75 +717,248 @@
       return chain;
     }
 
-    function renderLineage(chain) {
+    /* The track: every call joining `num` to the seed inside one tree. A
+     * number can be reached by more than one call, so this is the union of all
+     * their chains -- the whole way back, not an arbitrary one of them. */
+    function trackFor(num, treeKey) {
+      var direct = flat.filter(function (n) {
+        return n.__tree === treeKey && (n.caller === num || n.receiver === num);
+      });
+      var lit = Object.create(null), strong = Object.create(null);
+      direct.forEach(function (n) {
+        strong[n.__vid] = 1;
+        ancestry(n).forEach(function (a) { lit[a.__vid] = 1; });
+      });
+      return { lit: lit, strong: strong, direct: direct };
+    }
+
+    function callsInPair(key) {
+      return flat.filter(function (n) { return pairKey(n.caller, n.receiver) === key; });
+    }
+
+    function clearSelection() { selection = null; applyHighlight(); }
+
+    /* Fill the strip without ever changing its size.
+     *
+     * The Clear button is always written, because it is the tallest thing in
+     * there and so the thing that sets the height; when nothing is selected it
+     * is merely invisible. Everything else goes inside .lbody, which scrolls
+     * sideways, so a long chain cannot wrap onto a second line and push the
+     * views below it down.
+     */
+    function fillStrip(body, idle) {
       var el = $(".lineage");
-      if (!chain.length) { el.hidden = true; el.innerHTML = ""; return; }
-      var seed = down ? chain[0].caller : chain[0].receiver;
-      var hops = chain.map(function (n, i) {
-        var hop = '<span class="hop"><span class="sw ' + layClass(n.layer) + '"></span><b>' +
-          esc(pivotOf(n, down)) + "</b></span>";
-        if (i === 0) return hop;
-        var g = gapOf(chain[i - 1], n, down);
-        return '<span class="sep">—' + (g < 0 ? " overlap " : " ") + gapText(g) + "—</span>" + hop;
-      });
-      el.hidden = false;
-      el.innerHTML = "<span>lineage</span>" +
-        '<span class="hop"><b>' + esc(seed) + "</b></span>" +
-        '<span class="sep">' + (down ? "→" : "←") + "</span>" + hops.join("") +
-        '<span class="sep">· ' + (chain.length - 1) + " hop(s) from the seed call</span>" +
-        '<button class="ghost x-clear" style="margin-left:auto">Clear</button>';
-      el.querySelector(".x-clear").addEventListener("click", function () {
-        selected = null;
-        applyLineage();
-      });
+      el.classList.toggle("idle", !!idle);
+      el.innerHTML = '<div class="lbody">' + body + "</div>" +
+        '<button class="ghost x-clear"' +
+        (idle ? ' tabindex="-1" aria-hidden="true"' : "") + ">Clear</button>";
+      el.querySelector(".x-clear").addEventListener("click", clearSelection);
     }
 
-    function applyLineage() {
-      var chain = selected == null ? [] : ancestry(flat[selected]);
-      var inChain = Object.create(null);
-      chain.forEach(function (n) { inChain[n.__vid] = 1; });
+    function renderSelection(chain) {
+      if (!selection) {
+        fillStrip("<span>track</span>" +
+          '<span class="sep">nothing selected — click a number, or a call</span>', true);
+        return;
+      }
 
+      if (selection.kind === "pair") {
+        var calls = callsInPair(selection.key), trees = Object.create(null);
+        calls.forEach(function (n) { trees[n.__tree] = 1; });
+        var nTrees = Object.keys(trees).length;
+        var when = calls.length > 1
+          ? ", first " + clock(Math.min.apply(null, calls.map(function (c) { return c.start; }))) +
+            " and last " + clock(Math.max.apply(null, calls.map(function (c) { return c.end; })))
+          : "";
+        fillStrip("<span>pair</span>" +
+          '<span class="hop"><b>' + esc(selection.a) + "</b></span>" +
+          '<span class="sep">↔</span>' +
+          '<span class="hop"><b>' + esc(selection.b) + "</b></span>" +
+          '<span class="sep">· ' + calls.length + " call(s) between them across " +
+          nTrees + " tree(s)" + esc(when) + "</span>");
+      } else {
+        var seed = chain.length ? (down ? chain[0].caller : chain[0].receiver) : "";
+        var hops = chain.map(function (n, i) {
+          var hop = '<span class="hop"><span class="sw ' + layClass(n.layer) + '"></span><b>' +
+            esc(pivotOf(n, down)) + "</b></span>";
+          if (i === 0) return hop;
+          var g = gapOf(chain[i - 1], n, down);
+          return '<span class="sep">—' + (g < 0 ? " overlap " : " ") + gapText(g) + "—</span>" + hop;
+        });
+        fillStrip("<span>track</span>" +
+          '<span class="hop"><b>' + esc(seed) + "</b></span>" +
+          '<span class="sep">' + (down ? "→" : "←") + "</span>" + hops.join("") +
+          '<span class="sep">· ' + Math.max(chain.length - 1, 0) +
+          " hop(s) from the seed call, in this tree only</span>");
+      }
+    }
+
+    function applyHighlight() {
+      var lit = Object.create(null), strong = Object.create(null);
+      var litNums = Object.create(null), strongNums = Object.create(null);
+      var treeKey = null, chain = [];
+
+      if (selection && selection.kind === "number") {
+        treeKey = selection.tree;
+        var track = trackFor(selection.num, treeKey);
+        lit = track.lit;
+        strong = track.strong;
+        Object.keys(lit).forEach(function (vid) {
+          litNums[flat[vid].caller] = 1;
+          litNums[flat[vid].receiver] = 1;
+        });
+        strongNums[selection.num] = 1;
+        // The shallowest call touching the number stands for the hop list.
+        var rep = track.direct.slice().sort(function (a, b) {
+          return a.layer - b.layer || a.start - b.start;
+        })[0];
+        if (rep) chain = ancestry(rep);
+      } else if (selection && selection.kind === "pair") {
+        callsInPair(selection.key).forEach(function (n) {
+          lit[n.__vid] = 1;
+          strong[n.__vid] = 1;
+        });
+        strongNums[selection.a] = 1;
+        strongNums[selection.b] = 1;
+      }
+
+      // A graph edge bundles several calls, so it answers for all of them.
       root.querySelectorAll("[data-vid]").forEach(function (el) {
-        var vid = Number(el.dataset.vid);
-        el.classList.toggle("sel", vid === selected);
-        el.classList.toggle("anc", !!inChain[vid] && vid !== selected);
+        var vids = el.dataset.vids ? el.dataset.vids.split(",") : [el.dataset.vid];
+        var isStrong = vids.some(function (v) { return strong[v]; });
+        el.classList.toggle("sel", isStrong);
+        el.classList.toggle("anc", !isStrong && vids.some(function (v) { return lit[v]; }));
       });
-      // Graph view: number nodes carry data-node. A number lights up when the
-      // selected call chain runs through it. (No such elements in other views,
-      // so this loop is a no-op there.)
-      var chainNums = Object.create(null), selNums = Object.create(null);
-      chain.forEach(function (n) { chainNums[n.caller] = 1; chainNums[n.receiver] = 1; });
-      if (selected != null) {
-        var sc = flat[selected]; selNums[sc.caller] = 1; selNums[sc.receiver] = 1;
-      }
+
+      // Number nodes carry data-node (graph view only; a no-op elsewhere). A
+      // number highlight is confined to its tree; a pair highlight is not.
       root.querySelectorAll("[data-node]").forEach(function (el) {
+        var here = treeKey === null || el.dataset.tree === treeKey;
         var num = el.dataset.node;
-        el.classList.toggle("sel", !!selNums[num]);
-        el.classList.toggle("anc", !!chainNums[num] && !selNums[num]);
+        el.classList.toggle("sel", here && !!strongNums[num]);
+        el.classList.toggle("anc", here && !strongNums[num] && !!litNums[num]);
       });
-      renderLineage(chain);
+
+      renderSelection(chain);
     }
 
-    function pick(vid) {
-      selected = selected === vid ? null : vid;
-      if (selected != null) {   // never leave the selection hidden inside a collapsed branch
-        var el = root.querySelector('.tree [data-vid="' + selected + '"]');
-        var li = el ? el.closest("li") : null;
-        while (li) {
-          li.classList.remove("collapsed");
-          var b = li.querySelector(".tw");
-          if (b) { b.textContent = "−"; b.setAttribute("aria-expanded", "true"); }
-          li = li.parentElement ? li.parentElement.closest("li") : null;
-        }
+    /* Never leave a selection hidden inside a collapsed branch. */
+    function revealInTree(vid) {
+      var el = root.querySelector('.tree [data-vid="' + vid + '"]');
+      var li = el ? el.closest("li") : null;
+      while (li) {
+        li.classList.remove("collapsed");
+        var b = li.querySelector(".tw");
+        if (b) { b.textContent = "−"; b.setAttribute("aria-expanded", "true"); }
+        li = li.parentElement ? li.parentElement.closest("li") : null;
       }
-      applyLineage();
+    }
+
+    function pickPair(n) {
+      var key = pairKey(n.caller, n.receiver);
+      var same = selection && selection.kind === "pair" && selection.key === key;
+      selection = same ? null : { kind: "pair", key: key, a: n.caller, b: n.receiver };
+      if (selection) revealInTree(n.__vid);
+      applyHighlight();
+    }
+
+    function hasNumber(num, treeKey) {
+      return !!selection && selection.kind === "number" &&
+        selection.num === num && selection.tree === treeKey;
+    }
+
+    function pickNumber(num, treeKey) {
+      selection = hasNumber(num, treeKey)
+        ? null
+        : { kind: "number", num: num, tree: treeKey };
+      applyHighlight();
     }
 
     function bindPick(el, n) {
       el.addEventListener("click", function (e) {
         if (e.target.closest(".tw")) return;   // the collapse toggle is not a selection
-        pick(n.__vid);
+        pickPair(n);
       });
+    }
+
+    /* Dragging a number in the graph -- and selecting it.
+     *
+     * The layered grid is a starting point, not an answer: a hub with a dozen
+     * edges, or two trees whose numbers happen to land in the same row, are
+     * unreadable until you pull something clear. Only the edges touching the
+     * dragged number are recomputed, so this stays smooth on a large forest.
+     *
+     * Both gestures start with the same press, so they are resolved here
+     * rather than through a `click` listener: preventDefault() on pointerdown
+     * is what keeps a drag from selecting text, and it also suppresses the
+     * compatibility click, so a node bound the ordinary way would highlight
+     * late or not at all. Instead:
+     *
+     *   press an unhighlighted number  -> highlight it NOW, before any motion
+     *   drag on from there             -> it stays highlighted while it moves
+     *   press and release a highlighted one, without moving -> clear it
+     *
+     * A drag must never read as a click, so 3px of movement is the line
+     * between "I moved this" and "I picked this".
+     */
+    function bindDrag(g, r, svg, w, h, treeKey, relayout) {
+      var pid = null, sx = 0, sy = 0, ox = 0, oy = 0, wasOn = false;
+
+      // The SVG may be laid out narrower than its viewBox; pointer deltas are
+      // in screen pixels and node coordinates are in viewBox units.
+      function scale() {
+        var box = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
+        return box && box.width ? box.width / w : 1;
+      }
+
+      g.addEventListener("pointerdown", function (e) {
+        if (e.button) return;
+        pid = e.pointerId;
+        sx = e.clientX; sy = e.clientY;
+        ox = r.dx; oy = r.dy;
+        g.__dragged = false;
+        // Highlight on the press itself. Waiting for the release would make a
+        // click feel like it had not registered.
+        wasOn = hasNumber(r.num, treeKey);
+        if (!wasOn) pickNumber(r.num, treeKey);
+        if (g.setPointerCapture) g.setPointerCapture(pid);
+        g.classList.add("dragging");
+        e.preventDefault();
+      });
+
+      g.addEventListener("pointermove", function (e) {
+        if (pid === null || e.pointerId !== pid) return;
+        var k = scale() || 1;
+        var dx = (e.clientX - sx) / k, dy = (e.clientY - sy) / k;
+        if (!g.__dragged && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+          g.__dragged = true;
+          hideTip();
+        }
+        if (!g.__dragged) return;
+        // Kept on the canvas: SVG clips its overflow, so a node dragged past
+        // the edge would vanish with no way back but Reset layout.
+        r.dx = Math.min(Math.max(ox + dx, -r.bx), w - NODE_W - r.bx);
+        r.dy = Math.min(Math.max(oy + dy, -r.by), h - NODE_H - r.by);
+        g.setAttribute("transform", "translate(" + r.dx + "," + r.dy + ")");
+        relayout(r);
+      });
+
+      function release(e) {
+        if (pid === null || (e && e.pointerId !== pid)) return;
+        if (g.releasePointerCapture) {
+          try { g.releasePointerCapture(pid); } catch (err) { /* already gone */ }
+        }
+        pid = null;
+        g.classList.remove("dragging");
+        if (g.__dragged) {
+          moved[treeKey + "|" + r.num] = { dx: r.dx, dy: r.dy };
+          $(".x-reset").hidden = false;
+        } else if (wasOn) {
+          pickNumber(r.num, treeKey);   // pressing the lit one again clears it
+        }
+      }
+      g.addEventListener("pointerup", release);
+      g.addEventListener("pointercancel", release);
     }
 
     function seedBlock(f, body) {
@@ -700,7 +1013,7 @@
           ? "Go to this call. It is in this tree already, so it is kept once."
           : "This call is in this tree already.";
         if (target) {
-          chip.addEventListener("click", function () { pick(target.__vid); });
+          chip.addEventListener("click", function () { pickPair(target); });
         }
         row.appendChild(chip);
       });
@@ -789,7 +1102,10 @@
      * offline anyway.
      */
     var SVGNS = "http://www.w3.org/2000/svg";
-    var NODE_W = 150, NODE_H = 30, DX = 236, DY = 38, PAD = 12;
+    // NODE_W is set by what has to fit inside it: a phone number, and the
+    // first few words of a name under it. DX keeps the same gap between
+    // columns for the edges to curve through.
+    var NODE_W = 176, NODE_H = 30, DX = 262, DY = 38, PAD = 12;
 
     function svgEl(name, attrs) {
       var el = document.createElementNS(SVGNS, name);
@@ -797,12 +1113,66 @@
       return el;
     }
 
+    /* The graph is a canvas, not a picture: numbers can be moved, the empty
+     * space between them is a place rather than a margin. So it behaves like
+     * one -- drag the background to pan around a forest wider than the frame,
+     * and click the background to put everything down. */
+    function bindCanvas(box) {
+      var pid = null, sx = 0, sy = 0, sl = 0, st = 0, panned = false;
+
+      box.addEventListener("pointerdown", function (e) {
+        if (e.button || e.target.closest(".gnode, .gedge")) return;
+        pid = e.pointerId;
+        sx = e.clientX; sy = e.clientY;
+        sl = box.scrollLeft; st = box.scrollTop;
+        panned = false;
+        if (box.setPointerCapture) box.setPointerCapture(pid);
+        // Cancelling the press is what stops the drag from turning into a text
+        // selection across the captions and labels it passes over. The pan and
+        // the click-to-clear are both driven from pointer events, so nothing
+        // here depends on the compatibility mouse events this suppresses.
+        e.preventDefault();
+      });
+
+      box.addEventListener("pointermove", function (e) {
+        if (pid === null || e.pointerId !== pid) return;
+        var dx = e.clientX - sx, dy = e.clientY - sy;
+        if (!panned && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+          panned = true;
+          box.classList.add("panning");
+          hideTip();
+          // A selection made BEFORE the drag would otherwise extend as the
+          // pointer moves, which preventDefault cannot undo retroactively.
+          var chosen = window.getSelection && window.getSelection();
+          if (chosen && !chosen.isCollapsed) chosen.removeAllRanges();
+        }
+        if (!panned) return;
+        box.scrollLeft = sl - dx;
+        box.scrollTop = st - dy;
+      });
+
+      function done(e) {
+        if (pid === null || (e && e.pointerId !== pid)) return;
+        if (box.releasePointerCapture) {
+          try { box.releasePointerCapture(pid); } catch (err) { /* already gone */ }
+        }
+        pid = null;
+        box.classList.remove("panning");
+        // A press on nothing, that went nowhere, means "put it all down".
+        if (!panned && selection) clearSelection();
+      }
+      box.addEventListener("pointerup", done);
+      box.addEventListener("pointercancel", done);
+    }
+
     function renderGraph() {
       panel.innerHTML = "";
       data.forests.forEach(function (f) {
         var box = document.createElement("div");
+        box.className = "gcanvas";
         if (!f.trees.length) {
           box.innerHTML = '<div class="empty">No calls in this time range.</div>';
+          bindCanvas(box);   // empty canvas, but still somewhere to put things down
           panel.appendChild(seedBlock(f, box));
           return;
         }
@@ -892,8 +1262,21 @@
         });
 
         built.forEach(function (b, ti) {
-          function NX(r) { return PAD + r.depth * DX; }   // box left edge
-          function NY(r) { return b.top + r.row * DY; }    // box top edge
+          var treeKey = f.trees[ti].__key;
+
+          // The grid is where a number STARTS. bx/by is that; dx/dy is wherever
+          // the reader has dragged it since, remembered per number per tree so
+          // switching views or filtering does not undo the arranging.
+          Object.keys(b.nodes).forEach(function (k) {
+            var r = b.nodes[k];
+            r.bx = PAD + r.depth * DX;
+            r.by = b.top + r.row * DY;
+            var at = moved[treeKey + "|" + r.num];
+            r.dx = at ? at.dx : 0;
+            r.dy = at ? at.dy : 0;
+          });
+          function NX(r) { return r.bx + r.dx; }           // box left edge
+          function NY(r) { return r.by + r.dy; }           // box top edge
           function CY(r) { return NY(r) + NODE_H / 2; }    // box mid-height
 
           if (ti > 0) {
@@ -922,8 +1305,9 @@
           s.appendChild(cap);
 
           // edges, one per bundle; opposite-direction bundles between the same
-          // two nodes get offset so they don't overlap
-          var pairLanes = Object.create(null);
+          // two nodes get offset so they don't overlap. Each keeps a layout()
+          // closure so a dragged node can redraw only the edges it touches.
+          var pairLanes = Object.create(null), edgesOf = Object.create(null);
           function pkey(bd) {
             return bd.from < bd.to ? bd.from + "," + bd.to : bd.to + "," + bd.from;
           }
@@ -933,34 +1317,22 @@
             var lane = pairLanes[pkey(bd)];
             var off = (lane.indexOf(bd) - (lane.length - 1) / 2) * 11;
 
-            var acx = NX(a) + NODE_W / 2, bcx = NX(bb) + NODE_W / 2;
-            var x1, x2, y1 = CY(a) + off, y2 = CY(bb) + off, dir, same = false;
-            if (bcx > acx) { x1 = NX(a) + NODE_W; x2 = NX(bb); dir = 1; }        // receiver to the right
-            else if (bcx < acx) { x1 = NX(a); x2 = NX(bb) + NODE_W; dir = -1; }  // receiver to the left
-            else { x1 = NX(a) + NODE_W; x2 = NX(bb) + NODE_W; dir = -1; same = true; }  // stacked
-
-            var mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d;
-            if (same) {
-              d = "M" + x1 + "," + y1 + "C" + (x1 + 46) + "," + y1 + " " +
-                  (x2 + 46) + "," + y2 + " " + x2 + "," + y2;
-              mx = Math.max(x1, x2) + 26;
-            } else {
-              d = "M" + x1 + "," + y1 + "C" + mx + "," + y1 + " " + mx + "," + y2 + " " + x2 + "," + y2;
-            }
-
             var rep = bd.calls[0];
             var g = svgEl("g", {
               "class": "gedge" + (bd.count > 1 ? " multi" : ""),
               "data-vid": rep.__vid,
+              // every call this edge stands for, so highlighting a pair or a
+              // track lights the bundle when ANY of them is in it
+              "data-vids": bd.calls.map(function (c) { return c.__vid; }).join(","),
               "data-text": bd.calls.map(textKey).join(" ")
             });
-            g.appendChild(svgEl("path", { "class": "ehit", d: d }));   // fat invisible hit target
-            g.appendChild(svgEl("path", { "class": "edge", d: d }));
-            var hx = x2 - 7 * dir;                                     // arrowhead: true call direction
-            g.appendChild(svgEl("path", {
-              "class": "ehead",
-              d: "M" + x2 + "," + y2 + "L" + hx + "," + (y2 - 3.6) + "L" + hx + "," + (y2 + 3.6) + "Z"
-            }));
+            var hit = svgEl("path", { "class": "ehit" });   // fat invisible hit target
+            var line = svgEl("path", { "class": "edge" });
+            var head = svgEl("path", { "class": "ehead" });
+            g.appendChild(hit);
+            g.appendChild(line);
+            g.appendChild(head);
+
             // label: the relay gap to the parent call (how long after the child
             // ended the parent began; negative = they overlapped), plus x N when
             // several calls are bundled.
@@ -971,23 +1343,65 @@
               parts.push(bd.relayGap < 0 ? "−" + dur(-bd.relayGap) : "+" + dur(bd.relayGap));
             }
             if (bd.count > 1) parts.push("×" + bd.count);
+            var badge = null;
             if (parts.length) {
-              var badge = svgEl("text", { "class": "ecount", x: mx, y: my - 4, "text-anchor": "middle" });
+              badge = svgEl("text", { "class": "ecount", "text-anchor": "middle" });
               badge.textContent = parts.join("  ");
               g.appendChild(badge);
             }
+
+            var rec = {};
+            rec.layout = function () {
+              var acx = NX(a) + NODE_W / 2, bcx = NX(bb) + NODE_W / 2;
+              var x1, x2, y1 = CY(a) + off, y2 = CY(bb) + off, dir, same = false;
+              if (bcx > acx) { x1 = NX(a) + NODE_W; x2 = NX(bb); dir = 1; }        // receiver right
+              else if (bcx < acx) { x1 = NX(a); x2 = NX(bb) + NODE_W; dir = -1; }  // receiver left
+              else { x1 = NX(a) + NODE_W; x2 = NX(bb) + NODE_W; dir = -1; same = true; }  // stacked
+
+              var mx = (x1 + x2) / 2, my = (y1 + y2) / 2, d;
+              if (same) {
+                d = "M" + x1 + "," + y1 + "C" + (x1 + 46) + "," + y1 + " " +
+                    (x2 + 46) + "," + y2 + " " + x2 + "," + y2;
+                mx = Math.max(x1, x2) + 26;
+              } else {
+                d = "M" + x1 + "," + y1 + "C" + mx + "," + y1 + " " + mx + "," + y2 + " " + x2 + "," + y2;
+              }
+              hit.setAttribute("d", d);
+              line.setAttribute("d", d);
+              var hx = x2 - 7 * dir;                       // arrowhead: true call direction
+              head.setAttribute("d",
+                "M" + x2 + "," + y2 + "L" + hx + "," + (y2 - 3.6) + "L" + hx + "," + (y2 + 3.6) + "Z");
+              if (badge) {
+                badge.setAttribute("x", mx);
+                badge.setAttribute("y", my - 4);
+              }
+            };
+            rec.layout();
+            (edgesOf[bd.from] || (edgesOf[bd.from] = [])).push(rec);
+            if (bd.to !== bd.from) (edgesOf[bd.to] || (edgesOf[bd.to] = [])).push(rec);
+
             bindEdgeTip(g, bd);
             bindPick(g, rep);
             s.appendChild(g);
           });
 
-          // number / person nodes
+          function relayout(r) {
+            (edgesOf[r.num] || []).forEach(function (rec) { rec.layout(); });
+          }
+
+          // number / person nodes. Drawn after the edges so they sit on top --
+          // which is also what makes them the thing you grab.
           Object.keys(b.nodes).forEach(function (k) {
-            var r = b.nodes[k], x = NX(r), y = NY(r);
+            var r = b.nodes[k], x = r.bx, y = r.by;
             var g = svgEl("g", {
-              "class": "gnode", "data-node": r.num,
+              "class": "gnode", "data-node": r.num, "data-tree": treeKey,
               "data-text": (r.num + " " + r.name).toLowerCase()
             });
+            // Shapes stay at the grid position; dragging moves the whole group,
+            // so nothing has to be re-measured to redraw it.
+            if (r.dx || r.dy) {
+              g.setAttribute("transform", "translate(" + r.dx + "," + r.dy + ")");
+            }
             g.appendChild(svgEl("rect", { "class": "gbox", x: x, y: y, width: NODE_W, height: NODE_H }));
             g.appendChild(svgEl("circle", {
               "class": "gdot " + layClass(r.depth), cx: x + 13, cy: y + NODE_H / 2, r: 4.5
@@ -999,15 +1413,17 @@
             g.appendChild(num);
             if (r.name) {
               var nm = svgEl("text", { "class": "gsub", x: x + 24, y: y + 24 });
-              nm.textContent = r.name;
+              nm.textContent = shortName(r.name);   // the node tip carries it in full
               g.appendChild(nm);
             }
             bindNodeTip(g, r);
+            bindDrag(g, r, s, w, h, treeKey, relayout);   // selection lives there too
             s.appendChild(g);
           });
         });
 
         box.appendChild(s);
+        bindCanvas(box);
         panel.appendChild(seedBlock(f, box));
       });
     }
@@ -1017,7 +1433,9 @@
       data.forests.forEach(function (f) {
         var box = document.createElement("div");
         box.className = "tl";
-        box.style.setProperty("--lw", "270px");
+        // Names make the label column carry roughly twice the text, so give it
+        // room -- but only when there are names to show.
+        box.style.setProperty("--lw", hasNames ? "330px" : "270px");
         if (!f.trees.length) {
           box.innerHTML = '<div class="empty">No calls in this time range.</div>';
           panel.appendChild(seedBlock(f, box));
@@ -1073,9 +1491,9 @@
         return '<tr data-text="' + textKey(n) + '" data-vid="' + n.__vid + '">' +
           '<td><span class="sw ' + layClass(n.layer) + '"></span> ' + n.layer + "</td>" +
           '<td class="n">' + esc(n.caller) +
-            (n.caller_name ? '<div class="sub">' + esc(n.caller_name) + "</div>" : "") + "</td>" +
+            (n.caller_name ? '<div class="sub">' + esc(shortName(n.caller_name)) + "</div>" : "") + "</td>" +
           '<td class="n">' + esc(n.receiver) +
-            (n.receiver_name ? '<div class="sub">' + esc(n.receiver_name) + "</div>" : "") + "</td>" +
+            (n.receiver_name ? '<div class="sub">' + esc(shortName(n.receiver_name)) + "</div>" : "") + "</td>" +
           '<td class="n">' + day(n.start) + " " + clock(n.start) + "</td>" +
           '<td class="n">' + clock(n.end) + "</td>" +
           '<td class="n">' + dur(n.duration_sec) + "</td>" +
@@ -1099,9 +1517,9 @@
       });
     }
 
-    var view = "tree";
+    var view = "graph";
     var renderers = {
-      tree: renderTree, graph: renderGraph, timeline: renderTimeline, table: renderTable
+      graph: renderGraph, tree: renderTree, timeline: renderTimeline, table: renderTable
     };
 
     function applyFilter() {
@@ -1132,9 +1550,60 @@
     function render() {
       renderers[view]();
       applyFilter();
-      applyLineage();   // a selection survives switching views
+      applyHighlight();   // a selection survives switching views
       $(".x-expand").hidden = view !== "tree";
       $(".x-collapse").hidden = view !== "tree";
+      $(".x-reset").hidden = view !== "graph" || !Object.keys(moved).length;
+    }
+
+    /* Enlarge: whichever view is showing, filling the screen.
+     *
+     * A forest is wide and these views are cramped in a panel on a page. Real
+     * fullscreen where the browser grants it (the web UI's iframe is allowed
+     * it); a fixed overlay where it does not, which is the same thing minus
+     * the browser chrome and always available -- so the button never does
+     * nothing. Either way Esc comes back. */
+    var big = false;
+
+    function nativeFull() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    function setBig(on, native) {
+      big = on;
+      root.classList.toggle("big", on);
+      root.classList.toggle("overlay", on && !native);  // fullscreen already fills
+      var b = $(".x-big");
+      b.innerHTML = on ? ICON_SHRINK : ICON_ENLARGE;
+      b.setAttribute("aria-label", on ? "Back to normal size" : "Enlarge");
+      b.setAttribute("title", on
+        ? "Back to normal size (Esc)"
+        : "Fill the screen with whichever view is showing");
+      b.setAttribute("aria-pressed", String(on));
+    }
+
+    function toggleBig() {
+      if (big) {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (nativeFull() && exit) { try { exit.call(document); } catch (e) { /* ignore */ } }
+        setBig(false, false);
+        return;
+      }
+      // Enlarge NOW and ask for the screen at the same time, rather than
+      // waiting on the request to settle -- a button that does nothing for a
+      // moment reads as a button that did nothing.
+      setBig(true, true);
+      var fallback = function () { if (big) setBig(true, false); };
+      var ask = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (!ask) { fallback(); return; }
+      try {
+        var going = ask.call(root);
+        if (going && going.catch) going.catch(fallback);   // sandboxed, or refused
+        // Older fire-and-forget implementations report neither way.
+        setTimeout(function () { if (big && !nativeFull()) fallback(); }, 250);
+      } catch (e) {
+        fallback();
+      }
     }
 
     root.querySelectorAll(".tabs button").forEach(function (b) {
@@ -1150,6 +1619,22 @@
     $(".q").addEventListener("input", applyFilter);
     $(".x-expand").addEventListener("click", function () { setAll(false); });
     $(".x-collapse").addEventListener("click", function () { setAll(true); });
+    $(".x-reset").addEventListener("click", function () {
+      Object.keys(moved).forEach(function (k) { delete moved[k]; });
+      render();
+    });
+    $(".x-big").addEventListener("click", toggleBig);
+    // Leaving fullscreen by Esc or the browser's own control must not leave the
+    // button saying "Exit".
+    ["fullscreenchange", "webkitfullscreenchange"].forEach(function (name) {
+      document.addEventListener(name, function () {
+        if (big && !nativeFull()) setBig(false, false);
+      });
+    });
+    // The overlay fallback has no browser chrome to escape from, so give it Esc.
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && big && !nativeFull()) setBig(false, false);
+    });
 
     render();
   };

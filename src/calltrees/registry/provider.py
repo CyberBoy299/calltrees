@@ -16,6 +16,15 @@ from calltrees import FieldMap, SourceConfig
 __all__ = ["CdrProvider", "PrefixRouteConfig"]
 
 
+def _shown(names: tuple[str, ...]) -> str | list[str]:
+    """A field for display: the key, or the list of keys when it has fallbacks.
+
+    One key stays a plain string so nothing downstream has to special-case the
+    ordinary provider just because fallbacks exist for the awkward ones.
+    """
+    return names[0] if len(names) == 1 else list(names)
+
+
 @dataclass(frozen=True)
 class PrefixRouteConfig:
     """One endpoint of a routed provider, and the prefixes it serves.
@@ -49,13 +58,9 @@ class CdrProvider:
             "name": self.name,
             "description": self.description,
             "fields": {
-                "call_id": self.fields.call_id,
-                "caller": self.fields.caller,
-                "receiver": self.fields.receiver,
-                "caller_name": self.fields.caller_name,
-                "receiver_name": self.fields.receiver_name,
-                "start": self.fields.start,
-                "end": self.fields.end,
+                name: _shown(getattr(self.fields, name))
+                for name in ("call_id", "caller", "receiver",
+                             "caller_name", "receiver_name", "start", "end")
             },
         }
         if self.is_routed:

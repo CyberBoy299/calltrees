@@ -8,20 +8,22 @@ results merge back into one `{number: calls}` map. Every child keeps its own
 cache and rate limiter, exactly as if it were queried on its own.
 
 The builder cannot tell this apart from any other CallSource -- routing is
-entirely contained here.
+entirely contained here, including what to do about a number no endpoint
+serves: report it and leave it unexpanded. See RoutingCallSource.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ..domain import Call, Lookup
-from ..errors import SourceError
 from .protocol import CallSource
 from .stats import SourceStats
 
 __all__ = ["PrefixRoute", "RoutingCallSource"]
+
+Progress = Callable[[str], None]
 
 
 @dataclass(frozen=True)
@@ -35,14 +37,29 @@ class PrefixRoute:
 class RoutingCallSource:
     """Dispatches numbers to child sources by longest-matching prefix.
 
-    `default` catches numbers that match no prefix; without one, an unmatched
-    number fails the build loudly rather than leaving a silent hole in the tree.
+    `default` catches numbers that match no prefix. Without one, an unroutable
+    number is REPORTED AND SKIPPED rather than failing the build: there is no
+    endpoint that could answer for it, so there is nothing to ask, and a
+    foreign number turning up two hops out is a normal thing for a real cascade
+    to do -- not a reason to throw away everything already found. The number
+    still appears as a party on the call that reached it; it is simply not
+    expanded any further.
+
+    Skipped numbers are named through `progress`, once each, and counted in
+    `unroutable` -- the one thing that must not happen is a hole nobody
+    mentions.
     """
 
     def __init__(
-        self, routes: Sequence[PrefixRoute], default: CallSource | None = None
+        self,
+        routes: Sequence[PrefixRoute],
+        default: CallSource | None = None,
+        progress: Progress | None = None,
     ):
         self._default = default
+        self._say = progress or (lambda message: None)
+        # A dict, not a set, so "the order first seen" is actually true.
+        self._unroutable: dict[str, None] = {}
         # Flatten to (prefix, source) and try longest prefixes first, so a more
         # specific route ("+1555") wins over a broader one ("+1").
         self._table: list[tuple[str, CallSource]] = sorted(
@@ -69,6 +86,11 @@ class RoutingCallSource:
                 total.merge(child)
         return total
 
+    @property
+    def unroutable(self) -> tuple[str, ...]:
+        """Every number skipped for want of a route, in the order first seen."""
+        return tuple(self._unroutable)
+
     def _match(self, number: str) -> CallSource | None:
         for prefix, source in self._table:
             if number.startswith(prefix):
@@ -91,11 +113,17 @@ class RoutingCallSource:
             else:
                 by_source.setdefault(source, []).append(number)
 
-        if unmatched:
-            sample = ", ".join(unmatched[:3])
-            raise SourceError(
-                f"{len(unmatched)} number(s) match no prefix route (e.g. {sample}); "
-                "add a matching prefix or a default route"
+        # No endpoint owns these prefixes, so there is nothing to ask. Say so
+        # and carry on -- but only the first time each is seen, or a number
+        # that reappears every layer would fill the log with the same line.
+        fresh = [n for n in unmatched if n not in self._unroutable]
+        if fresh:
+            self._unroutable.update(dict.fromkeys(fresh))
+            shown = ", ".join(fresh[:3])
+            more = f" and {len(fresh) - 3} more" if len(fresh) > 3 else ""
+            self._say(
+                f"no prefix route for {len(fresh)} number(s): {shown}{more} "
+                f"-- not queried, so they are not expanded further"
             )
 
         result: dict[str, list[Call]] = {}

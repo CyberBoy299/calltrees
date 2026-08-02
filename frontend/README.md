@@ -32,16 +32,22 @@ App.jsx                 state lives here and flows down; no store, no router
     ProviderPicker.jsx  which configured CDR provider, + field-mapping overrides
     ParamsForm.jsx      the analysis parameters (names match the library's)
     BuildStatus.jsx     status, progress lines, metric tiles
-    ResultView.jsx      format switcher, download, and the interactive viewer
+    ResultView.jsx      the interactive viewer, and downloading it
 ```
 
 Two decisions worth knowing:
 
 **The visualization is not reimplemented here.** The backend already renders a
-self-contained interactive page — collapsible tree, timeline, sortable table —
-from the library's own viewer, which the CLI also uses.
+self-contained interactive page — graph, collapsible tree, timeline, sortable
+table — from the library's own viewer, which the CLI also uses.
 `ResultView` fetches that HTML and puts it in a sandboxed `<iframe srcDoc>`, so
 there is one renderer, not two that can drift.
+
+**That page is the only view here.** The other formats (`tree`, `unicode`,
+`json`, `csv`, `dot`) are still served by `?format=` for scripts and pipelines,
+but showing them as panes of text was a worse way to read a forest than the page
+that has all four views in it. The frame is tall on purpose: the viewer scrolls
+inside itself and its own toolbar sticks to the top of that scroll.
 
 **Results are fetched, not linked.** The API key travels in a header, which a
 plain `<iframe src>` could not send, so the result is fetched as text first.

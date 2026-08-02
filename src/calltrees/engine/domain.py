@@ -13,7 +13,8 @@ from enum import StrEnum
 from typing import Any
 
 __all__ = [
-    "Lookup", "FieldMap", "Call", "TreeNode", "Tree", "TreeParams",
+    "Lookup", "FieldMap", "FieldSpec", "field_label",
+    "Call", "TreeNode", "Tree", "TreeParams",
     "DEFAULT_MAX_CALL_DURATION",
 ]
 
@@ -34,11 +35,40 @@ class Lookup(StrEnum):
         return cls.TO if is_tree_up else cls.FROM
 
 
+FieldSpec = str | Sequence[str]
+
+
+def _spec(value: FieldSpec) -> tuple[str, ...]:
+    """One key, or several to try in order, normalised to a tuple."""
+    names = (value,) if isinstance(value, str) else tuple(str(name) for name in value)
+    names = tuple(name for name in names if name)
+    if not names:
+        raise ValueError("a field needs at least one key name")
+    return names
+
+
+def field_label(names: Sequence[str]) -> str:
+    """How a field is named in a message: `caller`, or `a_number|calling_party`."""
+    return "|".join(names)
+
+
 @dataclass(frozen=True)
 class FieldMap:
     """Maps internal names onto the keys present in your JSON records.
 
     Adjust this to match your data rather than reshaping the data to match us.
+
+    Every field may name ONE key or a LIST of candidate keys, tried in order
+    until one the record actually carries is found:
+
+        FieldMap(caller=["calling_party", "a_number", "msisdn_a"])
+
+    which is how one mapping covers a provider whose rows are not uniform --
+    an endpoint that renamed a column, a feed that merged two historical
+    formats. A key present but null counts as absent, because the provider that
+    returns every column and nulls the ones it has no value for is exactly the
+    case fallbacks exist for. Whatever you pass, the attributes read back as
+    tuples.
 
     caller_name/receiver_name are OPTIONAL display labels the source may carry
     alongside the numbers (a subscriber's full name, say). They never take part
@@ -46,16 +76,33 @@ class FieldMap:
     rejected; the name is simply left blank.
     """
 
-    call_id: str = "call_id"
-    caller: str = "caller"
-    receiver: str = "receiver"
-    start: str = "start_time"
-    end: str = "end_time"
-    caller_name: str = "caller_name"
-    receiver_name: str = "receiver_name"
+    call_id: FieldSpec = "call_id"
+    caller: FieldSpec = "caller"
+    receiver: FieldSpec = "receiver"
+    start: FieldSpec = "start_time"
+    end: FieldSpec = "end_time"
+    caller_name: FieldSpec = "caller_name"
+    receiver_name: FieldSpec = "receiver_name"
 
-    def required(self) -> tuple[str, ...]:
-        return (self.caller, self.receiver, self.start, self.end)
+    NAMES = ("call_id", "caller", "receiver", "start", "end",
+             "caller_name", "receiver_name")
+
+    def __post_init__(self) -> None:
+        # Normalise once, here, so every reader sees tuples and no other module
+        # has to care whether it was given a string or a list.
+        for name in self.NAMES:
+            object.__setattr__(self, name, _spec(getattr(self, name)))
+
+    def required(self) -> tuple[tuple[str, ...], ...]:
+        """The fields a record cannot be read without, each as its candidates.
+
+        Re-normalised rather than trusting __post_init__ to have run, which
+        also spares every caller a cast.
+        """
+        return tuple(
+            _spec(names)
+            for names in (self.caller, self.receiver, self.start, self.end)
+        )
 
 
 @dataclass(frozen=True, order=True)

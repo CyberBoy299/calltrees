@@ -122,6 +122,12 @@ tune the batching and pacing to each provider's rate limit:
 live in the file. Adding or re-pointing a provider is a config edit plus a
 restart.
 
+Any field may name **one key or a list of keys** tried in order —
+`"caller": ["calling_party", "a_number"]` — which covers a provider whose rows
+are not uniform without a second registry entry per shape. A key present but
+null counts as absent, so a feed that returns every column and nulls the empty
+ones still falls through to the next name.
+
 `fields` may also map the optional `caller_name` / `receiver_name` — the
 subscribers' full names, when your provider returns them. They show up in every
 output (text, CSV, DOT, the HTML views and tooltips) next to the numbers, and
@@ -140,8 +146,10 @@ If one database is reached through several endpoints **partitioned by phone
 prefix** (endpoint A for `+1…`, endpoint B for the rest), give the provider
 `routes` instead of a `source` — each route names its `prefixes` and `source`,
 sharing one `fields` mapping. A single build then routes each number to its
-endpoint as the tree crosses prefixes. See "One provider, partitioned by
-prefix" in `docs/service.md`.
+endpoint as the tree crosses prefixes. A number matching no route is reported
+in the build's progress and left unexpanded rather than failing the build — a
+foreign number two hops out is a normal thing for a cascade to do. See "One
+provider, partitioned by prefix" in `docs/service.md`.
 
 When a provider rejects a request, the job fails with the provider's own
 explanation (its response body, not just the status line). Logs are structured
@@ -335,7 +343,9 @@ Fetch a finished build as `?format=` on the result endpoint — `tree` (default)
 `unicode`, `json`, `csv`, `dot`, or `html`.
 
 - **html** — interactive, four views over the same forest. One file, no external
-  requests. This is what the web UI embeds.
+  requests. This is what the web UI shows, and the only view it shows: the other
+  formats are for scripts and pipelines, and were a worse way to read a forest
+  than the page that already has all four views in it.
 - **csv** — one row per call with a `parent_call_id`, plus `repeat_index` /
   `repeat_count` and `also_links_to`, for pivoting in a spreadsheet.
 - **dot** — Graphviz, if you want to lay the forest out properly. One cluster
@@ -345,14 +355,19 @@ Fetch a finished build as `?format=` on the result endpoint — `tree` (default)
 
 | View | For |
 |---|---|
+| **Graph** *(opens here)* | The social picture, on a canvas you can rearrange: **each node is a number/person, each edge is a call**, arrow from caller to receiver. Because edges are calls rather than parent-child links, this is the view that shows the data as it is — a call several parents reached is one edge, drawn once. Repeated calls between the same pair join into one edge tagged `×N`; edges carry the gap to their parent call; every tree is its own subgraph (unrelated trees never fuse through a shared number) captioned with when it started, how long it lasted and how many root calls it began with. **Drag any number** to pull it clear of its neighbours — edges follow, the arrangement survives switching views, and *Reset layout* puts everything back. Drag the background to pan; click it to put everything down. |
 | **Tree** | Exact detail, one call per line — and never the same line twice. Collapsible; collapsed parents show how many calls and how many layers are folded underneath. A pair that spoke more than once is tagged `×2/3`; a call another parent also links to is named as `↳ also links to #id`, clickable through to where it sits. |
-| **Graph** | The social picture: **each node is a number/person, each edge is a call**, arrow from caller to receiver. Because edges are calls rather than parent-child links, this is the view that shows the data as it is — a call several parents reached is one edge, drawn once. Repeated calls between the same pair join into one edge tagged `×N`; edges carry the gap to their parent call; every tree is its own subgraph (unrelated trees never fuse through a shared number) captioned with when it started, how long it lasted and how many root calls it began with. |
 | **Timeline** | When each call happened, against a shared axis. |
 | **Table** | Every call as sortable rows, including the gap column. |
 
 Names travel with the numbers: when a provider maps `caller_name` /
 `receiver_name`, every view shows the person next to (never instead of) the
-number, and search matches names too. Durations everywhere pick the unit that
+number, and search matches names too. Long ones are shown as their **first few
+words** with an ellipsis — one full legal name is enough to push the timestamp
+off a tree row — and **hovering brings back the whole name** in the tooltip
+that every view already pops. Nothing is lost by it: search still matches the
+full name, and `text`, `csv`, `json` and `dot` output is untouched, since none
+of them has a hover to recover it from. Durations everywhere pick the unit that
 fits — seconds, `2m 5s`, `2h 12m`, `1d 1h`.
 
 Two things run through all four:
@@ -362,9 +377,21 @@ Two things run through all four:
   rows, on graph edges, and as a table column. **Overlaps are labelled, not
   hidden**: a negative gap means the calls were concurrent, which links on
   purpose and is usually the interesting case.
-- **Lineage** — click any call, in any view, to trace the chain of hops back to
-  the seed. The selection survives switching views, and the chain is listed with
-  the gap at every hop.
+- **Selection** — two questions, two answers, and a selection survives switching
+  views either way:
+  - **Click a number** (in the graph) to ask *how did this reach the seed?* Every
+    call on a path between the two lights up, and the chain is listed with the gap
+    at every hop. Confined to the tree you clicked in — the same number in another
+    tree is a different episode and stays dim.
+  - **Click a call**, in any view, to ask *what else did these two say to each
+    other?* Every call between the same pair lights up, across every tree — the
+    run the `×N` edge badge counts — in either direction, because A calling B and
+    B calling A is one relationship.
+
+- **Enlarge** — one button fills the screen with whichever view is showing, so a
+  wide forest is not read through a panel on a page. Real fullscreen where the
+  browser grants it, an overlay filling the frame where it does not, `Esc` back
+  either way.
 
 The header carries a **calls-per-layer profile** and a **width** tile — the widest
 tier of any single tree, the same measure `minimal_tree_width` filters on.

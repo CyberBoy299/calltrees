@@ -149,9 +149,19 @@ and its own rate limiter.
 - Prefixes are matched against the normalised number (`+` and digits), **longest
   match wins**, so `+1555` can override a broader `+1`.
 - A prefix may appear in only one route (disjoint partitions).
-- A number matching no prefix **fails the build loudly** — a number you can't
-  look up would otherwise be a silent hole in the tree. To accept the rest into
-  one endpoint instead, mark a route `"default": true` (no `prefixes` needed).
+- A number matching no prefix is **reported and skipped**, not fatal. There is
+  no endpoint that could answer for it, so nothing is queried and it is not
+  expanded any further; the call that reached it stays in the tree, and the
+  build's progress names it once:
+
+  ```
+  no prefix route for 1 number(s): +445550100001 -- not queried, so they are
+  not expanded further
+  ```
+
+  A foreign number two hops out is a normal thing for a real cascade to do, and
+  throwing away everything already found over it helps nobody. To send those
+  somewhere instead, mark a route `"default": true` (no `prefixes` needed).
 - A routed provider has no single `source`; use `routes`, not both.
 
 ## Logs
@@ -273,6 +283,23 @@ A build names its data in exactly one of three ways:
 `phone_numbers_exclude`, `is_tree_up`, `max_layers`, `minimal_call_length`,
 `fan_out_limit`, `minimal_tree_layers`, `minimal_tree_width`. An optional
 `fields` object overrides the provider's mapping for one request.
+
+Any field may name **one key or a list of keys**, tried in order until one the
+row actually carries is found:
+
+```json
+"fields": {
+  "caller":   ["calling_party", "a_number"],
+  "receiver": ["called_party", "b_number"]
+}
+```
+
+which is how one mapping covers a provider whose rows are not uniform — an
+endpoint that renamed a column, a feed that merged two historical formats —
+without a second registry entry per shape. A key that is **present but null
+counts as absent**, so a provider that returns every column and nulls the ones
+it has no value for still falls through to the next name. A row carrying none
+of the candidates is rejected and reported, naming every key that was tried.
 
 `minimal_tree_layers` and `minimal_tree_width` discard whole trees once the
 forest is built, keeping only those at least that many expansion steps deep and

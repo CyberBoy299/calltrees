@@ -81,15 +81,20 @@ class BuildParams(BaseModel):
 
 
 class FieldMapModel(BaseModel):
-    """Which JSON keys hold each field, when they differ from a preset."""
+    """Which JSON keys hold each field, when they differ from a preset.
 
-    call_id: str | None = None
-    caller: str | None = None
-    receiver: str | None = None
-    start: str | None = None
-    end: str | None = None
+    A field may be one key or a list of candidate keys tried in order, for a
+    provider whose rows are not uniform: `{"caller": ["calling_party",
+    "a_number"]}` reads whichever of the two a given row actually carries.
+    """
 
-    def overrides(self) -> dict[str, str]:
+    call_id: str | list[str] | None = None
+    caller: str | list[str] | None = None
+    receiver: str | list[str] | None = None
+    start: str | list[str] | None = None
+    end: str | list[str] | None = None
+
+    def overrides(self) -> dict[str, str | list[str]]:
         return {k: v for k, v in self.model_dump().items() if v}
 
 

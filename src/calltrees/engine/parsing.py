@@ -7,17 +7,36 @@ responses, and tests, without any of them needing a filesystem.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .domain import Call, FieldMap
+from .domain import Call, FieldMap, field_label
 from .errors import RecordError
 
 __all__ = ["to_epoch", "normalize_number", "parse_record", "parse_records",
            "ParseReport", "iter_records", "load_calls"]
+
+_MISSING = object()
+
+
+def _lookup(record: dict[str, Any], names: Sequence[str]) -> Any:
+    """The value under the first of `names` the record actually carries.
+
+    Present-but-null counts as absent. A provider that returns every column and
+    leaves the ones it has no value for as null is the whole reason a field can
+    name several keys; stopping at the first name because it technically exists
+    would defeat that.
+
+    Returns the _MISSING sentinel rather than None, so "the field is not there"
+    stays distinguishable from "the field is there and empty".
+    """
+    for name in names:
+        if record.get(name) is not None:
+            return record[name]
+    return _MISSING
 
 
 def to_epoch(value: Any) -> float:
@@ -62,16 +81,29 @@ def parse_record(
     if not isinstance(record, dict):
         raise RecordError("record is not an object", index=index)
 
-    missing = [key for key in fields.required() if key not in record]
+    found = [_lookup(record, names) for names in fields.required()]
+    missing = [
+        field_label(names)
+        for names, value in zip(fields.required(), found, strict=True)
+        if value is _MISSING
+    ]
     if missing:
         raise RecordError(f"missing field(s): {', '.join(missing)}", index=index)
+    caller, receiver, raw_start, raw_end = found
 
-    call_id = str(record.get(fields.call_id, index if index is not None else ""))
+    identifier = _lookup(record, fields.call_id)
+    call_id = str(
+        identifier if identifier is not _MISSING
+        else (index if index is not None else "")
+    )
     try:
-        start = to_epoch(record[fields.start])
-        end = to_epoch(record[fields.end])
+        start = to_epoch(raw_start)
+        end = to_epoch(raw_end)
     except RecordError as exc:
-        raise RecordError(exc.message, index=index, call_id=call_id) from None
+        # The message quotes the value, which differs on every row; the KIND
+        # is what a summary should count.
+        raise RecordError(exc.message, index=index, call_id=call_id,
+                          kind="unreadable timestamp") from None
 
     if end < start:
         raise RecordError("end_time precedes start_time", index=index, call_id=call_id)
@@ -80,18 +112,18 @@ def parse_record(
         start=start,
         end=end,
         call_id=call_id,
-        caller=normalize_number(record[fields.caller]),
-        receiver=normalize_number(record[fields.receiver]),
+        caller=normalize_number(caller),
+        receiver=normalize_number(receiver),
         # Optional display labels: absent is fine, and they are NOT run through
         # normalize_number -- a name is not a phone number.
-        caller_name=_optional_text(record.get(fields.caller_name)),
-        receiver_name=_optional_text(record.get(fields.receiver_name)),
+        caller_name=_optional_text(_lookup(record, fields.caller_name)),
+        receiver_name=_optional_text(_lookup(record, fields.receiver_name)),
     )
 
 
 def _optional_text(value: Any) -> str:
     """A trimmed string, or '' when the field is absent or null."""
-    return "" if value is None else str(value).strip()
+    return "" if value is None or value is _MISSING else str(value).strip()
 
 
 @dataclass
@@ -109,6 +141,27 @@ class ParseReport:
     @property
     def read(self) -> int:
         return len(self.calls) + len(self.errors) + self.too_short
+
+    def reasons(self) -> list[tuple[str, int]]:
+        """Rejections grouped by cause, commonest first.
+
+        Naming one bad row out of a hundred says nothing about the other
+        ninety-nine, and a batch normally fails for several different reasons
+        at once -- which ones, and in what proportion, is the whole question
+        when you are working out whether it is your field mapping or their
+        data.
+        """
+        counted: dict[str, int] = {}
+        for error in self.errors:
+            counted[error.kind] = counted.get(error.kind, 0) + 1
+        return sorted(counted.items(), key=lambda pair: (-pair[1], pair[0]))
+
+    def why(self, top: int = 3) -> str:
+        """The rejection reasons as one line: `100x missing field(s): A; 25x ...`."""
+        reasons = self.reasons()
+        shown = "; ".join(f"{count}x {kind}" for kind, count in reasons[:top])
+        rest = len(reasons) - top
+        return f"{shown} (+{rest} other kind(s))" if rest > 0 else shown
 
     def summary(self) -> str:
         bits = [f"{self.read} read", f"{len(self.calls)} usable"]

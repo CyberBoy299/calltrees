@@ -195,6 +195,41 @@ def test_build_from_inline_records(client: TestClient, records):
     assert view["summary"]["calls"] == 8
 
 
+def test_field_fallbacks_read_rows_of_two_shapes(client: TestClient):
+    """One mapping, a feed that renamed its columns partway through.
+
+    Half these rows use the old key names and half the new ones. Listing both
+    per field is what lets a single build read the lot -- otherwise it takes
+    two registry entries and two builds to see one cascade.
+    """
+    old = {"id": "c1", "calling_party": "+15550100002", "called_party": "+15550100001",
+           "connect_time": "2026-07-20T12:00:00Z", "disconnect_time": "2026-07-20T12:02:00Z"}
+    new = {"cdr_ref": "c2", "a_number": "+15550100004", "b_number": "+15550100002",
+           "start_ts": "2026-07-20T11:50:00Z", "end_ts": "2026-07-20T11:56:00Z"}
+
+    view = run_to_completion(client, {
+        "records": [old, new],
+        "fields": {
+            "call_id": ["id", "cdr_ref"],
+            "caller": ["calling_party", "a_number"],
+            "receiver": ["called_party", "b_number"],
+            "start": ["connect_time", "start_ts"],
+            "end": ["disconnect_time", "end_ts"],
+        },
+        "params": PARAMS,
+    })
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["calls"] == 2        # both shapes read, and they linked
+    assert view["summary"]["depth"] == 2
+
+
+def test_a_single_key_mapping_is_unaffected(client: TestClient):
+    """The ordinary provider must not have to know fallbacks exist."""
+    view = run_to_completion(client, {"provider": "renamed", "params": PARAMS})
+    assert view["status"] == "done", view["error"]
+    assert view["summary"]["calls"] == 8
+
+
 def test_minimum_width_filters_the_bare_chain(client: TestClient):
     """Widened, the search finds the cascade and d003 alone; only one has width."""
     view = run_to_completion(

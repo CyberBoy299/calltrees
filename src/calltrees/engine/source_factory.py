@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 from .config import AppConfig
 from .errors import ConfigError
-from .parsing import load_calls
+from .parsing import ParseReport, load_calls
 from .sources import (
     AdaptiveLimiter,
     CallSource,
@@ -20,9 +20,24 @@ from .sources import (
     http_json_fetcher,
 )
 
-__all__ = ["make_source"]
+__all__ = ["make_source", "say_rejections"]
 
 Progress = Callable[[str], None]
+
+
+def say_rejections(say: Progress, report: ParseReport) -> None:
+    """Report rejected rows by CAUSE, then a couple of rows as examples.
+
+    The counts are the useful part: which reason accounts for most of them
+    tells you whether to fix the mapping or ask the provider about its data.
+    The examples come after, and are labelled as examples, so nobody reads one
+    named row as the extent of the problem.
+    """
+    if not report.errors:
+        return
+    say(f"  {len(report.errors)} rejected -- {report.why()}")
+    for error in report.errors[:3]:
+        say(f"    e.g. {error}")
 
 
 def make_source(
@@ -49,10 +64,7 @@ def make_source(
             raise ConfigError("source type 'file' needs a 'path'")
         report = load_calls(path, config.fields, config.params.minimal_call_length)
         say(f"loaded {config.source.path}: {report.summary()}")
-        for error in report.errors[:5]:
-            say(f"  rejected: {error}")
-        if len(report.errors) > 5:
-            say(f"  ... and {len(report.errors) - 5} more")
+        say_rejections(say, report)
         return LocalCallSource(report.calls)
 
     source = config.source

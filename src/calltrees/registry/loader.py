@@ -78,8 +78,10 @@ class CatalogLoader:
             )
 
         try:
-            fields = FieldMap(**raw.get("fields", {}))
-        except TypeError as exc:
+            # A field may name one key or a list of candidates tried in order,
+            # so the value is passed through as given and FieldMap normalises it.
+            fields = FieldMap(**self._expand(raw.get("fields", {})))
+        except (TypeError, ValueError) as exc:
             raise ConfigError(f"provider {name!r} has a bad 'fields': {exc}") from None
         description = str(raw.get("description", ""))
 

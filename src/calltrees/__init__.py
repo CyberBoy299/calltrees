@@ -53,7 +53,7 @@ from .engine.parsing import (
     parse_records,
     to_epoch,
 )
-from .engine.source_factory import make_source
+from .engine.source_factory import make_source, say_rejections
 from .engine.sources import (
     AdaptiveLimiter,
     CallSource,
@@ -78,6 +78,7 @@ __all__ = [
     # sources
     "CallSource", "LocalCallSource", "RemoteCallSource", "RoutingCallSource",
     "PrefixRoute", "AdaptiveLimiter", "http_json_fetcher", "make_source",
+    "say_rejections",
     # metrics
     "measure", "ForestMetrics",
     # config

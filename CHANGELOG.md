@@ -6,6 +6,72 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Changed
+- **Rejected rows are reported by cause, with counts**, instead of the total
+  followed by one named row. `140 record(s) rejected: record 4: missing
+  field(s): B_PHONE_NUMBER` read as "one row is bad" when it meant "140 are,
+  here is one of them" — and said nothing about the other 139, which routinely
+  fail for different reasons. Now:
+  `140 of 144 record(s) rejected -- 100x missing field(s): B_PHONE_NUMBER;
+  25x unreadable timestamp; 15x end_time precedes start_time`. `RecordError`
+  gained a `kind` (the message minus any quoted value, so 25 different bad
+  timestamps count as one reason), and `ParseReport` gained `reasons()` and
+  `why()`.
+- **Long display names are shortened in the HTML views** to their first three
+  words (clamped at 24 characters, so one enormous word is cut mid-word rather
+  than not at all), with the full name in the tooltip every view already shows
+  on hover. Search still matches the full name, and `text` / `csv` / `json` /
+  `dot` output is unchanged — none of them has a hover to recover it from.
+  Graph node boxes widened from 150px to 176px so three words actually fit;
+  the timeline's label column widens only when there are names to show.
+- **A number no prefix route serves no longer fails the build.** There is no
+  endpoint that could answer for it, so nothing is queried and it is not
+  expanded further; the call that reached it stays in the tree, and the build's
+  progress names it once (`no prefix route for 1 number(s): …`). A foreign
+  number two hops out is a normal thing for a real cascade to do, and losing
+  everything already found over it helped nobody. `RoutingCallSource` takes a
+  `progress` callback and exposes `unroutable`; a `"default": true` route still
+  catches those numbers instead if you have somewhere to send them.
+- **The web UI shows the HTML view only.** The `tree` / `unicode` / `json` /
+  `csv` / `dot` format buttons are gone: they were a worse way to read a forest
+  than the page that already has all four views in it. `?format=` still serves
+  every one of them for scripts and pipelines; Download now hands you the
+  self-contained HTML page.
+- **HTML viewer**
+  - **Graph is the first tab and the default view** — who called whom is the
+    question people arrive with, and the diagram answers it before the indented
+    list does.
+  - **The toolbar sticks to the top** while you scroll a long forest, so the
+    tabs, the filter and the view buttons stay reachable.
+  - **The graph is a canvas.** Its own scrolling surface: drag the background to
+    pan around a forest wider than the frame, and click the background to clear
+    the selection. Panning never turns into a text selection: the press is
+    cancelled, nothing inside is selectable while the pan runs, and a selection
+    made beforehand is dropped rather than dragged out across the diagram. It is not drawn any differently for it — a texture behind a
+    diagram competes with the diagram.
+  - **The selection strip is a fixed height and never resizes**, whether or not
+    anything is selected and whatever it is showing — it says what to click when
+    idle, keeps the Clear button in the DOM (invisible) so the tallest child
+    never varies, and scrolls a long chain sideways rather than wrapping it onto
+    a second line. It used to appear on click, which shoved every view down by
+    its height at exactly the moment you had aimed at something.
+  - **Enlarge** — one icon button fills the screen with whichever view is showing.
+    Real fullscreen where the browser grants it (the web UI's iframe now asks
+    for it), an overlay filling the frame where it does not, `Esc` back either
+    way — so the button never does nothing.
+  - **Numbers in the graph can be dragged.** Only the edges touching the moved
+    number are recomputed; the arrangement is remembered per number per tree, so
+    it survives switching views and filtering, and a *Reset layout* button puts
+    everything back. A drag is not a click — 3px of movement is the line.
+  - **Selection now asks two different questions.** Clicking a **number** traces
+    it back to the seed, lighting every call on a path between the two and only
+    inside the tree you clicked in — the same number in another tree stays dim.
+    Clicking a **call** lights every call between that pair across every tree, in
+    either direction, which is the run the `×N` badge counts. Clicking a call no
+    longer draws the path back to the seed; clicking a number does that instead.
+    A number highlights on the *press*, not on the release, and keeps its
+    highlight if the press turns into a drag — the two gestures are resolved
+    from the same pointer sequence rather than through a `click` listener, which
+    `preventDefault()` on `pointerdown` would have suppressed.
 - **A call now appears in exactly one tree, exactly once** (per seed). Reading
   the same event twice costs more than missing it, so three things changed
   together, none of which discards data:
@@ -33,6 +99,17 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   nonzero. DOT output now wraps each tree in its own cluster.
 
 ### Added
+- **Field mappings may name several keys per field**, tried in order until one
+  the row actually carries is found: `"caller": ["calling_party", "a_number"]`.
+  One mapping then covers a provider whose rows are not uniform — an endpoint
+  that renamed a column, a feed that merged two historical formats — without a
+  second registry entry per shape. A key present but null counts as absent (the
+  provider that returns every column and nulls the empty ones is the case this
+  exists for), and a row carrying none of the candidates is rejected naming
+  every key tried. Works in `providers.json`, in a request's `fields` override,
+  and in `FieldMap` directly; `FieldMap` attributes now read back as tuples,
+  and `GET /api/providers` shows a list for a field with fallbacks and a plain
+  string for one without.
 - **Graph view** in the HTML output: a node-link diagram where **each node is a
   number/person and each edge is a call**, arrow from caller to receiver.
   Repeated calls between the same pair bundle into one edge tagged `×N` (run

@@ -64,12 +64,15 @@ export default function ProviderPicker({
               Which key in this provider&rsquo;s rows holds each field. Change one
               only for this run; leave blank to use the provider&rsquo;s own.
             </p>
+            {/* A field may name several keys, tried in order, for a provider
+                whose rows are not uniform. Show them all, or the placeholder
+                would claim the provider reads a key it might never look at. */}
             {Object.entries(selected.fields).map(([field, key]) => (
               <label className="field" key={field}>
                 <span>{field}</span>
                 <input
                   type="text"
-                  placeholder={key}
+                  placeholder={Array.isArray(key) ? key.join(' or ') : key}
                   value={overrides[field] ?? ''}
                   onChange={(event) => setOverride(field, event.target.value)}
                   disabled={disabled}
