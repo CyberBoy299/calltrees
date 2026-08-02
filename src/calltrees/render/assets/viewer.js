@@ -5,11 +5,20 @@
  *
  *   renderViewer(data, rootElement)
  *
- * data = { meta: {...}, forests: [ { seed, trees: [node] } ] }
+ * data = { meta: {...}, forests: [ { seed, trees: [tree] } ] }
+ * tree = { roots: [node], root_count, calls, layers, width, cross_links }
  * node = { call_id, caller, receiver, caller_name, receiver_name,
- *          start, end, duration_sec, layer, children }
+ *          start, end, duration_sec, layer, children,
+ *          also_links_to, repeat_index, repeat_count }
  * caller_name/receiver_name are optional display labels; "" when the source
  * did not supply them. start/end are epoch seconds.
+ *
+ * A tree may hold SEVERAL roots: root calls within the linking window of one
+ * another are one episode. Within a seed a call appears exactly once, so
+ * `children` is a spanning tree and `also_links_to` names the calls a node
+ * also links to that are already in the tree. The graph view draws calls as
+ * edges between numbers, so it shows those links as they really are; the
+ * indented views can only place a call once and note the rest.
  */
 (function () {
   "use strict";
@@ -182,6 +191,26 @@
     border:1px solid var(--border); border-radius:999px; padding:0 7px;
     font-variant-numeric:tabular-nums; white-space:nowrap; }
 
+  /* -- saying "again", without showing anything twice -------------------
+   * .rep marks one call in a run between the same pair; .xlink names a call
+   * that is in this tree already. Both are quieter than .trunc on purpose:
+   * they report structure, not a limit that lost you data. */
+  .viz-root .rep { font-size:10.5px; font-weight:600; color:var(--text-secondary);
+    background:var(--plane); border:1px solid var(--baseline); border-radius:999px;
+    padding:0 7px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .viz-root .xlink { display:flex; align-items:center; gap:4px; flex-wrap:wrap;
+    font-size:11.5px; color:var(--muted); padding:2px 8px 2px 22px; }
+  .viz-root .xchip { font:inherit; font-weight:600; color:var(--text-secondary);
+    background:var(--plane); border:1px dashed var(--baseline); border-radius:999px;
+    padding:0 8px; cursor:pointer; font-variant-numeric:tabular-nums; }
+  .viz-root .xchip:hover { background:var(--hit); color:var(--text-primary); }
+
+  /* -- one tree's caption, above its roots -- */
+  .viz-root .tcap { font-size:11px; color:var(--muted); margin:12px 0 2px;
+    padding-bottom:4px; border-bottom:1px solid var(--grid);
+    text-transform:uppercase; letter-spacing:.04em; }
+  .viz-root .tcap b { color:var(--text-secondary); }
+
   /* -- lineage: the chain from a call back to the seed -- */
   .viz-root .node.anc, .viz-root .trow.anc, .viz-root tr.anc { background:var(--hit); }
   .viz-root .node.sel, .viz-root .trow.sel, .viz-root tr.sel {
@@ -270,6 +299,14 @@
   function subDepth(n) {
     return 1 + n.children.reduce(function (a, c) { return Math.max(a, subDepth(c)); }, 0);
   }
+  /* Every node of a tree, across all of its roots. */
+  function treeNodes(t) {
+    var out = [];
+    t.roots.forEach(function (r) {
+      (function walk(n) { out.push(n); n.children.forEach(walk); })(r);
+    });
+    return out;
+  }
 
   /* The gap the linking rule tests: seconds between a parent call and a child
    * that extends it. Negative means the two calls overlapped -- allowed on
@@ -298,14 +335,14 @@
   /* Widest tier of ONE tree -- the same measure minimal_tree_width filters on.
    * Deliberately not the widest tier of the whole forest: two unrelated trees
    * that happen to share a layer are not one wide tree, and reporting them as
-   * such would not match what the filter did. */
-  function treeWidth(n) {
+   * such would not match what the filter did. Counted across every root, so
+   * an episode that began with several calls is wide at layer 0, which it is. */
+  function treeWidth(t) {
     var per = Object.create(null), max = 0;
-    (function walk(x) {
+    treeNodes(t).forEach(function (x) {
       per[x.layer] = (per[x.layer] || 0) + 1;
       if (per[x.layer] > max) max = per[x.layer];
-      x.children.forEach(walk);
-    })(n);
+    });
     return max;
   }
 
@@ -334,15 +371,18 @@
 
     // Every node gets a stable id and a link to its parent, so a call can be
     // traced back to the seed from whichever view you are looking at.
-    var flat = [], parentOf = Object.create(null);
+    var flat = [], parentOf = Object.create(null), byId = Object.create(null);
     data.forests.forEach(function (f) {
       f.trees.forEach(function (t) {
-        (function walk(n, parent) {
-          n.__vid = flat.length;
-          flat.push(n);
-          if (parent) parentOf[n.__vid] = parent;
-          n.children.forEach(function (c) { walk(c, n); });
-        })(t, null);
+        t.roots.forEach(function (r) {
+          (function walk(n, parent) {
+            n.__vid = flat.length;
+            flat.push(n);
+            byId[n.call_id] = n;
+            if (parent) parentOf[n.__vid] = parent;
+            n.children.forEach(function (c) { walk(c, n); });
+          })(r, null);
+        });
       });
     });
 
@@ -389,7 +429,8 @@
     var tiles = [
       ["calls", flat.length, "total calls across every tree in the result"],
       ["trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0),
-        "separate call trees found -- a wide time range surfaces several unrelated trees per seed"],
+        "separate episodes found -- root calls within the window of each other, " +
+        "or whose branches meet, count as one tree rather than several"],
       ["depth", flat.length ? maxLayer + 1 : 0,
         "deepest tree, in tiers of calls (max_layers + 1)"],
       ["numbers", Object.keys(numbers).length,
@@ -409,6 +450,15 @@
     if (truncated) tiles.push(["truncated", truncated, "nodes whose children were dropped by fan_out_limit"]);
     if (M.trees_filtered) {
       tiles.push(["filtered", M.trees_filtered, "trees dropped for being below the minimum layers or width"]);
+    }
+    if (M.roots_merged) {
+      tiles.push(["merged", M.roots_merged,
+        "root calls folded into a tree already growing, rather than starting one of their own"]);
+    }
+    if (M.cross_links) {
+      tiles.push(["cross links", M.cross_links,
+        "calls more than one parent links to. Each is kept once; the extra links are " +
+        "drawn in the graph and noted in the tree"]);
     }
     $(".stats").innerHTML = tiles.map(function (kv) {
       return '<div class="stat"' + (kv[2] ? ' title="' + esc(kv[2]) + '"' : "") + '>' +
@@ -444,6 +494,15 @@
       kv.push(["start", clock(n.start)], ["end", clock(n.end)],
               ["duration", dur(n.duration_sec)], ["layer", n.layer],
               ["call id", esc(n.call_id)]);
+      if (n.repeat_count > 1) {
+        kv.push(["this pair", "call " + n.repeat_index + " of " + n.repeat_count +
+                 " in this tree"]);
+      }
+      if (n.also_links_to && n.also_links_to.length) {
+        kv.push(["also links to", n.also_links_to.map(function (id) {
+          return "#" + esc(id);
+        }).join(", ")]);
+      }
       if (n.truncated) kv.push(["truncated", "fan-out limit reached"]);
       tipEl.innerHTML = "<b>" + esc(n.caller) + " → " + esc(n.receiver) + "</b>" +
         kv.map(function (kv) { return '<div class="r"><span>' + kv[0] + "</span><span>" + kv[1] + "</span></div>"; })
@@ -592,11 +651,62 @@
     function seedBlock(f, body) {
       var wrap = document.createElement("div");
       wrap.className = "seed";
-      var count = f.trees.reduce(function (a, t) { return a + countNodes(t); }, 0);
+      var count = f.trees.reduce(function (a, t) { return a + t.calls; }, 0);
+      var roots = f.trees.reduce(function (a, t) { return a + t.root_count; }, 0);
       wrap.innerHTML = '<div class="seed-h">' + esc(f.seed) + "</div>" +
-        '<div class="seed-s">' + f.trees.length + " tree(s) · " + count + " call(s)</div>";
+        '<div class="seed-s">' + f.trees.length + " tree(s) · " + count + " call(s)" +
+        (roots > f.trees.length ? " · " + roots + " root call(s)" : "") + "</div>";
       wrap.appendChild(body);
       return wrap;
+    }
+
+    /* One tree's caption: what it is made of, so a tree holding several roots
+     * reads as the single episode it is rather than as a run-on list. */
+    function treeCaption(t, index) {
+      var el = document.createElement("div");
+      el.className = "tcap";
+      var bits = [t.calls + " call" + (t.calls === 1 ? "" : "s")];
+      if (t.root_count > 1) bits.push(t.root_count + " root calls, one episode");
+      bits.push((t.layers + 1) + " tier" + (t.layers ? "s" : ""));
+      bits.push("width " + t.width);
+      if (t.cross_links) {
+        bits.push(t.cross_links + " cross link" + (t.cross_links === 1 ? "" : "s"));
+      }
+      el.innerHTML = "<b>tree " + index + "</b> · " + esc(bits.join(" · "));
+      el.title = t.root_count > 1
+        ? "These " + t.root_count + " root calls sit within the linking window of " +
+          "one another, or their branches meet, so they are one tree."
+        : "One root call and everything that linked to it.";
+      return el;
+    }
+
+    /* A call this node also links to is already in the tree under another
+     * parent. Drawing it again would report one call as two, so it is named
+     * here and stays clickable: picking it jumps to where it really sits. */
+    function xlinkLi(targets) {
+      var li = document.createElement("li");
+      li.className = "xl";
+      var row = document.createElement("div");
+      row.className = "xlink";
+      row.dataset.text = targets.join(" ").toLowerCase();
+      row.appendChild(document.createTextNode("↳ also links to "));
+      targets.forEach(function (id, i) {
+        if (i) row.appendChild(document.createTextNode(", "));
+        var target = byId[id];
+        var chip = document.createElement("button");
+        chip.className = "xchip";
+        chip.textContent = "#" + id;
+        chip.title = target
+          ? "Go to this call. It is in this tree already, so it is kept once."
+          : "This call is in this tree already.";
+        if (target) {
+          chip.addEventListener("click", function () { pick(target.__vid); });
+        }
+        row.appendChild(chip);
+      });
+      row.appendChild(document.createTextNode(" — kept once, shown where it was reached first"));
+      li.appendChild(row);
+      return li;
     }
 
     function treeLi(n) {
@@ -606,10 +716,12 @@
       row.dataset.text = textKey(n);
       row.dataset.vid = n.__vid;
       var kids = n.children.length;
+      var extra = n.also_links_to && n.also_links_to.length ? n.also_links_to : null;
+      var opens = kids || extra;   // a node with only extra links still unfolds
       var parent = parentOf[n.__vid];
       var gap = parent ? gapOf(parent, n, down) : null;
       row.innerHTML =
-        '<button class="tw' + (kids ? "" : " leaf") + '" aria-expanded="true">' + (kids ? "−" : "") + "</button>" +
+        '<button class="tw' + (opens ? "" : " leaf") + '" aria-expanded="true">' + (opens ? "−" : "") + "</button>" +
         '<span class="sw ' + layClass(n.layer) + '"></span>' +
         partyHtml(n.caller, n.caller_name) + '<span class="arr">→</span>' +
         partyHtml(n.receiver, n.receiver_name) +
@@ -623,6 +735,11 @@
           ? '<span class="kids" title="calls in this subtree, and how deep it runs">' +
             (countNodes(n) - 1) + " below · " + (subDepth(n) - 1) + " deep</span>"
           : "") +
+        (n.repeat_count > 1
+          ? '<span class="rep" title="these two numbers spoke ' + n.repeat_count +
+            ' times in this tree; this is call ' + n.repeat_index + ' of that run">×' +
+            n.repeat_index + "/" + n.repeat_count + "</span>"
+          : "") +
         '<span class="cid">#' + esc(n.call_id) + "</span>" +
         (n.truncated
           ? '<span class="trunc" title="children dropped by fan_out_limit">truncated</span>'
@@ -630,8 +747,9 @@
       bindTip(row, n);
       bindPick(row, n);
       li.appendChild(row);
-      if (kids) {
+      if (opens) {
         var ul = document.createElement("ul");
+        if (extra) ul.appendChild(xlinkLi(extra));
         n.children.forEach(function (c) { ul.appendChild(treeLi(c)); });
         li.appendChild(ul);
         row.querySelector(".tw").addEventListener("click", function () {
@@ -651,9 +769,12 @@
         if (!f.trees.length) {
           box.innerHTML = '<div class="empty">No calls in this time range.</div>';
         } else {
-          var ul = document.createElement("ul");
-          f.trees.forEach(function (t) { ul.appendChild(treeLi(t)); });
-          box.appendChild(ul);
+          f.trees.forEach(function (t, i) {
+            box.appendChild(treeCaption(t, i + 1));
+            var ul = document.createElement("ul");
+            t.roots.forEach(function (r) { ul.appendChild(treeLi(r)); });
+            box.appendChild(ul);
+          });
         }
         panel.appendChild(seedBlock(f, box));
       });
@@ -694,6 +815,11 @@
         // sits at depth = layer; each edge is a call, caller -> receiver.
         // Repeated calls between the same ordered pair are BUNDLED into a
         // single edge tagged with how many there were.
+        //
+        // Because edges here are CALLS and not parent-child links, this view
+        // needs nothing extra for a call several parents reached: the call is
+        // one edge between two numbers, which is what it was. also_links_to
+        // matters only to the indented views, which can place it just once.
         function buildTree(t) {
           var nodes = Object.create(null), bmap = Object.create(null), bundles = [], seq = 0;
           var t0 = Infinity, t1 = -Infinity, calls = 0;
@@ -708,7 +834,7 @@
             }
             return rec;
           }
-          (function walk(n) {
+          treeNodes(t).forEach(function (n) {
             touch(down ? n.caller : n.receiver, down ? n.caller_name : n.receiver_name, n.layer);
             touch(pivotOf(n, down), down ? n.receiver_name : n.caller_name, n.layer + 1);
             nodes[n.caller].out += 1;
@@ -720,8 +846,7 @@
             var bd = bmap[key];
             if (!bd) { bd = bmap[key] = { from: n.caller, to: n.receiver, calls: [] }; bundles.push(bd); }
             bd.calls.push(n);
-            n.children.forEach(walk);
-          })(t);
+          });
 
           bundles.forEach(function (bd) {
             bd.calls.sort(function (a, b) { return a.start - b.start; });
@@ -778,15 +903,21 @@
 
           // per-tree caption: WHEN this tree started and how long it took
           var cap = svgEl("text", { "class": "gcap", x: PAD, y: b.capY });
+          var roots = f.trees[ti].root_count;
           cap.textContent = "tree " + (ti + 1) + " · started " +
             day(b.t0) + " " + clock(b.t0).slice(0, 5) +
             " · lasted " + dur(b.t1 - b.t0) +
-            " · " + b.calls + " call" + (b.calls === 1 ? "" : "s");
+            " · " + b.calls + " call" + (b.calls === 1 ? "" : "s") +
+            (roots > 1 ? " · " + roots + " root calls" : "");
           var capTitle = svgEl("title");
           capTitle.textContent = "This tree ran from " + day(b.t0) + " " + clock(b.t0) +
             " (earliest call start) to " + day(b.t1) + " " + clock(b.t1) +
             " (latest call end). " + b.calls + " call(s) across " +
-            b.bundles.length + " number pair(s).";
+            b.bundles.length + " number pair(s)." +
+            (roots > 1
+              ? " It began with " + roots + " root calls close enough in time to be" +
+                " one episode."
+              : "");
           cap.appendChild(capTitle);
           s.appendChild(cap);
 
@@ -907,7 +1038,7 @@
         }
         rows.appendChild(grid);
         f.trees.forEach(function (t) {
-          (function walk(n) {
+          treeNodes(t).forEach(function (n) {
             var row = document.createElement("div");
             row.className = "trow";
             row.dataset.text = textKey(n);
@@ -928,8 +1059,7 @@
             bindTip(row, n);
             bindPick(row, n);
             rows.appendChild(row);
-            n.children.forEach(walk);
-          })(t);
+          });
         });
         box.appendChild(axis); box.appendChild(rows);
         panel.appendChild(seedBlock(f, box));
@@ -951,11 +1081,16 @@
           '<td class="n">' + dur(n.duration_sec) + "</td>" +
           '<td class="n">' + (gap === null ? "—"
             : '<span class="gap' + (gap < 0 ? " ov" : "") + '">' + gapText(gap) + "</span>") + "</td>" +
+          '<td class="n">' + (n.repeat_count > 1
+            ? '<span class="rep">×' + n.repeat_index + "/" + n.repeat_count + "</span>"
+            : "—") + "</td>" +
           '<td class="n">' + esc(n.call_id) + "</td></tr>";
       }).join("");
       panel.innerHTML = "<table><thead><tr><th>Layer</th><th>Caller</th><th>Receiver</th>" +
         "<th>Start (UTC)</th><th>End</th><th>Duration</th>" +
         '<th title="gap to the parent call; negative means the calls overlapped">Gap</th>' +
+        '<th title="where this call falls among the calls between the same pair ' +
+        'in this tree">Repeat</th>' +
         "<th>Call id</th></tr></thead><tbody>" + rows + "</tbody></table>";
       panel.querySelectorAll("tbody tr").forEach(function (tr) {
         var n = flat[Number(tr.dataset.vid)];

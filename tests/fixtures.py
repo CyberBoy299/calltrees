@@ -85,3 +85,20 @@ def ids(result) -> list[str]:
 
 def children_of(node) -> list[str]:
     return [child.call.call_id for child in node.children]
+
+
+def trees(result, forest: int = 0) -> list:
+    return result.forests[forest].trees
+
+
+def grouping(result, forest: int = 0) -> list[list[str]]:
+    """Root call ids per tree -- the grouping, which is what merging decides."""
+    return [[root.call.call_id for root in tree.roots]
+            for tree in trees(result, forest)]
+
+
+def node(result, call_id: str):
+    """The single node holding a call. Raises if a call somehow got two."""
+    found = [n for n in result.walk() if n.call.call_id == call_id]
+    assert len(found) == 1, f"{call_id} appears {len(found)} time(s), expected 1"
+    return found[0]

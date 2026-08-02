@@ -56,11 +56,15 @@ def hub_numbers(result: BuildResult, top: int = 5) -> list[tuple[str, int]]:
 class ForestMetrics:
     calls: int = 0
     trees: int = 0
+    roots: int = 0
     seeds: int = 0
     depth: int = 0
     unique_numbers: int = 0
     truncated_nodes: int = 0
     trees_filtered: int = 0
+    cross_links: int = 0
+    roots_merged: int = 0
+    repeated_calls: int = 0
     per_layer: dict[int, int] = field(default_factory=dict)
     span_seconds: float = 0.0
     total_talk_seconds: float = 0.0
@@ -80,7 +84,8 @@ class ForestMetrics:
         """Human-readable summary, used by the text renderer."""
         out = [
             f"calls            {self.calls}",
-            f"trees            {self.trees} from {self.seeds} seed(s)",
+            f"trees            {self.trees} from {self.seeds} seed(s), "
+            f"{self.roots} root call(s)",
             f"depth            {self.depth} tier(s)",
             f"unique numbers   {self.unique_numbers}",
             "per layer        " + ", ".join(
@@ -95,6 +100,15 @@ class ForestMetrics:
             out.append(f"longest gap      {_hms(self.max_delay_seconds or 0)}")
         if self.overlapping_links:
             out.append(f"overlapping links {self.overlapping_links}")
+        if self.roots_merged:
+            out.append(f"roots merged     {self.roots_merged} "
+                       f"(root calls folded into a tree already growing)")
+        if self.cross_links:
+            out.append(f"cross links      {self.cross_links} "
+                       f"(calls reached from more than one parent, kept once)")
+        if self.repeated_calls:
+            out.append(f"repeated calls   {self.repeated_calls} "
+                       f"(same pair speaking more than once in one tree)")
         if self.truncated_nodes:
             out.append(f"truncated nodes  {self.truncated_nodes} (hit fan_out_limit)")
         if self.trees_filtered:
@@ -123,10 +137,14 @@ def measure(result: BuildResult, top_hubs: int = 5) -> ForestMetrics:
     metrics = ForestMetrics(
         calls=len(nodes),
         trees=result.tree_count(),
+        roots=result.root_count(),
         seeds=len(result.forests),
         depth=result.depth(),
         truncated_nodes=result.truncated_nodes,
         trees_filtered=result.trees_filtered,
+        cross_links=result.cross_links,
+        roots_merged=result.roots_merged,
+        repeated_calls=sum(1 for node in nodes if node.repeat_count > 1),
     )
     if not nodes:
         return metrics

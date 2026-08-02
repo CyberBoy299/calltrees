@@ -6,9 +6,12 @@
  * rather than looking like a hang.
  */
 
+// 'roots' sits next to 'trees' because the two differ on purpose: root calls
+// within the linking window of one another are one episode, so one tree.
 const TILES = [
   ['calls', 'calls'],
   ['trees', 'trees'],
+  ['roots', 'root calls'],
   ['depth', 'tiers deep'],
   ['unique_numbers', 'numbers'],
 ]

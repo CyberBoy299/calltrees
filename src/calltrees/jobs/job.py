@@ -87,10 +87,13 @@ class Job:
                 summary = {
                     "calls": self.result.size(),
                     "trees": self.result.tree_count(),
+                    "roots": self.result.root_count(),
                     "depth": self.result.depth(),
                     "layers_expanded": self.result.layers_expanded,
                     "truncated_nodes": self.result.truncated_nodes,
                     "trees_filtered": self.result.trees_filtered,
+                    "cross_links": self.result.cross_links,
+                    "roots_merged": self.result.roots_merged,
                 }
             return {
                 "id": self.id,

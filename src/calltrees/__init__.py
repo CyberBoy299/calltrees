@@ -33,6 +33,7 @@ from .engine.domain import (
     Call,
     FieldMap,
     Lookup,
+    Tree,
     TreeNode,
     TreeParams,
 )
@@ -66,7 +67,7 @@ from .engine.sources import (
 __all__ = [
     "__version__",
     # models
-    "Call", "FieldMap", "Lookup", "TreeNode", "TreeParams",
+    "Call", "FieldMap", "Lookup", "TreeNode", "Tree", "TreeParams",
     "DEFAULT_MAX_CALL_DURATION",
     # building
     "build_trees", "BuildResult", "Forest",

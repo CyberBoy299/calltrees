@@ -199,7 +199,8 @@ def test_a_routed_build_spans_both_prefixes(routed_client: TestClient):
         node["call_id"]
         for forest in tree["forests"]
         for t in forest["trees"]
-        for node in _walk(t)
+        for root in t["roots"]
+        for node in _walk(root)
     )
     assert ids == ["c1", "c2"]
 

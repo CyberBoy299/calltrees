@@ -5,6 +5,33 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **A call now appears in exactly one tree, exactly once** (per seed). Reading
+  the same event twice costs more than missing it, so three things changed
+  together, none of which discards data:
+  - **Roots within the linking window are one episode, so one tree.** A seed
+    working through several numbers in quick succession, or a pair speaking
+    repeatedly, used to produce one tree per root call; it now produces one
+    tree with several root calls. Roots also fuse when their branches meet.
+    `Forest.trees` is therefore a list of `Tree` (with `roots`, `root_count`,
+    `calls`, `layers`, `width`, `cross_links`) rather than a list of root
+    nodes — a **breaking change to the JSON shape**, where `forests[].trees[]`
+    entries are now `{roots: [...], ...}` instead of bare nodes.
+  - **A pair speaking more than once is marked, not repeated.** Each call
+    carries `repeat_index` / `repeat_count` within its tree — `×2/3` in the
+    HTML tree and table, `[repeat 2/3]` in the text output, columns in CSV.
+  - **A call several parents reach is linked twice, never copied.** The parent
+    that reached it second records `also_links_to` instead of growing a
+    duplicate subtree; the graph view already drew this correctly (edges there
+    are calls, not parent-child links), the tree views name it and link
+    through to where the call sits, and DOT draws it dashed.
+  `minimal_tree_layers` / `minimal_tree_width` now measure the merged tree, and
+  the per-branch number cycle guard is gone — one-node-per-call subsumes it and
+  the guard suppressed exactly the repeat conversations that now merge.
+- **Job summary and metrics** gained `roots`, `roots_merged` and `cross_links`;
+  the HTML summary shows `merged` and `cross links` tiles when either is
+  nonzero. DOT output now wraps each tree in its own cluster.
+
 ### Added
 - **Graph view** in the HTML output: a node-link diagram where **each node is a
   number/person and each edge is a call**, arrow from caller to receiver.

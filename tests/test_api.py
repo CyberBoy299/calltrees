@@ -34,6 +34,13 @@ PARAMS = {
     "minimal_call_length": 30,
 }
 
+# The same search, widened to three hours before the anchor. That pulls in
+# d003 -- a genuine call into the sink, far outside the linking window -- as a
+# second tree, so the shape filters have two trees of different shape to
+# choose between. Inside the narrow band the cascade is one tree: its two root
+# calls overlap, so they are one episode rather than two.
+WIDE_PARAMS = {**PARAMS, "start_time": "2026-07-20T08:55:00Z"}
+
 
 @pytest.fixture(scope="module")
 def records() -> list[dict]:
@@ -142,7 +149,9 @@ def test_build_from_a_service_produces_the_planted_cascade(client: TestClient):
 
     assert view["status"] == "done", view["error"]
     assert view["summary"]["calls"] == 8
-    assert view["summary"]["trees"] == 2
+    assert view["summary"]["trees"] == 1      # two roots, one episode
+    assert view["summary"]["roots"] == 2
+    assert view["summary"]["roots_merged"] == 1
     assert view["summary"]["depth"] == 4
     assert view["metrics"]["calls"] == 8
     assert view["progress"], "expected progress lines"
@@ -187,19 +196,19 @@ def test_build_from_inline_records(client: TestClient, records):
 
 
 def test_minimum_width_filters_the_bare_chain(client: TestClient):
-    """The unfiltered cascade is two trees; only one is wider than a chain."""
+    """Widened, the search finds the cascade and d003 alone; only one has width."""
     view = run_to_completion(
-        client, {"provider": "plain", "params": {**PARAMS, "minimal_tree_width": 2}}
+        client, {"provider": "plain", "params": {**WIDE_PARAMS, "minimal_tree_width": 2}}
     )
     assert view["status"] == "done", view["error"]
     assert view["summary"]["trees"] == 1
-    assert view["summary"]["calls"] == 6      # the 8-call cascade less c002 -> c005
+    assert view["summary"]["calls"] == 8       # the whole cascade, less lone d003
     assert view["summary"]["trees_filtered"] == 1
 
 
 def test_minimum_layers_filters_the_shallow_tree(client: TestClient):
     view = run_to_completion(
-        client, {"provider": "plain", "params": {**PARAMS, "minimal_tree_layers": 2}}
+        client, {"provider": "plain", "params": {**WIDE_PARAMS, "minimal_tree_layers": 2}}
     )
     assert view["status"] == "done", view["error"]
     assert view["summary"]["trees"] == 1
@@ -208,7 +217,7 @@ def test_minimum_layers_filters_the_shallow_tree(client: TestClient):
 
 def test_shape_filters_default_to_off(client: TestClient):
     """Omitting them entirely must build exactly what it always did."""
-    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    view = run_to_completion(client, {"provider": "plain", "params": WIDE_PARAMS})
     assert view["summary"]["trees"] == 2
     assert view["summary"]["trees_filtered"] == 0
 

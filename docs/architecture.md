@@ -23,7 +23,9 @@ tested — without touching a file or a socket.
 
 ## The layers
 
-**`models`** — `Call`, `TreeNode`, `TreeParams`, `FieldMap`, `Lookup`. Pure data.
+**`models`** — `Call`, `TreeNode`, `Tree`, `TreeParams`, `FieldMap`, `Lookup`.
+Pure data. A `Tree` holds a LIST of roots: root calls within the linking window
+of one another are one episode, so one tree.
 `Call` is ordered by `(start, end, call_id)`, which is what makes output
 deterministic regardless of the order a source returns rows in.
 

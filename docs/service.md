@@ -284,9 +284,14 @@ requests is identical either way. How many trees they removed is reported as
 it, and an empty forest would read as "nothing found".
 
 `start_time`/`end_time` bound the search: a root is any call overlapping that
-range, so a wide range can return several unrelated trees per seed rather than
-one. `time_difference_between_calls` is unrelated to the range — it is the
-max gap allowed between consecutive calls in a chain, reapplied at every hop.
+range, so a wide range finds several roots per seed. Those become several trees
+only where they are genuinely separate — roots within
+`time_difference_between_calls` of one another are one episode and share a
+tree, as do roots whose branches meet. Within a seed a call appears in exactly
+one tree, exactly once; `roots_merged` and `cross_links` on the job summary say
+how often that mattered. `time_difference_between_calls` is otherwise unrelated
+to the range — it is the max gap allowed between consecutive calls in a chain,
+reapplied at every hop.
 
 Example:
 

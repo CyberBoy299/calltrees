@@ -14,6 +14,9 @@ how something spread outward.
   `tools/bench.py` runs whole suites of cases and diffs two versions.
 
 ```
+--- tree 1: 8 call(s), 2 root call(s), 4 tier(s), width 3
++15550100003 → +15550100001  [11:59:00-12:00:30, 90s]  #c002
+└── +15550100006 → +15550100003  [11:52:00-11:55:00, 180s]  #c005
 +15550100002 → +15550100001  [12:00:00-12:02:00, 120s]  #c001
 ├── +15550100004 → +15550100002  [11:50:00-11:56:00, 360s]  #c003
 │   └── +15550100007 → +15550100004  [11:40:00-11:47:00, 420s]  #c006
@@ -21,6 +24,9 @@ how something spread outward.
 └── +15550100005 → +15550100002  [11:58:00-11:59:30, 90s]  #c004
     └── +15550100008 → +15550100005  [11:51:00-11:54:00, 180s]  #c007
 ```
+
+Two calls reached the sink 30 seconds apart, so that is **one** tree with two
+root calls rather than two trees telling you about the same event twice.
 
 ## Install
 
@@ -76,7 +82,7 @@ other. Point a registry entry of type `file` at it (the `local-sample` entry in
 seed `+15550000001`, range `2026-07-20T11:00:00Z`–`13:00:00Z`, window `600`,
 min call length `30`. Other days hold a fan-out hub (`07-21`), a 6-hop chain
 (`07-22`), cycles (`07-23`), a down-tree (`07-24`), overlapping calls
-(`07-25`), an exact boundary gap (`07-26`), several unrelated trees on one
+(`07-25`), an exact boundary gap (`07-26`), several separate trees on one
 seed (`07-27`), parse rejects (`07-28`) and repeated calls in a row (`07-29`).
 
 A larger randomized set is also generatable:
@@ -154,8 +160,8 @@ Interactive API docs at `/docs`. Details: `docs/service.md` and
 
 | Parameter | Meaning |
 |---|---|
-| `start_time`, `end_time` | Search range. Root calls are those overlapping `[start_time, end_time]`. A wide range can surface several unrelated trees per seed, not just one. |
-| `time_difference_between_calls` | Linking window, seconds — the max gap between consecutive calls in a chain. Independent of the range: it does not widen or narrow root search, and the range does not loosen it. |
+| `start_time`, `end_time` | Search range. Root calls are those overlapping `[start_time, end_time]`. A wide range surfaces several roots per seed, which become several trees only where they are genuinely separate — see [one call, one place](#one-call-one-place). |
+| `time_difference_between_calls` | Linking window, seconds — the max gap between consecutive calls in a chain. Independent of the range: it does not widen or narrow root search, and the range does not loosen it. It also decides which **roots** belong together. |
 | `phone_numbers_expansion` | Seed numbers: tree **sinks** when up, **sources** when down. Optional when `phone_numbers_circle` is set — every circle number then seeds a tree. |
 | `phone_numbers_exclude` | Deny-list: calls whose linked party is one of these are dropped, so the number never enters or expands a tree. |
 | `phone_numbers_circle` | Closed circle: when set, trees may only contain these numbers (plus the seeds). Also a big optimization — see [circle searches](#closed-circle-searches). The deny-list wins where they overlap. |
@@ -186,6 +192,39 @@ so "link if either anchor fits" reduces exactly to the test above. There is no
 third case. `tests/test_linking.py` pins this.
 
 Down-trees are the mirror image.
+
+### One call, one place
+
+Within a seed, **a call appears in exactly one tree, exactly once**. Reading the
+same event twice is worse than missing it: two findings that are really one
+finding are two people-hours of someone reconciling them. Three rules keep that
+true, and none of them throws anything away.
+
+**Roots within the window are one episode.** A wide range finds every root call
+in it, but roots no further apart than `time_difference_between_calls` are one
+burst of activity, not one tree each. The seed working through five numbers in
+two minutes is one tree with five root calls; the same seed ringing someone an
+hour later is a second tree. The same rule folds a pair that spoke repeatedly
+into one tree rather than one tree per call.
+
+**A pair speaking more than once says so.** Every call carries where it falls in
+the run between those two numbers *in that tree* — `×2/3` in the HTML views,
+`[repeat 2/3]` in the text one, `repeat_index` / `repeat_count` in JSON and CSV.
+Counted per tree, so the same pair in a later episode starts again at 1.
+
+**A call several parents reached is linked twice, never copied.** Expansion
+materialises each call once; a parent that reaches an existing call records the
+link on itself (`also_links_to`) instead of growing a second copy of that call
+and everything beneath it — and the two branches then belong to one tree. The
+graph view draws calls as edges between numbers, so it shows this as it is; the
+indented views place the call once and name the extra link, clickable through to
+where it sits.
+
+Expansion never walks *up* to find a call's other parents — only calls already
+reached from a seed are linked. Hunting parents would have no natural stop.
+
+Seeds stay independent: two seeds are separate analyses, so a call may appear
+under each. Each seed's forest is meant to read on its own.
 
 ## Working against a rate-limited provider
 
@@ -297,15 +336,17 @@ Fetch a finished build as `?format=` on the result endpoint — `tree` (default)
 
 - **html** — interactive, four views over the same forest. One file, no external
   requests. This is what the web UI embeds.
-- **csv** — one row per call with a `parent_call_id`, for pivoting in a spreadsheet.
-- **dot** — Graphviz, if you want to lay the forest out properly.
+- **csv** — one row per call with a `parent_call_id`, plus `repeat_index` /
+  `repeat_count` and `also_links_to`, for pivoting in a spreadsheet.
+- **dot** — Graphviz, if you want to lay the forest out properly. One cluster
+  per tree; links outside the spanning tree are dashed.
 
 ### Reading the HTML view
 
 | View | For |
 |---|---|
-| **Tree** | Exact detail, one call per line. Collapsible; collapsed parents show how many calls and how many layers are folded underneath. |
-| **Graph** | The social picture: **each node is a number/person, each edge is a call**, arrow from caller to receiver. Repeated calls between the same pair join into one edge tagged `×N`; edges carry the gap to their parent call; every tree is its own subgraph (unrelated trees never fuse through a shared number) captioned with when it started and how long it lasted. |
+| **Tree** | Exact detail, one call per line — and never the same line twice. Collapsible; collapsed parents show how many calls and how many layers are folded underneath. A pair that spoke more than once is tagged `×2/3`; a call another parent also links to is named as `↳ also links to #id`, clickable through to where it sits. |
+| **Graph** | The social picture: **each node is a number/person, each edge is a call**, arrow from caller to receiver. Because edges are calls rather than parent-child links, this is the view that shows the data as it is — a call several parents reached is one edge, drawn once. Repeated calls between the same pair join into one edge tagged `×N`; edges carry the gap to their parent call; every tree is its own subgraph (unrelated trees never fuse through a shared number) captioned with when it started, how long it lasted and how many root calls it began with. |
 | **Timeline** | When each call happened, against a shared axis. |
 | **Table** | Every call as sortable rows, including the gap column. |
 

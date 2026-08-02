@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from ..engine.builder import BuildResult, Forest
-from ..engine.domain import Call, TreeNode
+from ..engine.domain import Call, Tree, TreeNode
 from ..engine.metrics import ForestMetrics, measure
 
 __all__ = ["render_text", "render_tree", "render_metrics"]
@@ -43,6 +43,13 @@ def _label(call: Call, arrow: str) -> str:
     )
 
 
+def _notes(node: TreeNode) -> str:
+    """The `x of n` marker for a pair that spoke more than once in this tree."""
+    if node.repeat_count > 1:
+        return f"  [repeat {node.repeat_index}/{node.repeat_count}]"
+    return ""
+
+
 def render_tree(
     node: TreeNode,
     prefix: str = "",
@@ -51,16 +58,24 @@ def render_tree(
     style: str = "ascii",
 ) -> list[str]:
     glyphs = _GLYPHS[style]
+    label = _label(node.call, glyphs["arrow"]) + _notes(node)
     if is_root:
-        lines = [_label(node.call, glyphs["arrow"])]
+        lines = [label]
         child_prefix = ""
     else:
         branch = glyphs["elbow"] if is_last else glyphs["tee"]
-        lines = [prefix + branch + _label(node.call, glyphs["arrow"])]
+        lines = [prefix + branch + label]
         child_prefix = prefix + (glyphs["gap"] if is_last else glyphs["pipe"])
 
     if node.truncated:
         lines.append(child_prefix + "... truncated (fan_out_limit reached)")
+
+    # The indented form can only show a call once, so a call this one also
+    # links to -- already in the tree under another parent -- is named here
+    # rather than repeated. The graph view draws both links properly.
+    if node.also_links_to:
+        also = ", ".join("#" + call_id for call_id in node.also_links_to)
+        lines.append(child_prefix + f"... also links to {also} (already in this tree)")
 
     for index, child in enumerate(node.children):
         lines += render_tree(
@@ -69,11 +84,27 @@ def render_tree(
     return lines
 
 
+def _render_tree(tree: Tree, index: int, style: str) -> str:
+    """One tree: a caption, then each of its root calls with what grew from it."""
+    roots = len(tree.roots)
+    caption = (
+        f"--- tree {index}: {tree.size()} call(s), {roots} root call(s), "
+        f"{tree.depth()} tier(s), width {tree.width()}"
+    )
+    if tree.cross_links():
+        caption += f", {tree.cross_links()} cross link(s)"
+    blocks = ["\n".join(render_tree(root, style=style)) for root in tree.roots]
+    return caption + "\n" + "\n".join(blocks)
+
+
 def _render_forest(forest: Forest, direction: str, style: str) -> str:
     header = f"=== {forest.seed}  [{direction}]  {len(forest.trees)} tree(s) ==="
     if not forest.trees:
         return header + "\n  (no calls in this time range)"
-    body = "\n\n".join("\n".join(render_tree(t, style=style)) for t in forest.trees)
+    body = "\n\n".join(
+        _render_tree(tree, index, style)
+        for index, tree in enumerate(forest.trees, 1)
+    )
     return f"{header}\n{body}\n  -- {forest.size()} call(s), depth {forest.depth()}"
 
 

@@ -13,7 +13,7 @@ from enum import StrEnum
 from typing import Any
 
 __all__ = [
-    "Lookup", "FieldMap", "Call", "TreeNode", "TreeParams",
+    "Lookup", "FieldMap", "Call", "TreeNode", "Tree", "TreeParams",
     "DEFAULT_MAX_CALL_DURATION",
 ]
 
@@ -105,12 +105,26 @@ def iso(epoch: float) -> str:
 
 @dataclass
 class TreeNode:
-    """A call, plus the calls that link to it one layer further out."""
+    """A call, plus the calls that link to it one layer further out.
+
+    A call gets exactly ONE node in a tree, however many parents reach it.
+    children is therefore a spanning tree over what is really a graph, and
+    also_links_to carries the rest: calls that link here but are already in
+    the tree under some other parent. Views that draw calls as edges between
+    numbers (the graph) show that reality directly; views that indent
+    (the text and list trees) show the spanning tree and note the extra links.
+    """
 
     call: Call
     layer: int
     children: list[TreeNode] = field(default_factory=list)
     truncated: bool = False  # children were dropped by fan_out_limit
+    # call_ids of calls that link to this one but are already in this tree
+    also_links_to: list[str] = field(default_factory=list)
+    # Where this call falls among the calls between the same ordered pair in
+    # the same tree. 1 of 1 unless the two numbers spoke more than once.
+    repeat_index: int = 1
+    repeat_count: int = 1
 
     def walk(self) -> Iterator[TreeNode]:
         yield self
@@ -153,8 +167,78 @@ class TreeNode:
         payload = self.call.as_dict()
         payload["layer"] = self.layer
         payload["truncated"] = self.truncated
+        payload["also_links_to"] = list(self.also_links_to)
+        payload["repeat_index"] = self.repeat_index
+        payload["repeat_count"] = self.repeat_count
         payload["children"] = [child.as_dict() for child in self.children]
         return payload
+
+
+@dataclass
+class Tree:
+    """One episode: every root call that belongs to it, and all that grew out.
+
+    A tree may hold SEVERAL root calls, because two roots are one episode when
+    either of these holds:
+
+      * their gap sits inside the window -- the seed working through a list of
+        numbers one after the other is one burst of activity, not one tree per
+        call it made;
+      * their branches meet -- a call reachable from both is a single node, so
+        whatever reached it is a single tree.
+
+    That is what makes trees disjoint: within a seed, a call appears in exactly
+    one tree, exactly once. Anything that would have put it in two put those
+    two together instead.
+    """
+
+    roots: list[TreeNode] = field(default_factory=list)
+
+    def walk(self) -> Iterator[TreeNode]:
+        for root in self.roots:
+            yield from root.walk()
+
+    def size(self) -> int:
+        return sum(1 for _ in self.walk())
+
+    def depth(self) -> int:
+        """Tiers of calls. Layers are BFS distance from the nearest root, so
+        this is the deepest layer reached rather than a per-root recursion."""
+        return max((node.layer for node in self.walk()), default=-1) + 1
+
+    def layers(self) -> int:
+        """Expansion steps below the roots -- tiers minus one, as max_layers counts."""
+        return max(self.depth() - 1, 0)
+
+    def width(self) -> int:
+        """The widest tier: the most calls sharing one layer.
+
+        Counted across the whole tree, so several roots in one episode make it
+        wide at layer 0 -- which is what they are.
+        """
+        per_layer: dict[int, int] = {}
+        for node in self.walk():
+            per_layer[node.layer] = per_layer.get(node.layer, 0) + 1
+        return max(per_layer.values(), default=0)
+
+    def leaves(self) -> Iterator[TreeNode]:
+        for node in self.walk():
+            if not node.children:
+                yield node
+
+    def cross_links(self) -> int:
+        """Links to a call already in this tree, held outside the spanning tree."""
+        return sum(len(node.also_links_to) for node in self.walk())
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "roots": [root.as_dict() for root in self.roots],
+            "root_count": len(self.roots),
+            "calls": self.size(),
+            "layers": self.layers(),
+            "width": self.width(),
+            "cross_links": self.cross_links(),
+        }
 
 
 @dataclass(frozen=True)
@@ -163,13 +247,17 @@ class TreeParams:
 
     start_time/end_time bound the search: a root is any seed call whose
     interval overlaps [start_time, end_time], so a wide range naturally
-    surfaces several unrelated roots -- several trees per seed, not one.
+    surfaces several unrelated roots. Roots only stay unrelated while they
+    really are: see time_difference_between_calls below.
 
     time_difference_between_calls is a SEPARATE thing: the maximum gap allowed
     between two consecutive calls in a chain, reapplied at every hop while the
     tree grows. It has nothing to do with the search range -- a tight range
     can still grow a deep tree, and a wide range does not loosen how tightly
-    calls must follow one another to link.
+    calls must follow one another to link. The same window also decides which
+    ROOTS belong together: roots no further apart than this are one episode
+    and grow one tree, so a seed working through several numbers in quick
+    succession reads as the single burst it was rather than one tree per call.
 
     max_layers counts EXPANSION STEPS: the deepest call sits at layer
     max_layers, so a tree has max_layers + 1 tiers of calls.

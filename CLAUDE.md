@@ -55,11 +55,11 @@ Nothing points back up. `domain` and `linking` import nothing from the package b
 
 The engine's modules (`src/calltrees/engine/`):
 
-- **`domain.py`** — pure data: `Call`, `TreeNode`, `TreeParams`, `FieldMap`, `Lookup`. `Call` sorts by `(start, end, call_id)`, which is what makes output deterministic regardless of the order a source returns rows.
+- **`domain.py`** — pure data: `Call`, `TreeNode`, `Tree`, `TreeParams`, `FieldMap`, `Lookup`. `Call` sorts by `(start, end, call_id)`, which is what makes output deterministic regardless of the order a source returns rows. A `Tree` holds a **list** of roots, not one.
 - **`linking.py`** — the temporal predicate (`links`, `pivot`, `is_root_call`) and `search_bounds`. This is the analytical core; everything else is plumbing. Pure, and pinned hard by `test_linking.py`.
 - **`parsing.py`** — records → `Call`s, returning a `ParseReport` that carries rejects alongside successes rather than raising on the first bad row. A silently shrinking dataset is the worst bug in this domain, so rejections are always counted and reportable.
 - **`sources/`** — where calls come from, behind a one-method `CallSource` interface. `LocalCallSource` is the reference implementation a `RemoteCallSource` must agree with. `ratelimit.py` holds `AdaptiveLimiter`.
-- **`builder.py`** — breadth-first expansion. Owns layers, cycle handling, fan-out cap. Knows nothing of HTTP or output.
+- **`builder.py`** — breadth-first expansion. Owns layers, fan-out cap, and the one-call-one-node invariant below. Knows nothing of HTTP or output.
 - **`metrics.py` / `render/`** — read-only consumers of a `BuildResult`. Every renderer is `BuildResult → str`, so the service treats them uniformly.
 - **`source_factory.py`** — `make_source(config, progress)`, the one place file-vs-http source wiring happens. The service calls it for every build; don't reintroduce a private copy.
 
@@ -82,6 +82,16 @@ The React frontend **does not reimplement the visualization** — `ResultView` f
 ### The linking rule (the core invariant)
 
 For an up-tree, child call Q extends parent P when: `Q.receiver == P.caller`, `Q.start <= P.end`, and `P.start - Q.end <= window`. The gap goes **negative when calls overlap**, so concurrent calls link naturally. Down-trees are the mirror image. `tests/test_linking.py` pins the boundary conditions — treat it as the spec.
+
+### One call, one place (the other core invariant)
+
+Within a seed, **a call appears in exactly one tree, exactly once**. Reporting one event as two findings is the worst failure mode this tool has, so three mechanisms in `builder.py` enforce it and none of them drops data:
+
+- **Root grouping** (`_group_into_trees`) — trees are the connected components of what was built. Roots no further apart than the window are one episode (interval-merge on a *running* end, so a long call still holds the group together); roots whose branches meet fuse too.
+- **One node per call** — the builder keeps a per-forest registry keyed by `call_id`. A parent reaching an already-known call appends to its own `also_links_to` instead of growing a duplicate subtree. Expansion never walks *up* to find other parents — that would not terminate.
+- **Repeat marking** (`_mark_repeats`) — calls between the same ordered pair inside one tree get `repeat_index` / `repeat_count`, so "again" is said rather than shown.
+
+Consequences to keep in mind when editing: the old per-branch number cycle guard is gone (one-node-per-call subsumes it, and it suppressed the very repeats that now merge); `minimal_tree_layers` / `minimal_tree_width` measure the merged tree; the graph view needs no special handling because its edges are calls, not parent-child links. Seeds stay independent — dedup is per forest.
 
 ### Why breadth-first + exact cache
 

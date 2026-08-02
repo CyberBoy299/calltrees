@@ -102,7 +102,7 @@ class TestJson(RenderBase):
     def test_round_trips(self):
         payload = json.loads(render_json(self.result))
         self.assertEqual(len(payload["forests"]), 1)
-        self.assertEqual(len(payload["forests"][0]["trees"]), 2)
+        self.assertEqual(len(payload["forests"][0]["trees"]), 1)
 
     def test_meta_present(self):
         meta = json.loads(render_json(self.result))["meta"]
@@ -115,8 +115,29 @@ class TestJson(RenderBase):
 
     def test_nesting_preserved(self):
         trees = json.loads(render_json(self.result))["forests"][0]["trees"]
-        root = next(t for t in trees if t["call_id"] == "c001")
+        roots = trees[0]["roots"]
+        root = next(r for r in roots if r["call_id"] == "c001")
         self.assertEqual([c["call_id"] for c in root["children"]], ["c003", "c004"])
+
+    def test_tree_carries_its_shape(self):
+        tree = json.loads(render_json(self.result))["forests"][0]["trees"][0]
+        self.assertEqual([r["call_id"] for r in tree["roots"]], ["c002", "c001"])
+        self.assertEqual(tree["root_count"], 2)
+        self.assertEqual(tree["calls"], 8)
+        self.assertEqual(tree["layers"], 3)
+        self.assertEqual(tree["width"], 3)
+        self.assertEqual(tree["cross_links"], 0)
+
+    def test_nodes_carry_the_duplicate_fields(self):
+        root = json.loads(render_json(self.result))["forests"][0]["trees"][0]["roots"][0]
+        self.assertEqual(root["repeat_index"], 1)
+        self.assertEqual(root["repeat_count"], 1)
+        self.assertEqual(root["also_links_to"], [])
+
+    def test_meta_reports_merging(self):
+        meta = json.loads(render_json(self.result))["meta"]
+        self.assertEqual(meta["roots_merged"], 1)
+        self.assertEqual(meta["cross_links"], 0)
 
 
 class TestCsv(RenderBase):
@@ -146,6 +167,61 @@ class TestDot(RenderBase):
 
     def test_edges_present(self):
         self.assertIn('"c001" -> "c003";', render_dot(self.result))
+
+
+class TestDuplicateNotes(unittest.TestCase):
+    """How the renderers say "you are seeing this pair, or this call, again".
+
+    Two things need saying and neither may be said by repeating a call: a pair
+    that spoke several times in one tree, and a call that more than one parent
+    links to. Both get a note instead.
+    """
+
+    def setUp(self):
+        # 'e' hangs off both 'c' and 'd'; 2 -> 1 happens twice.
+        self.result = build_trees(source_for([
+            record("a", 2, 1, 0, 2),
+            record("a2", 2, 1, -1, 0),
+            record("b", 3, 1, 0, 2),
+            record("c", 4, 2, -5, -4),
+            record("d", 4, 3, -5, -4),
+            record("e", 9, 4, -10, -9),
+        ], minimal_call_length=0), up_params(minimal_call_length=0))
+
+    def test_text_marks_a_repeated_pair(self):
+        out = render_text(self.result, with_metrics=False)
+        self.assertIn("[repeat 1/2]", out)
+        self.assertIn("[repeat 2/2]", out)
+
+    def test_text_names_the_extra_link_instead_of_repeating_the_call(self):
+        out = render_text(self.result, with_metrics=False)
+        self.assertIn("also links to #e (already in this tree)", out)
+        self.assertEqual(out.count("#e "), 1)   # the call itself, once
+
+    def test_text_captions_each_tree(self):
+        out = render_text(self.result, with_metrics=False)
+        self.assertIn("--- tree 1:", out)
+        self.assertIn("3 root call(s)", out)
+        self.assertIn("cross link(s)", out)
+
+    def test_csv_carries_the_notes(self):
+        rows = {r["call_id"]: r
+                for r in csv.DictReader(io.StringIO(render_csv(self.result)))}
+        self.assertEqual(len(rows), 6)                    # one row per call, no more
+        self.assertEqual(rows["a2"]["repeat_index"], "1")
+        self.assertEqual(rows["a"]["repeat_index"], "2")
+        self.assertEqual(rows["a"]["repeat_count"], "2")
+        self.assertEqual(rows["d"]["also_links_to"], "e")
+        self.assertEqual(rows["c"]["also_links_to"], "")
+
+    def test_dot_draws_the_extra_link_without_a_second_node(self):
+        out = render_dot(self.result)
+        self.assertEqual(out.count('"e" [label='), 1)
+        self.assertIn('"c" -> "e";', out)
+        self.assertIn('"d" -> "e" [style=dashed, constraint=false];', out)
+
+    def test_dot_clusters_each_tree(self):
+        self.assertIn("subgraph cluster_0 {", render_dot(self.result))
 
 
 class TestHtml(RenderBase):
@@ -183,9 +259,17 @@ class TestMetrics(RenderBase):
     def test_counts(self):
         m = measure(self.result)
         self.assertEqual(m.calls, 8)
-        self.assertEqual(m.trees, 2)
+        self.assertEqual(m.trees, 1)
+        self.assertEqual(m.roots, 2)
         self.assertEqual(m.depth, 4)
         self.assertEqual(m.seeds, 1)
+
+    def test_merge_and_repeat_counted(self):
+        m = measure(self.result)
+        self.assertEqual(m.roots_merged, 1)
+        self.assertEqual(m.cross_links, 0)
+        self.assertEqual(m.repeated_calls, 0)
+        self.assertIn("roots merged     1", "\n".join(m.lines()))
 
     def test_per_layer(self):
         self.assertEqual(measure(self.result).per_layer, {0: 2, 1: 3, 2: 2, 3: 1})
