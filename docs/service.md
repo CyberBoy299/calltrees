@@ -261,7 +261,7 @@ come back from the `POST` itself as a 4xx, not as a job that fails later.
 | `GET /api/providers` | Configured providers and their field mappings (no secrets) |
 | `POST /api/builds` | Start a build → `202 {id, status}` |
 | `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats |
-| `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html` |
+| `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html`; `&lang=en\|he` translates the `html` page and sets its direction |
 | `GET /api/builds/{id}/stream` | SSE progress |
 | `DELETE /api/builds/{id}` | Forget a job |
 

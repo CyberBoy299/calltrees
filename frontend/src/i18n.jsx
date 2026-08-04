@@ -1,0 +1,258 @@
+/**
+ * Language: the strings, and the direction that comes with them.
+ *
+ * One flat dictionary per language, keyed by dotted names, so a missing
+ * translation is a visible key rather than a blank -- and so adding a language
+ * is adding one object here and one entry to LANGUAGES.
+ *
+ * Direction is a property of the language, not a separate setting: picking
+ * Hebrew turns the whole document RTL (`<html dir>`), and the stylesheet is
+ * written in logical properties so nothing else has to know. The choice is
+ * remembered in localStorage, and it also travels to the backend, because the
+ * result view is a page the backend renders (see api/client.js).
+ */
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+
+export const LANGUAGES = [
+  { code: 'en', label: 'English', dir: 'ltr' },
+  { code: 'he', label: 'עברית', dir: 'rtl' },
+]
+
+const DIRS = Object.fromEntries(LANGUAGES.map((l) => [l.code, l.dir]))
+const STORAGE_KEY = 'calltrees.lang'
+
+const STRINGS = {
+  en: {
+    'app.title': 'calltrees',
+    'app.tagline': 'Chains of calls linked in time, from your CDR providers.',
+    'app.apiUnreachable': 'Cannot reach the API: {detail}',
+    'app.run': 'Build trees',
+    'app.running': 'Building…',
+
+    'lang.label': 'Language',
+
+    'provider.heading': 'Provider',
+    'provider.none':
+      'No providers configured. Point CALLTREES_REGISTRY at a providers.json on the backend, or use inline records.',
+    'provider.source': 'Source',
+    'provider.mapping': 'Field mapping',
+    'provider.mappingHint':
+      'Which key in this provider’s rows holds each field. Change one only for this run; leave blank to use the provider’s own.',
+
+    'params.heading': 'Parameters',
+    'params.startTime': 'Start time (UTC)',
+    'params.endTime': 'End time (UTC)',
+    'params.rangeHint':
+      'Times are UTC. Root calls are any call overlapping this range -- a wide range can surface several unrelated trees, not just one.',
+    'params.seeds': 'Seed numbers',
+    'params.seedsHint':
+      'Comma or space separated. Optional when circle numbers are set — every circle number then seeds a tree.',
+    'params.circle': 'Circle numbers',
+    'params.circlePlaceholder': 'closed circle (optional)',
+    'params.circleHint':
+      'When set, trees only contain these numbers (plus the seeds). The whole circle is fetched in one batch, so builds are faster too.',
+    'params.exclude': 'Exclude numbers',
+    'params.excludePlaceholder': 'numbers to filter out (optional)',
+    'params.excludeHint': 'Deny-list: these never enter or expand a tree.',
+    'params.window': 'Window (s)',
+    'params.windowHint': 'Max gap between chained calls. Independent of the range above.',
+    'params.maxLayers': 'Max layers',
+    'params.maxLayersHint': 'Steps, not tiers: {tiers} tiers.',
+    'params.minCall': 'Min call length (s)',
+    'params.fanOut': 'Fan-out limit',
+    'params.fanOutPlaceholder': 'none',
+    'params.fanOutHint': 'Guards against hub numbers.',
+    'params.minTreeLayers': 'Min tree layers',
+    'params.minTreeLayersHint': 'Steps, like max layers above: {tiers} tiers or more.',
+    'params.minTreeWidth': 'Min tree width',
+    'params.minTreeWidthHint': 'Calls in the widest tier. A straight chain is width 1.',
+    'params.shapeHint':
+      'Both filter the finished forest, discarding trees with too little shape to be worth reading. 0 keeps everything.',
+    'params.direction': 'Direction',
+    'params.up': 'Up — many callers into one',
+    'params.down': 'Down — one out to many',
+
+    'status.failed': 'Failed',
+    'status.done': 'Done',
+    'status.building': 'Building…',
+    'status.idle': 'Pick a provider, set parameters, and run a build.',
+    'status.noCalls':
+      'No calls matched. Check the anchor time, the seed numbers, and the field mapping.',
+    'status.truncated': '{count} node(s) hit the fan-out limit and were truncated.',
+    'status.progress': 'Progress',
+    'status.performance': 'performance',
+    'status.perfAria': 'run performance',
+
+    'tile.calls': 'calls',
+    'tile.trees': 'trees',
+    'tile.roots': 'root calls',
+    'tile.depth': 'tiers deep',
+    'tile.numbers': 'numbers',
+
+    'perf.runtime': 'runtime',
+    'perf.runtimeHint': 'Wall-clock time the build took, from start to finish.',
+    'perf.requests': 'requests',
+    'perf.requestsHint': 'Network requests sent to the provider. 0 for a local / in-memory source.',
+    'perf.cached': 'cached',
+    'perf.cachedHint': 'Numbers answered from an earlier fetch this build instead of re-queried.',
+    'perf.lookups': 'lookups',
+    'perf.lookupsHint':
+      'Batched fetches issued — about one per expansion layer. Scales with max_layers, not tree size.',
+    'perf.queried': 'queried',
+    'perf.queriedHint': 'Distinct phone numbers looked up across all fetches.',
+    'perf.rows': 'rows',
+    'perf.rowsHint': 'Records the source returned across all fetches.',
+
+    'result.hint': 'Interactive, self-contained — the download is one file that works offline.',
+    'result.download': 'Download',
+    'result.rendering': 'Rendering…',
+    'result.frameTitle': 'Call trees',
+  },
+
+  he: {
+    'app.title': 'calltrees',
+    'app.tagline': 'שרשראות שיחות המקושרות בזמן, מתוך ספקי פירוט השיחות שלך.',
+    'app.apiUnreachable': 'אין גישה ל‑API: {detail}',
+    'app.run': 'בניית עצים',
+    'app.running': 'בונה…',
+
+    'lang.label': 'שפה',
+
+    'provider.heading': 'ספק',
+    'provider.none':
+      'לא הוגדרו ספקים. הפנה את CALLTREES_REGISTRY לקובץ providers.json בשרת, או השתמש ברשומות מוטמעות.',
+    'provider.source': 'מקור',
+    'provider.mapping': 'מיפוי שדות',
+    'provider.mappingHint':
+      'איזה מפתח ברשומות של ספק זה מחזיק כל שדה. שינוי כאן חל על ההרצה הזו בלבד; השאר ריק כדי להשתמש במיפוי של הספק.',
+
+    'params.heading': 'פרמטרים',
+    'params.startTime': 'זמן התחלה (UTC)',
+    'params.endTime': 'זמן סיום (UTC)',
+    'params.rangeHint':
+      'הזמנים ב‑UTC. שיחת שורש היא כל שיחה החופפת לטווח הזה — טווח רחב עשוי לחשוף כמה עצים שאינם קשורים זה לזה, ולא רק אחד.',
+    'params.seeds': 'מספרי זרע',
+    'params.seedsHint':
+      'מופרדים בפסיק או ברווח. אופציונלי כאשר מוגדרים מספרי מעגל — אז כל מספר במעגל מזריע עץ משלו.',
+    'params.circle': 'מספרי מעגל',
+    'params.circlePlaceholder': 'מעגל סגור (אופציונלי)',
+    'params.circleHint':
+      'כאשר מוגדר, העצים יכילו רק את המספרים האלה (בתוספת הזרעים). כל המעגל נשלף באצווה אחת, ולכן הבנייה גם מהירה יותר.',
+    'params.exclude': 'מספרים להחרגה',
+    'params.excludePlaceholder': 'מספרים לסינון (אופציונלי)',
+    'params.excludeHint': 'רשימת חסימה: מספרים אלה לעולם לא ייכנסו לעץ ולא יורחבו.',
+    'params.window': 'חלון (שנ׳)',
+    'params.windowHint': 'הפער המרבי בין שיחות בשרשרת. בלתי תלוי בטווח שלמעלה.',
+    'params.maxLayers': 'מקסימום שכבות',
+    'params.maxLayersHint': 'צעדים, לא מפלסים: {tiers} מפלסים.',
+    'params.minCall': 'אורך שיחה מזערי (שנ׳)',
+    'params.fanOut': 'מגבלת התפצלות',
+    'params.fanOutPlaceholder': 'ללא',
+    'params.fanOutHint': 'הגנה מפני מספרי צומת עמוסים.',
+    'params.minTreeLayers': 'מינימום שכבות בעץ',
+    'params.minTreeLayersHint': 'צעדים, כמו מקסימום שכבות שלמעלה: {tiers} מפלסים ומעלה.',
+    'params.minTreeWidth': 'מינימום רוחב עץ',
+    'params.minTreeWidthHint': 'שיחות במפלס הרחב ביותר. שרשרת ישרה היא ברוחב 1.',
+    'params.shapeHint':
+      'שניהם מסננים את היער המוגמר ומשליכים עצים דלי צורה מכדי שיהיה בהם עניין. הערך 0 משאיר הכול.',
+    'params.direction': 'כיוון',
+    'params.up': 'למעלה — מתקשרים רבים אל אחד',
+    'params.down': 'למטה — אחד החוצה אל רבים',
+
+    'status.failed': 'נכשל',
+    'status.done': 'הושלם',
+    'status.building': 'בונה…',
+    'status.idle': 'בחר ספק, הגדר פרמטרים והרץ בנייה.',
+    'status.noCalls':
+      'לא נמצאו שיחות תואמות. בדוק את טווח הזמן, את מספרי הזרע ואת מיפוי השדות.',
+    'status.truncated': '{count} צמתים הגיעו למגבלת ההתפצלות ונקטעו.',
+    'status.progress': 'התקדמות',
+    'status.performance': 'ביצועים',
+    'status.perfAria': 'ביצועי ההרצה',
+
+    'tile.calls': 'שיחות',
+    'tile.trees': 'עצים',
+    'tile.roots': 'שיחות שורש',
+    'tile.depth': 'מפלסים לעומק',
+    'tile.numbers': 'מספרים',
+
+    'perf.runtime': 'זמן ריצה',
+    'perf.runtimeHint': 'זמן השעון שהבנייה ארכה, מתחילתה ועד סופה.',
+    'perf.requests': 'בקשות',
+    'perf.requestsHint': 'בקשות רשת שנשלחו לספק. 0 עבור מקור מקומי או מקור בזיכרון.',
+    'perf.cached': 'מהמטמון',
+    'perf.cachedHint': 'מספרים שנענו משליפה קודמת בבנייה הזו במקום להישלף שוב.',
+    'perf.lookups': 'שליפות',
+    'perf.lookupsHint':
+      'שליפות מקובצות שבוצעו — בערך אחת לכל שכבת הרחבה. גדל עם max_layers, לא עם גודל העץ.',
+    'perf.queried': 'נשאלו',
+    'perf.queriedHint': 'מספרי טלפון ייחודיים שנשאלו בכל השליפות.',
+    'perf.rows': 'רשומות',
+    'perf.rowsHint': 'הרשומות שהמקור החזיר בכל השליפות.',
+
+    'result.hint': 'אינטראקטיבי ועצמאי — הקובץ שיורד הוא קובץ אחד שעובד גם בלי אינטרנט.',
+    'result.download': 'הורדה',
+    'result.rendering': 'מרנדר…',
+    'result.frameTitle': 'עצי שיחות',
+  },
+}
+
+const I18nContext = createContext(null)
+
+function initialLang() {
+  if (typeof localStorage !== 'undefined') {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved && STRINGS[saved]) return saved
+  }
+  // A Hebrew browser gets Hebrew on the first visit; anything else gets English.
+  if (typeof navigator !== 'undefined') {
+    const preferred = (navigator.languages || [navigator.language || '']).map((l) =>
+      String(l).toLowerCase(),
+    )
+    if (preferred.some((l) => l.startsWith('he') || l.startsWith('iw'))) return 'he'
+  }
+  return 'en'
+}
+
+export function I18nProvider({ children }) {
+  const [lang, setLangState] = useState(initialLang)
+  const dir = DIRS[lang] ?? 'ltr'
+
+  // The document itself carries the language: `dir` drives every logical
+  // property in the stylesheet, and `lang` drives font and hyphenation choices.
+  useEffect(() => {
+    document.documentElement.setAttribute('lang', lang)
+    document.documentElement.setAttribute('dir', dir)
+  }, [lang, dir])
+
+  const setLang = useCallback((next) => {
+    if (!STRINGS[next]) return
+    setLangState(next)
+    try {
+      localStorage.setItem(STORAGE_KEY, next)
+    } catch {
+      /* private mode: the choice just does not outlive the tab */
+    }
+  }, [])
+
+  const t = useCallback(
+    (key, vars) => {
+      const template = STRINGS[lang][key] ?? STRINGS.en[key] ?? key
+      if (!vars) return template
+      return template.replace(/\{(\w+)\}/g, (whole, name) =>
+        name in vars ? String(vars[name]) : whole,
+      )
+    },
+    [lang],
+  )
+
+  const value = useMemo(() => ({ lang, setLang, dir, t }), [lang, setLang, dir, t])
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+}
+
+export function useI18n() {
+  const found = useContext(I18nContext)
+  if (!found) throw new Error('useI18n must be used inside <I18nProvider>')
+  return found
+}

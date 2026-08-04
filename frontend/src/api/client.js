@@ -62,9 +62,13 @@ export function getBuild(id) {
  *
  * Fetched rather than linked because the API key travels in a header, which a
  * plain <iframe src> could not send.
+ *
+ * `lang` reaches the HTML renderer, which writes the page's own labels and its
+ * <html lang/dir>. The other formats ignore it -- they carry data, not prose.
  */
-export async function fetchResult(id, format) {
-  const response = await fetch(`${BASE}/builds/${id}/result?format=${format}`, {
+export async function fetchResult(id, format, lang = 'en') {
+  const query = new URLSearchParams({ format, lang })
+  const response = await fetch(`${BASE}/builds/${id}/result?${query}`, {
     headers: headers(),
   })
   if (!response.ok) throw await failure(response)

@@ -26,16 +26,18 @@ npm run build
 
 ```
 App.jsx                 state lives here and flows down; no store, no router
+  i18n.jsx              the strings, and the direction that comes with them
   useBuild.js           POST once, then poll until the job settles
   api/client.js         the only module that talks to the backend
   components/
+    LanguageToggle.jsx  English / עברית
     ProviderPicker.jsx  which configured CDR provider, + field-mapping overrides
     ParamsForm.jsx      the analysis parameters (names match the library's)
     BuildStatus.jsx     status, progress lines, metric tiles
     ResultView.jsx      the interactive viewer, and downloading it
 ```
 
-Two decisions worth knowing:
+Three decisions worth knowing:
 
 **The visualization is not reimplemented here.** The backend already renders a
 self-contained interactive page — graph, collapsible tree, timeline, sortable
@@ -51,6 +53,15 @@ inside itself and its own toolbar sticks to the top of that scroll.
 
 **Results are fetched, not linked.** The API key travels in a header, which a
 plain `<iframe src>` could not send, so the result is fetched as text first.
+
+**Language is one setting, and direction comes with it.** `i18n.jsx` holds one
+flat dictionary per language plus its direction; picking Hebrew sets
+`<html lang dir>` and the stylesheet — written in logical properties, not
+`left`/`right` — mirrors the interface. The choice is remembered in
+localStorage, and it travels to the backend as `?lang=` so the result page
+comes back in the same language: switching language re-fetches it rather than
+restyling it here, which keeps the single-renderer rule intact. Phone numbers,
+timestamps and provider field keys stay LTR inside an RTL page.
 
 ## Configuration
 

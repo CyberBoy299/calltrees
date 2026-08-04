@@ -58,5 +58,27 @@ input.
 ## Adding an output format
 
 Add a `BuildResult -> str` function in `render/`, register it in
-`render/__init__.py:FORMATS`, and add it to `FILE_FORMATS` if it is a file
-rather than something to read in a terminal.
+`render/__init__.py:FORMATS` (wrapped so it takes the `lang` every entry
+takes, and ignores it unless the format has prose), and add it to
+`FILE_FORMATS` if it is a file rather than something to read in a terminal.
+
+## Adding a language
+
+Three places, and no fourth:
+
+1. `render/html.py:LANGUAGES` — the code, its text direction and the default
+   page title. Direction is a property of the language here, never a separate
+   option, so nothing can select a language and get the wrong direction.
+2. `render/assets/viewer.js:STRINGS` — one flat dictionary for the page's own
+   labels. `tests/test_render.py:TestViewerStrings` fails if it is not a
+   complete match for the English one; `T()` falls back to English, so without
+   that test a half-translated page would ship quietly.
+3. `frontend/src/i18n.jsx` — `LANGUAGES` and one `STRINGS` entry for the app
+   shell, plus `api/schemas/builds.py:LangName` so the API accepts the code.
+
+Write the interface in logical CSS (`padding-inline-start`, `text-align:start`)
+and it mirrors itself. The two views drawn from coordinates — the graph's SVG
+and the timeline's percentages — mirror explicitly in `viewer.js`, because
+`dir` cannot reach an `x` attribute or a style-attribute percentage. Numbers,
+call ids and timestamps are never translated and are pinned LTR with `<bdi>` or
+`dir="ltr"`.

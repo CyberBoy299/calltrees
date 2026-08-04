@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 
 from calltrees import build_trees
+from calltrees.render import DEFAULT_LANGUAGE
 
 from ..api.schemas import BuildRequest
 from ..exceptions import JobNotFoundError, ResultNotReadyError
@@ -84,13 +85,15 @@ class BuildService:
             raise JobNotFoundError(job_id)
         return found
 
-    def render(self, job_id: str, format_name: str) -> RenderedResult:
+    def render(
+        self, job_id: str, format_name: str, lang: str = DEFAULT_LANGUAGE
+    ) -> RenderedResult:
         job = self.job(job_id)
         if job.status is JobStatus.ERROR:
             raise ResultNotReadyError(job.error or "build failed")
         if job.status is not JobStatus.DONE or job.result is None:
             raise ResultNotReadyError(f"job is {job.status.value}, not finished")
-        return self._renderer.render(job.result, format_name)
+        return self._renderer.render(job.result, format_name, lang)
 
     def forget(self, job_id: str) -> None:
         self.job(job_id)  # 404 for a job that never existed

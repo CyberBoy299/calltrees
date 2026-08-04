@@ -3,17 +3,20 @@
  *
  * The progress lines come straight from the library's own progress callback --
  * the same text the CLI prints with -v -- so a slow remote fetch is visible
- * rather than looking like a hang.
+ * rather than looking like a hang. They are NOT translated: they are the
+ * server's log, quoted verbatim, and they stay LTR for the same reason.
  */
+
+import { useI18n } from '../i18n.jsx'
 
 // 'roots' sits next to 'trees' because the two differ on purpose: root calls
 // within the linking window of one another are one episode, so one tree.
 const TILES = [
-  ['calls', 'calls'],
-  ['trees', 'trees'],
-  ['roots', 'root calls'],
-  ['depth', 'tiers deep'],
-  ['unique_numbers', 'numbers'],
+  ['calls', 'tile.calls'],
+  ['trees', 'tile.trees'],
+  ['roots', 'tile.roots'],
+  ['depth', 'tile.depth'],
+  ['unique_numbers', 'tile.numbers'],
 ]
 
 /** Precise wall-clock duration: keeps sub-millisecond detail for fast builds,
@@ -31,48 +34,26 @@ function fmtDuration(seconds) {
 /** The performance metrics to show for a finished build: runtime plus the
  *  source's fetch counters. Local/in-memory sources report requests and cached
  *  as 0 (nothing was queried); the rest are meaningful for every source. */
-function perfItems(job) {
+function perfItems(job, t) {
   const s = job.source_stats
   const n = (v) => (typeof v === 'number' ? v : '—')
   return [
-    [
-      'runtime',
-      fmtDuration(job.finished_at - job.started_at),
-      'Wall-clock time the build took, from start to finish.',
-    ],
-    [
-      'requests',
-      s ? n(s.requests) : 0,
-      'Network requests sent to the provider. 0 for a local / in-memory source.',
-    ],
-    [
-      'cached',
-      s ? n(s.cache_hits) : 0,
-      'Numbers answered from an earlier fetch this build instead of re-queried.',
-    ],
-    [
-      'lookups',
-      s ? n(s.lookups) : '—',
-      'Batched fetches issued — about one per expansion layer. Scales with max_layers, not tree size.',
-    ],
-    [
-      'queried',
-      s ? n(s.numbers_fetched) : '—',
-      'Distinct phone numbers looked up across all fetches.',
-    ],
-    [
-      'rows',
-      s ? n(s.records_received) : '—',
-      'Records the source returned across all fetches.',
-    ],
-  ]
+    ['runtime', fmtDuration(job.finished_at - job.started_at)],
+    ['requests', s ? n(s.requests) : 0],
+    ['cached', s ? n(s.cache_hits) : 0],
+    ['lookups', s ? n(s.lookups) : '—'],
+    ['queried', s ? n(s.numbers_fetched) : '—'],
+    ['rows', s ? n(s.records_received) : '—'],
+  ].map(([key, value]) => [key, value, t(`perf.${key}`), t(`perf.${key}Hint`)])
 }
 
 export default function BuildStatus({ job, error, running }) {
+  const { t } = useI18n()
+
   if (error) {
     return (
       <section className="panel status error">
-        <h2>Failed</h2>
+        <h2>{t('status.failed')}</h2>
         <p>{error}</p>
       </section>
     )
@@ -81,7 +62,7 @@ export default function BuildStatus({ job, error, running }) {
   if (!job) {
     return (
       <section className="panel status idle">
-        <p className="hint">Pick a provider, set parameters, and run a build.</p>
+        <p className="hint">{t('status.idle')}</p>
       </section>
     )
   }
@@ -93,7 +74,11 @@ export default function BuildStatus({ job, error, running }) {
     <section className={`panel status ${failed ? 'error' : ''}`}>
       <h2>
         {running && <span className="spinner" aria-hidden="true" />}
-        {failed ? 'Failed' : job.status === 'done' ? 'Done' : 'Building…'}
+        {failed
+          ? t('status.failed')
+          : job.status === 'done'
+            ? t('status.done')
+            : t('status.building')}
       </h2>
 
       {failed && <p className="message">{job.error}</p>}
@@ -103,26 +88,23 @@ export default function BuildStatus({ job, error, running }) {
           {TILES.map(([key, label]) => (
             <div className="tile" key={key}>
               <strong>{metrics[key]}</strong>
-              <span>{label}</span>
+              <span>{t(label)}</span>
             </div>
           ))}
         </div>
       )}
 
       {job.status === 'done' && metrics?.calls === 0 && (
-        <p className="message">
-          No calls matched. Check the anchor time, the seed numbers, and the
-          field mapping.
-        </p>
+        <p className="message">{t('status.noCalls')}</p>
       )}
 
       {job.started_at != null && job.finished_at != null && (
-        <div className="perf" aria-label="run performance">
-          <span className="perf-h">performance</span>
+        <div className="perf" aria-label={t('status.perfAria')}>
+          <span className="perf-h">{t('status.performance')}</span>
           <div className="perf-items">
-            {perfItems(job).map(([label, value, title]) => (
-              <div className="perf-item" key={label} title={title}>
-                <strong>{value}</strong>
+            {perfItems(job, t).map(([key, value, label, title]) => (
+              <div className="perf-item" key={key} title={title}>
+                <strong dir="ltr">{value}</strong>
                 <span>{label}</span>
               </div>
             ))}
@@ -132,15 +114,14 @@ export default function BuildStatus({ job, error, running }) {
 
       {metrics?.truncated_nodes > 0 && (
         <p className="warn">
-          {metrics.truncated_nodes} node(s) hit the fan-out limit and were
-          truncated.
+          {t('status.truncated', { count: metrics.truncated_nodes })}
         </p>
       )}
 
       {job.progress?.length > 0 && (
         <details open={running || failed}>
-          <summary>Progress</summary>
-          <pre className="log">{job.progress.join('\n')}</pre>
+          <summary>{t('status.progress')}</summary>
+          <pre className="log" dir="ltr">{job.progress.join('\n')}</pre>
         </details>
       )}
     </section>

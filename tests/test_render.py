@@ -10,6 +10,7 @@ import unittest
 
 from calltrees import build_trees, measure
 from calltrees.render import render_csv, render_dot, render_html, render_json, render_text
+from calltrees.render.html import VIEWER
 
 from .fixtures import at, number, record, source_for, up_params
 
@@ -247,12 +248,95 @@ class TestHtml(RenderBase):
         self.assertNotIn("__TITLE__", render_html(self.result, title="Case 42"))
         self.assertIn("Case 42", render_html(self.result, title="Case 42"))
 
+    def test_no_placeholder_survives(self):
+        """Every marker the template carries is filled in, in every language."""
+        for lang in ("en", "he"):
+            page = render_html(self.result, lang=lang)
+            for mark in ("__TITLE__", "__LANG__", "__DIR__"):
+                self.assertNotIn(mark, page, f"{mark} left in the {lang} page")
+
+    def test_english_is_the_default(self):
+        self.assertIn('<html lang="en" dir="ltr">', self.html)
+        self.assertIn("<title>Call trees</title>", self.html)
+
+    def test_hebrew_page_is_rtl(self):
+        """Direction follows the language: nothing can ask for Hebrew and get LTR."""
+        page = render_html(self.result, lang="he")
+        self.assertIn('<html lang="he" dir="rtl">', page)
+        self.assertIn("עצי שיחות", page)
+        # The language reaches the viewer, which writes its own labels.
+        self.assertIn('document.getElementById("app"), "he"', page)
+
+    def test_unknown_language_falls_back_to_english(self):
+        page = render_html(self.result, lang="klingon")
+        self.assertIn('<html lang="en" dir="ltr">', page)
+
+    def test_title_overrides_the_language_default(self):
+        page = render_html(self.result, title="Case 42", lang="he")
+        self.assertIn("Case 42", page)
+        self.assertIn('dir="rtl"', page)
+
+    def test_viewer_carries_both_dictionaries(self):
+        """One page, one viewer -- the strings for a language are not fetched."""
+        self.assertIn('"empty.noCalls"', self.html)
+        self.assertIn("אין שיחות בטווח הזמן הזה.", self.html)
+
     def test_script_close_is_escaped(self):
         """Data containing </script> must not break out of the tag."""
         records = [record("a", 2, 1, 0, 2)]
         records[0]["call_id"] = "</script><b>x"
         result = build_trees(source_for(records), up_params())
         self.assertNotIn("</script><b>x", render_html(result))
+
+
+class TestViewerStrings(unittest.TestCase):
+    """The viewer's own dictionaries, checked without a DOM.
+
+    A missing translation does not fail loudly -- T() falls back to English --
+    so a Hebrew page would quietly come out half in English. These read the
+    asset as text and pin the two failure modes that fallback hides: a key in
+    one language and not the other, and a key the code asks for that no
+    language defines.
+    """
+
+    KEY = re.compile(r'^\s+"([\w.]+)":', re.MULTILINE)
+    USED = re.compile(r'\bT\(\s*"([\w.]+)"')
+    PLURAL = re.compile(r'\bplural\(\s*"([\w.]+)"')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = VIEWER.read_text(encoding="utf-8")
+        table = cls.source[cls.source.index("var STRINGS = {"):]
+        table = table[:table.index("\n  };")]
+        # Each language is a block at one indent level inside the table.
+        cls.langs = {}
+        for name in ("en", "he"):
+            block = table[table.index(f"\n    {name}: {{"):]
+            block = block[:block.index("\n    }")]
+            cls.langs[name] = {m.group(1) for m in cls.KEY.finditer(block)}
+        # Everything outside the table is code that may ask for a key.
+        cls.code = cls.source[:cls.source.index("var STRINGS = {")] + \
+            cls.source[cls.source.index("// Set once, by renderViewer"):]
+
+    def test_both_languages_are_complete(self):
+        english, hebrew = self.langs["en"], self.langs["he"]
+        self.assertTrue(english, "no English keys were found -- the parse is wrong")
+        self.assertEqual(english - hebrew, set(), "untranslated keys")
+        self.assertEqual(hebrew - english, set(), "Hebrew keys with no English original")
+
+    def test_every_key_the_code_asks_for_exists(self):
+        wanted = {m.group(1) for m in self.USED.finditer(self.code)}
+        for stem in (m.group(1) for m in self.PLURAL.finditer(self.code)):
+            wanted.update({stem + ".one", stem + ".other"})
+        self.assertTrue(wanted, "no lookups were found -- the parse is wrong")
+        self.assertEqual(wanted - self.langs["en"], set(), "keys with no string")
+
+    def test_direction_travels_with_the_language(self):
+        """Nothing can select Hebrew and get an LTR viewer."""
+        self.assertIn('"dir": "ltr"', self.source)
+        self.assertIn('"dir": "rtl"', self.source)
+        for name in ("en", "he"):
+            self.assertIn("dir", self.langs[name])
 
 
 class TestMetrics(RenderBase):

@@ -164,6 +164,12 @@ live progress), then fetch `/result?format=html|json|csv|dot|tree|unicode`.
 Interactive API docs at `/docs`. Details: `docs/service.md` and
 `frontend/README.md`.
 
+The UI and the HTML page are available in **English and Hebrew**; the switch is
+in the header, and choosing Hebrew turns the whole interface right-to-left —
+including the graph, which mirrors so a tree grows outwards from its seed in the
+reading direction. `/result?format=html&lang=he` renders the same page for a
+script or a download. The data formats are unaffected.
+
 ## The parameters
 
 | Parameter | Meaning |

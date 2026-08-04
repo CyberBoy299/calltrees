@@ -5,6 +5,26 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Hebrew, and a language switch.** The whole web UI and the HTML result page
+  are translated; the toggle sits in the header and the choice is remembered.
+  Picking Hebrew turns the interface **right-to-left**, and direction is a
+  property of the language rather than a second setting — nothing can select
+  Hebrew and get an LTR page. Both stylesheets were rewritten in logical
+  properties (`padding-inline-start`, `text-align: start`), so mirroring is
+  `dir="rtl"` on the root and nothing else. The two views drawn from
+  coordinates mirror explicitly: the graph lays its columns out from the right,
+  so a tree still grows outwards from its seed in the reading direction, and
+  the timeline measures from the right edge. Phone numbers, call ids and
+  timestamps are never translated and stay LTR inside an RTL line; the tree
+  row's `→` becomes `←`, because in a right-to-left row that is what still
+  points from the caller to the receiver.
+
+  `GET /api/builds/{id}/result?format=html&lang=he` renders the page for a
+  script or a download. The data formats take the parameter and ignore it —
+  they carry data, not prose. Adding a language is three tables and no code:
+  see "Adding a language" in `CONTRIBUTING.md`.
+
 ### Changed
 - **Rejected rows are reported by cause, with counts**, instead of the total
   followed by one named row. `140 record(s) rejected: record 4: missing

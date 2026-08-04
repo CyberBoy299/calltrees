@@ -5,7 +5,12 @@
  * about your network. Each provider declares its own field mapping; it is shown
  * here because a wrong mapping is the usual reason a build comes back empty,
  * and it can be overridden per request without touching server config.
+ *
+ * Provider names, endpoints and field keys are configuration, not prose: they
+ * are never translated, and they stay LTR inside an RTL page.
  */
+
+import { useI18n } from '../i18n.jsx'
 
 export default function ProviderPicker({
   providers,
@@ -15,6 +20,7 @@ export default function ProviderPicker({
   onOverridesChange,
   disabled,
 }) {
+  const { t } = useI18n()
   const selected = providers.find((provider) => provider.name === value)
 
   const setOverride = (key, text) => {
@@ -26,20 +32,18 @@ export default function ProviderPicker({
 
   return (
     <section className="panel">
-      <h2>Provider</h2>
+      <h2>{t('provider.heading')}</h2>
 
       {providers.length === 0 ? (
-        <p className="hint">
-          No providers configured. Point <code>CALLTREES_REGISTRY</code> at a
-          providers.json on the backend, or use inline records.
-        </p>
+        <p className="hint">{t('provider.none')}</p>
       ) : (
         <label className="field">
-          <span>Source</span>
+          <span>{t('provider.source')}</span>
           <select
             value={value}
             onChange={(event) => onChange(event.target.value)}
             disabled={disabled}
+            dir="ltr"
           >
             {providers.map((provider) => (
               <option key={provider.name} value={provider.name}>
@@ -53,25 +57,26 @@ export default function ProviderPicker({
 
       {selected && (
         <>
+          {/* A URL or a file path is an LTR run of its own: <bdi> keeps the
+              bidi algorithm from reordering its slashes and colons against a
+              Hebrew paragraph, without pinning the line to the left. */}
           <p className="hint">
             <span className="tag">{selected.type}</span>
-            {selected.target}
+            <bdi>{selected.target}</bdi>
           </p>
 
           <details className="mapping">
-            <summary>Field mapping</summary>
-            <p className="hint">
-              Which key in this provider&rsquo;s rows holds each field. Change one
-              only for this run; leave blank to use the provider&rsquo;s own.
-            </p>
+            <summary>{t('provider.mapping')}</summary>
+            <p className="hint">{t('provider.mappingHint')}</p>
             {/* A field may name several keys, tried in order, for a provider
                 whose rows are not uniform. Show them all, or the placeholder
                 would claim the provider reads a key it might never look at. */}
             {Object.entries(selected.fields).map(([field, key]) => (
               <label className="field" key={field}>
-                <span>{field}</span>
+                <span><bdi>{field}</bdi></span>
                 <input
                   type="text"
+                  dir="ltr"
                   placeholder={Array.isArray(key) ? key.join(' or ') : key}
                   value={overrides[field] ?? ''}
                   onChange={(event) => setOverride(field, event.target.value)}

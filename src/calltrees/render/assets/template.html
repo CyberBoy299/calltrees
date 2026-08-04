@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="__LANG__" dir="__DIR__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,6 +24,6 @@
 
 <!-- viewer.js is inlined here by render/html.py, keeping the output one file -->
 <script>/*__VIEWER__*/</script>
-<script>renderViewer(/*__DATA__*/ null, document.getElementById("app"));</script>
+<script>renderViewer(/*__DATA__*/ null, document.getElementById("app"), "__LANG__");</script>
 </body>
 </html>

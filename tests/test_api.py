@@ -380,6 +380,34 @@ def test_html_ships_every_analysis_view(client: TestClient):
         assert marker in html, f"the viewer lost {marker}"
 
 
+def test_html_result_honours_the_language(client: TestClient):
+    """?lang= reaches the renderer, and brings the page's direction with it."""
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+
+    english = client.get(f"/api/builds/{view['id']}/result?format=html").text
+    hebrew = client.get(f"/api/builds/{view['id']}/result?format=html&lang=he").text
+
+    assert '<html lang="en" dir="ltr">' in english
+    assert '<html lang="he" dir="rtl">' in hebrew
+    assert "עצי שיחות" in hebrew
+
+
+def test_unknown_language_is_rejected(client: TestClient):
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    response = client.get(f"/api/builds/{view['id']}/result?format=html&lang=klingon")
+    assert response.status_code == 422
+
+
+def test_data_formats_ignore_the_language(client: TestClient):
+    """Only the page has prose. CSV and JSON carry data, and must not change."""
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+
+    for fmt in ("json", "csv", "dot", "tree"):
+        plain = client.get(f"/api/builds/{view['id']}/result?format={fmt}").text
+        translated = client.get(f"/api/builds/{view['id']}/result?format={fmt}&lang=he").text
+        assert plain == translated, f"{fmt} changed with the language"
+
+
 def test_csv_carries_parent_links(client: TestClient):
     view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
     csv = client.get(f"/api/builds/{view['id']}/result?format=csv").text

@@ -4,11 +4,16 @@
  * The whole app is: pick a provider, set parameters, run a build, watch it,
  * look at the result. State lives here and flows down; there is no store and
  * no router on purpose -- one screen does not need either.
+ *
+ * Language is the exception: it is read by every component, so it travels
+ * through a context (i18n.jsx) rather than down this tree as a prop.
  */
 
 import { useEffect, useState } from 'react'
 import { listProviders } from './api/client.js'
+import { useI18n } from './i18n.jsx'
 import { useBuild } from './useBuild.js'
+import LanguageToggle from './components/LanguageToggle.jsx'
 import ProviderPicker from './components/ProviderPicker.jsx'
 import ParamsForm, { DEFAULT_PARAMS, toApiParams } from './components/ParamsForm.jsx'
 import BuildStatus from './components/BuildStatus.jsx'
@@ -21,6 +26,7 @@ export default function App() {
   const [form, setForm] = useState(DEFAULT_PARAMS)
   const [loadError, setLoadError] = useState(null)
 
+  const { t } = useI18n()
   const { job, error, running, start } = useBuild()
 
   useEffect(() => {
@@ -49,13 +55,18 @@ export default function App() {
   return (
     <div className="app">
       <header className="masthead">
-        <h1>calltrees</h1>
-        <p>Chains of calls linked in time, from your CDR providers.</p>
+        <div className="brand">
+          {/* The product name is a name, not a word: it stays as it is in
+              every language, and stays LTR inside an RTL page. */}
+          <h1 dir="ltr">{t('app.title')}</h1>
+          <p>{t('app.tagline')}</p>
+        </div>
+        <LanguageToggle />
       </header>
 
       {loadError && (
         <p className="panel status error">
-          Cannot reach the API: {loadError}
+          {t('app.apiUnreachable', { detail: loadError })}
         </p>
       )}
 
@@ -71,7 +82,7 @@ export default function App() {
           />
           <ParamsForm value={form} onChange={setForm} disabled={running} />
           <button type="submit" className="run" disabled={!canRun}>
-            {running ? 'Building…' : 'Build trees'}
+            {running ? t('app.running') : t('app.run')}
           </button>
         </form>
 

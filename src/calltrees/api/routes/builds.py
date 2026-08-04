@@ -20,7 +20,7 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
 from ..dependencies import BuildsDep
-from ..schemas import BuildCreated, BuildRequest, FormatName, JobView
+from ..schemas import BuildCreated, BuildRequest, FormatName, JobView, LangName
 from ..streams import JobEventStream
 
 router = APIRouter(tags=["builds"])
@@ -42,8 +42,13 @@ def get_result(
     job_id: str,
     builds: BuildsDep,
     format: Annotated[FormatName, Query(description="Output format")] = "json",
+    lang: Annotated[
+        LangName,
+        Query(description="Language of the HTML page's own labels; sets its "
+                          "lang/dir too. Ignored by the data formats."),
+    ] = "en",
 ) -> Response:
-    rendered = builds.render(job_id, format)
+    rendered = builds.render(job_id, format, lang)
     return Response(content=rendered.body, media_type=rendered.media_type)
 
 

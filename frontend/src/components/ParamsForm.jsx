@@ -3,7 +3,11 @@
  *
  * Field names match the library's TreeParams exactly, so what you set here,
  * what goes in a config file, and what the CLI takes are all the same words.
+ * The labels are translated; the names underneath them are not, because they
+ * are the API's vocabulary and a translated key would not resolve.
  */
+
+import { useI18n } from '../i18n.jsx'
 
 export const DEFAULT_PARAMS = {
   start_time: '2026-07-20T11:55:00Z',
@@ -75,6 +79,8 @@ export function toApiParams(form) {
 }
 
 export default function ParamsForm({ value, onChange, disabled }) {
+  const { t } = useI18n()
+
   const set = (key) => (event) => {
     const input = event.target
     onChange({
@@ -89,13 +95,19 @@ export default function ParamsForm({ value, onChange, disabled }) {
 
   return (
     <section className="panel">
-      <h2>Parameters</h2>
+      <h2>{t('params.heading')}</h2>
 
+      {/* Timestamps and phone numbers are pinned LTR: both mix digits with
+          neutral characters (slashes, a leading "+") that the bidi algorithm
+          would otherwise park at the wrong end of the value. The plain number
+          fields are NOT pinned -- digits render LTR anyway, so leaving them
+          alone lets them sit at the start of the line like their labels. */}
       <label className="field">
-        <span>Start time (UTC)</span>
+        <span>{t('params.startTime')}</span>
         <input
           type="datetime-local"
           step="1"
+          dir="ltr"
           value={toPickerValue(value.start_time)}
           onChange={setDate('start_time')}
           disabled={disabled}
@@ -103,65 +115,60 @@ export default function ParamsForm({ value, onChange, disabled }) {
       </label>
 
       <label className="field">
-        <span>End time (UTC)</span>
+        <span>{t('params.endTime')}</span>
         <input
           type="datetime-local"
           step="1"
+          dir="ltr"
           value={toPickerValue(value.end_time)}
           onChange={setDate('end_time')}
           disabled={disabled}
         />
       </label>
-      <small>
-        Times are UTC. Root calls are any call overlapping this range -- a wide
-        range can surface several unrelated trees, not just one.
-      </small>
+      <small>{t('params.rangeHint')}</small>
 
       <label className="field">
-        <span>Seed numbers</span>
+        <span>{t('params.seeds')}</span>
         <textarea
           rows={2}
+          dir="ltr"
           value={value.phone_numbers_expansion}
           onChange={set('phone_numbers_expansion')}
           placeholder="+15550100001, +15550100002"
           disabled={disabled}
         />
-        <small>
-          Comma or space separated. Optional when circle numbers are set —
-          every circle number then seeds a tree.
-        </small>
+        <small>{t('params.seedsHint')}</small>
       </label>
 
       <label className="field">
-        <span>Circle numbers</span>
+        <span>{t('params.circle')}</span>
         <textarea
           rows={2}
+          dir="ltr"
           value={value.phone_numbers_circle}
           onChange={set('phone_numbers_circle')}
-          placeholder="closed circle (optional)"
+          placeholder={t('params.circlePlaceholder')}
           disabled={disabled}
         />
-        <small>
-          When set, trees only contain these numbers (plus the seeds). The
-          whole circle is fetched in one batch, so builds are faster too.
-        </small>
+        <small>{t('params.circleHint')}</small>
       </label>
 
       <label className="field">
-        <span>Exclude numbers</span>
+        <span>{t('params.exclude')}</span>
         <textarea
           rows={2}
+          dir="ltr"
           value={value.phone_numbers_exclude}
           onChange={set('phone_numbers_exclude')}
-          placeholder="numbers to filter out (optional)"
+          placeholder={t('params.excludePlaceholder')}
           disabled={disabled}
         />
-        <small>Deny-list: these never enter or expand a tree.</small>
+        <small>{t('params.excludeHint')}</small>
       </label>
 
       <div className="row">
         <label className="field">
-          <span>Window (s)</span>
+          <span>{t('params.window')}</span>
           <input
             type="number"
             min="0"
@@ -169,11 +176,11 @@ export default function ParamsForm({ value, onChange, disabled }) {
             onChange={set('time_difference_between_calls')}
             disabled={disabled}
           />
-          <small>Max gap between chained calls. Independent of the range above.</small>
+          <small>{t('params.windowHint')}</small>
         </label>
 
         <label className="field">
-          <span>Max layers</span>
+          <span>{t('params.maxLayers')}</span>
           <input
             type="number"
             min="0"
@@ -181,13 +188,13 @@ export default function ParamsForm({ value, onChange, disabled }) {
             onChange={set('max_layers')}
             disabled={disabled}
           />
-          <small>Steps, not tiers: {Number(value.max_layers) + 1} tiers.</small>
+          <small>{t('params.maxLayersHint', { tiers: Number(value.max_layers) + 1 })}</small>
         </label>
       </div>
 
       <div className="row">
         <label className="field">
-          <span>Min call length (s)</span>
+          <span>{t('params.minCall')}</span>
           <input
             type="number"
             min="0"
@@ -198,22 +205,22 @@ export default function ParamsForm({ value, onChange, disabled }) {
         </label>
 
         <label className="field">
-          <span>Fan-out limit</span>
+          <span>{t('params.fanOut')}</span>
           <input
             type="number"
             min="1"
             value={value.fan_out_limit}
             onChange={set('fan_out_limit')}
-            placeholder="none"
+            placeholder={t('params.fanOutPlaceholder')}
             disabled={disabled}
           />
-          <small>Guards against hub numbers.</small>
+          <small>{t('params.fanOutHint')}</small>
         </label>
       </div>
 
       <div className="row">
         <label className="field">
-          <span>Min tree layers</span>
+          <span>{t('params.minTreeLayers')}</span>
           <input
             type="number"
             min="0"
@@ -223,13 +230,14 @@ export default function ParamsForm({ value, onChange, disabled }) {
             disabled={disabled}
           />
           <small>
-            Steps, like max layers above: {Number(value.minimal_tree_layers) + 1} tiers
-            or more.
+            {t('params.minTreeLayersHint', {
+              tiers: Number(value.minimal_tree_layers) + 1,
+            })}
           </small>
         </label>
 
         <label className="field">
-          <span>Min tree width</span>
+          <span>{t('params.minTreeWidth')}</span>
           <input
             type="number"
             min="0"
@@ -237,16 +245,13 @@ export default function ParamsForm({ value, onChange, disabled }) {
             onChange={set('minimal_tree_width')}
             disabled={disabled}
           />
-          <small>Calls in the widest tier. A straight chain is width 1.</small>
+          <small>{t('params.minTreeWidthHint')}</small>
         </label>
       </div>
-      <small>
-        Both filter the finished forest, discarding trees with too little shape
-        to be worth reading. 0 keeps everything.
-      </small>
+      <small>{t('params.shapeHint')}</small>
 
       <fieldset className="direction">
-        <legend>Direction</legend>
+        <legend>{t('params.direction')}</legend>
         <label>
           <input
             type="radio"
@@ -254,7 +259,7 @@ export default function ParamsForm({ value, onChange, disabled }) {
             onChange={() => onChange({ ...value, is_tree_up: true })}
             disabled={disabled}
           />
-          Up — many callers into one
+          {t('params.up')}
         </label>
         <label>
           <input
@@ -263,7 +268,7 @@ export default function ParamsForm({ value, onChange, disabled }) {
             onChange={() => onChange({ ...value, is_tree_up: false })}
             disabled={disabled}
           />
-          Down — one out to many
+          {t('params.down')}
         </label>
       </fieldset>
     </section>

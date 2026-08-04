@@ -4,6 +4,12 @@ The markup and the viewer live in assets/ rather than in Python strings, so
 the page can be edited and previewed on its own. This module only inlines
 them, producing one self-contained file with no external requests -- which
 matters in a locked-down environment where a CDN is not reachable anyway.
+
+The page is translated, and its own labels live in viewer.js next to the code
+that writes them -- not here. All this module does is name the language: the
+document's `lang` and `dir` attributes, the default title, and the third
+argument to renderViewer(). Direction follows from the language rather than
+being a separate switch, so there is one thing to get right and one to test.
 """
 
 from __future__ import annotations
@@ -14,7 +20,7 @@ from pathlib import Path
 from ..engine.builder import BuildResult
 from ..engine.metrics import measure
 
-__all__ = ["render_html", "ASSETS"]
+__all__ = ["render_html", "ASSETS", "LANGUAGES", "DEFAULT_LANGUAGE"]
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 TEMPLATE = ASSETS / "template.html"
@@ -23,9 +29,23 @@ VIEWER = ASSETS / "viewer.js"
 DATA_MARK = "/*__DATA__*/ null"
 VIEWER_MARK = "/*__VIEWER__*/"
 
+DEFAULT_LANGUAGE = "en"
 
-def render_html(result: BuildResult, title: str = "Call trees",
-                with_metrics: bool = True) -> str:
+# Everything language-dependent about the shell, in one table. Adding a
+# language is a row here plus a dictionary in viewer.js.
+LANGUAGES: dict[str, dict[str, str]] = {
+    "en": {"dir": "ltr", "title": "Call trees"},
+    "he": {"dir": "rtl", "title": "עצי שיחות"},
+}
+
+
+def render_html(result: BuildResult, title: str | None = None,
+                with_metrics: bool = True, lang: str = DEFAULT_LANGUAGE) -> str:
+    """One self-contained page. `title` overrides the language's default."""
+    locale = LANGUAGES.get(lang) or LANGUAGES[DEFAULT_LANGUAGE]
+    if lang not in LANGUAGES:
+        lang = DEFAULT_LANGUAGE
+
     template = TEMPLATE.read_text(encoding="utf-8")
     for mark in (DATA_MARK, VIEWER_MARK):
         if mark not in template:
@@ -43,5 +63,7 @@ def render_html(result: BuildResult, title: str = "Call trees",
         template
         .replace(VIEWER_MARK, VIEWER.read_text(encoding="utf-8"))
         .replace(DATA_MARK, encoded)
-        .replace("__TITLE__", title)
+        .replace("__LANG__", lang)
+        .replace("__DIR__", locale["dir"])
+        .replace("__TITLE__", title if title is not None else locale["title"])
     )

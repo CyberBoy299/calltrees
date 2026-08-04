@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from calltrees import BuildResult
-from calltrees.render import FORMATS
+from calltrees.render import DEFAULT_LANGUAGE, FORMATS
 
 __all__ = ["RenderedResult", "ResultRenderer"]
 
@@ -31,8 +31,10 @@ class ResultRenderer:
         "unicode": "text/plain; charset=utf-8",
     }
 
-    def render(self, result: BuildResult, format_name: str) -> RenderedResult:
+    def render(
+        self, result: BuildResult, format_name: str, lang: str = DEFAULT_LANGUAGE
+    ) -> RenderedResult:
         return RenderedResult(
-            body=FORMATS[format_name](result),
+            body=FORMATS[format_name](result, lang),
             media_type=self.CONTENT_TYPES[format_name],
         )

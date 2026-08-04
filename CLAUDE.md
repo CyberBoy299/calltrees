@@ -79,6 +79,14 @@ Builds are **async jobs**: `POST /api/builds` resolves config synchronously (so 
 
 The React frontend **does not reimplement the visualization** — `ResultView` fetches `format=html` and renders it in a sandboxed iframe, preserving the single-renderer principle. State lives in `App.jsx`; `api/client.js` is the only module that talks to the backend.
 
+### Language and direction
+
+English and Hebrew, and **direction is a property of the language, not a second setting** — nothing can select Hebrew and get an LTR page. Three tables, no fourth: `render/html.py:LANGUAGES` (code → dir + default title), `render/assets/viewer.js:STRINGS` (the page's own labels), `frontend/src/i18n.jsx` (the app shell, plus `api/schemas/builds.py:LangName` so the API accepts the code). The frontend's choice travels to the backend as `/result?format=html&lang=`, so switching language re-fetches the page rather than restyling it — one renderer, in every language.
+
+Both stylesheets are written in **logical properties** (`padding-inline-start`, `text-align: start`, `margin-inline-end`), so RTL is `dir="rtl"` on the root and nothing else. Two things logical CSS cannot reach mirror explicitly in `viewer.js`: the graph's SVG (node columns are computed from the right, so a tree still grows outwards from its seed in the reading direction — mirroring the finished SVG with a transform would have flipped the labels too) and the timeline's percentages (`startEdge()` picks `left`/`right`). Phone numbers, call ids and timestamps are never translated and are pinned LTR with `<bdi>` or `dir="ltr"`; the tree row's arrow flips (`T("arrow")`) because in an RTL flex row the caller sits on the right.
+
+`T()` falls back to English for a missing key, so a half-translation would ship silently — `tests/test_render.py:TestViewerStrings` reads the asset as text and fails on any key present in one language and not the other.
+
 ### The linking rule (the core invariant)
 
 For an up-tree, child call Q extends parent P when: `Q.receiver == P.caller`, `Q.start <= P.end`, and `P.start - Q.end <= window`. The gap goes **negative when calls overlap**, so concurrent calls link naturally. Down-trees are the mirror image. `tests/test_linking.py` pins the boundary conditions — treat it as the spec.

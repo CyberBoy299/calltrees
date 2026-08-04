@@ -16,9 +16,14 @@ __all__ = [
     "FormatName",
     "InlineSource",
     "JobView",
+    "LangName",
 ]
 
 FormatName = Literal["tree", "unicode", "json", "csv", "dot", "html"]
+
+# The languages the HTML page is written in. Kept in step with
+# calltrees.render.LANGUAGES, which also holds each one's text direction.
+LangName = Literal["en", "he"]
 
 
 class BuildParams(BaseModel):

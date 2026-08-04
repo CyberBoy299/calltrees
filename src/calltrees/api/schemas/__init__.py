@@ -14,6 +14,7 @@ from .builds import (
     FormatName,
     InlineSource,
     JobView,
+    LangName,
 )
 from .health import HealthView
 from .providers import ProviderView
@@ -27,5 +28,6 @@ __all__ = [
     "HealthView",
     "InlineSource",
     "JobView",
+    "LangName",
     "ProviderView",
 ]

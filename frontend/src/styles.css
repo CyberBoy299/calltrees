@@ -1,5 +1,12 @@
 /* One stylesheet, plain CSS, custom properties for theming.
-   Light and dark both handled; the app follows the OS setting. */
+   Light and dark both handled; the app follows the OS setting.
+
+   Direction is handled the same way -- once, and not per-rule. Every offset
+   that used to be left/right is written as a LOGICAL property (inline-start /
+   inline-end), so setting `dir="rtl"` on <html> mirrors the whole interface
+   without a second stylesheet or an `[dir="rtl"]` override anywhere. Anything
+   that is genuinely physical (a spinner's rotation, a bar chart's growth) is
+   left alone on purpose. */
 
 :root {
   --bg: #f6f7f9;
@@ -43,9 +50,43 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 .app { max-width: 1400px; margin: 0 auto; padding: 24px; }
 
-.masthead { margin-bottom: 20px; }
+.masthead {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.masthead .brand { min-width: 0; }
 .masthead h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
 .masthead p { margin: 4px 0 0; color: var(--muted); }
+
+/* language switch: a two-up segmented control, each label in its own script */
+.langs {
+  display: flex;
+  gap: 2px;
+  flex: none;
+  padding: 2px;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.langs button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 5px 12px;
+  border-radius: 6px;
+}
+
+.langs button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+}
 
 .layout {
   display: grid;
@@ -123,7 +164,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.6; }
 .direction { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px 12px; }
 .direction legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
 .direction label { display: block; font-size: 14px; margin-top: 4px; cursor: pointer; }
-.direction input { margin-right: 6px; }
+.direction input { margin-inline-end: 6px; }
 
 .mapping { margin-top: 8px; }
 .mapping summary { cursor: pointer; font-size: 13px; font-weight: 600; }
@@ -166,7 +207,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: var(--code-bg);
   border-radius: 4px;
   padding: 1px 6px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
   font-size: 12px;
 }
 

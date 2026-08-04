@@ -3,7 +3,14 @@
  * Single source of truth for rendering. visualize.py inlines this file into the
  * standalone HTML output; sandbox.html loads it with a plain <script src>.
  *
- *   renderViewer(data, rootElement)
+ *   renderViewer(data, rootElement, lang)
+ *
+ * lang is "en" or "he" and defaults to English. Its two consequences are the
+ * STRINGS table below and RTL: the stylesheet is written in logical properties
+ * so text and boxes mirror themselves, while the two views drawn from
+ * coordinates -- the graph and the timeline -- are mirrored explicitly, because
+ * `dir` cannot reach an x in an SVG or a percentage in a style attribute.
+ * The page's own <html dir> is set by render/html.py from the same language.
  *
  * data = { meta: {...}, forests: [ { seed, trees: [tree] } ] }
  * tree = { roots: [node], root_count, calls, layers, width, cross_links }
@@ -115,14 +122,14 @@
   .viz-root .seed-s { font-size:12px; color:var(--muted); margin-bottom:12px; }
   .viz-root .seed + .seed { margin-top:20px; padding-top:18px; border-top:1px solid var(--grid); }
 
-  .viz-root .tree ul { list-style:none; margin:0; padding-left:20px; }
-  .viz-root .tree > ul { padding-left:0; }
-  .viz-root .tree li { position:relative; padding-left:20px; }
-  .viz-root .tree > ul > li { padding-left:0; }
-  .viz-root .tree ul ul li::before { content:""; position:absolute; left:0; top:0; bottom:0;
-    border-left:1px solid var(--grid); }
+  .viz-root .tree ul { list-style:none; margin:0; padding-inline-start:20px; }
+  .viz-root .tree > ul { padding-inline-start:0; }
+  .viz-root .tree li { position:relative; padding-inline-start:20px; }
+  .viz-root .tree > ul > li { padding-inline-start:0; }
+  .viz-root .tree ul ul li::before { content:""; position:absolute; inset-inline-start:0; top:0; bottom:0;
+    border-inline-start:1px solid var(--grid); }
   .viz-root .tree ul ul li:last-child::before { bottom:auto; height:16px; }
-  .viz-root .tree ul ul li::after { content:""; position:absolute; left:0; top:16px;
+  .viz-root .tree ul ul li::after { content:""; position:absolute; inset-inline-start:0; top:16px;
     width:13px; border-top:1px solid var(--grid); }
   .viz-root .tree li.collapsed > ul { display:none; }
 
@@ -139,7 +146,7 @@
   .viz-root .num { font-variant-numeric:tabular-nums; font-weight:600; }
   /* the optional full name: present when the source carries one, muted so the
    * number stays the primary identifier */
-  .viz-root .nm { color:var(--text-secondary); font-weight:500; margin-left:5px; }
+  .viz-root .nm { color:var(--text-secondary); font-weight:500; margin-inline-start:5px; }
   .viz-root td .sub { color:var(--muted); font-size:11px; font-weight:400; }
   .viz-root .arr { color:var(--muted); }
   .viz-root .meta { color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
@@ -149,24 +156,25 @@
     background:#fab219; border-radius:999px; padding:1px 8px; white-space:nowrap; }
 
   .viz-root .tl { position:relative; }
-  .viz-root .axis { position:relative; height:20px; margin-left:var(--lw);
+  .viz-root .axis { position:relative; height:20px; margin-inline-start:var(--lw);
     border-bottom:1px solid var(--baseline); }
   .viz-root .tick { position:absolute; top:0; font-size:11px; color:var(--muted);
     transform:translateX(-50%); white-space:nowrap; font-variant-numeric:tabular-nums; }
   .viz-root .rows { position:relative; padding-top:6px; }
-  .viz-root .gridlines { position:absolute; left:var(--lw); right:0; top:0; bottom:0; pointer-events:none; }
+  .viz-root .gridlines { position:absolute; inset-inline-start:var(--lw); inset-inline-end:0;
+    top:0; bottom:0; pointer-events:none; }
   .viz-root .gl { position:absolute; top:0; bottom:0; width:1px; background:var(--grid); }
   .viz-root .trow { display:flex; align-items:center; height:24px; position:relative; }
   .viz-root .trow:hover { background:var(--hit); }
   .viz-root .tlabel { width:var(--lw); flex:none; font-size:12px; white-space:nowrap;
-    overflow:hidden; text-overflow:ellipsis; padding-right:12px;
+    overflow:hidden; text-overflow:ellipsis; padding-inline-end:12px;
     color:var(--text-secondary); font-variant-numeric:tabular-nums; }
   .viz-root .track { position:relative; flex:1; height:100%; }
   .viz-root .tbar { position:absolute; top:6px; height:12px; border-radius:4px;
     min-width:4px; box-shadow:0 0 0 2px var(--surface-1); }
 
   .viz-root table { border-collapse:collapse; width:100%; font-size:12.5px; }
-  .viz-root th, .viz-root td { text-align:left; padding:6px 10px;
+  .viz-root th, .viz-root td { text-align:start; padding:6px 10px;
     border-bottom:1px solid var(--grid); white-space:nowrap; }
   .viz-root th { color:var(--muted); font-weight:600; font-size:11px;
     text-transform:uppercase; letter-spacing:.04em; }
@@ -189,7 +197,7 @@
     align-items:baseline; }
   .viz-tip .r span:first-child { opacity:.6; flex:none; }
   .viz-tip .r span:last-child { font-variant-numeric:tabular-nums;
-    text-align:right; min-width:0; overflow-wrap:anywhere; }
+    text-align:end; min-width:0; overflow-wrap:anywhere; }
   .viz-tip b { display:block; margin-bottom:4px; font-variant-numeric:tabular-nums; }
 
   /* -- width profile: calls per layer, the shape of the forest at a glance -- */
@@ -201,8 +209,8 @@
   .viz-root .pn { font-size:11px; font-variant-numeric:tabular-nums; color:var(--text-primary); font-weight:600; }
   .viz-root .pl { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
   .viz-root .ptitle { font-size:11px; color:var(--muted); text-transform:uppercase;
-    letter-spacing:.05em; align-self:center; padding-right:10px; margin-right:4px;
-    border-right:1px solid var(--grid); white-space:nowrap; }
+    letter-spacing:.05em; align-self:center; padding-inline-end:10px; margin-inline-end:4px;
+    border-inline-end:1px solid var(--grid); white-space:nowrap; }
 
   /* -- propagation gap: the quantity the linking rule is actually about -- */
   .viz-root .gap { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums;
@@ -224,7 +232,8 @@
     background:var(--plane); border:1px solid var(--baseline); border-radius:999px;
     padding:0 7px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .viz-root .xlink { display:flex; align-items:center; gap:4px; flex-wrap:wrap;
-    font-size:11.5px; color:var(--muted); padding:2px 8px 2px 22px; }
+    font-size:11.5px; color:var(--muted); padding:2px 8px;
+    padding-inline-start:22px; }
   .viz-root .xchip { font:inherit; font-weight:600; color:var(--text-secondary);
     background:var(--plane); border:1px dashed var(--baseline); border-radius:999px;
     padding:0 8px; cursor:pointer; font-variant-numeric:tabular-nums; }
@@ -238,8 +247,12 @@
 
   /* -- lineage: the chain from a call back to the seed -- */
   .viz-root .node.anc, .viz-root .trow.anc, .viz-root tr.anc { background:var(--hit); }
+  /* box-shadow has no logical form, so the selected row's edge marker is the
+     one rule that needs an explicit RTL spelling. */
   .viz-root .node.sel, .viz-root .trow.sel, .viz-root tr.sel {
     background:var(--hit); box-shadow:inset 2px 0 0 var(--text-primary); }
+  .viz-root[dir="rtl"] .node.sel, .viz-root[dir="rtl"] .trow.sel,
+  .viz-root[dir="rtl"] tr.sel { box-shadow:inset -2px 0 0 var(--text-primary); }
   /* The strip is a FIXED height, and clips. Nothing it can be asked to show
    * changes its size: not the bold hop labels, not a chain long enough to
    * wrap, not the Clear button arriving. 52px is the Clear button (the tallest
@@ -329,6 +342,359 @@
 
   var MAXL = 4; // ramp has 5 steps; deeper layers clamp to the last
 
+  /* -- the words --------------------------------------------------------
+   *
+   * One flat table per language, keyed by dotted names, with {placeholders}
+   * for anything computed. Counts that need a singular go through plural(),
+   * which picks between "<key>.one" and "<key>.other" -- Hebrew needs it in
+   * the same places English does, so one rule covers both.
+   *
+   * `dir` is a property of the language here, not a separate option: nothing
+   * can select Hebrew and get an LTR page. `arrow` is part of the same fact --
+   * in an RTL line the caller sits on the RIGHT, so the arrow that means
+   * "called" has to point the other way to still point at the receiver.
+   *
+   * Not translated, on purpose: phone numbers, call ids, timestamps, and the
+   * parameter names echoed from the API (max_layers, fan_out_limit). They are
+   * identifiers, and a translated identifier is a different identifier.
+   */
+  var STRINGS = {
+    en: {
+      "dir": "ltr",
+      "arrow": "→",
+      "unit.s": "s",
+      "unit.m": "m",
+      "unit.h": "h",
+      "unit.d": "d",
+
+      "sub.up": "Converging — many callers into one number, walking backwards in time.",
+      "sub.down": "Diverging — one number outwards to many, walking forwards in time.",
+
+      "chip.range": "range",
+      "chip.window": "window",
+      "chip.maxLayers": "max layers",
+      "chip.minCall": "min call",
+      "chip.minLayers": "min layers",
+      "chip.minWidth": "min width",
+      "chip.direction": "direction",
+      "dir.oneToMany": "one → many",
+      "dir.manyToOne": "many → one",
+
+      "stat.calls": "calls",
+      "stat.calls.t": "total calls across every tree in the result",
+      "stat.trees": "trees",
+      "stat.trees.t": "separate episodes found -- root calls within the window of each " +
+        "other, or whose branches meet, count as one tree rather than several",
+      "stat.depth": "depth",
+      "stat.depth.t": "deepest tree, in tiers of calls (max_layers + 1)",
+      "stat.numbers": "numbers",
+      "stat.numbers.t": "distinct phone numbers taking part across the result",
+      "stat.span": "span",
+      "stat.span.t": "wall-clock time from the earliest call start to the latest call " +
+        "end, across everything",
+      "stat.width": "width",
+      "stat.width.t": "widest tier of any single tree -- what minimal_tree_width filters on",
+      "stat.truncated": "truncated",
+      "stat.truncated.t": "nodes whose children were dropped by fan_out_limit",
+      "stat.filtered": "filtered",
+      "stat.filtered.t": "trees dropped for being below the minimum layers or width",
+      "stat.merged": "merged",
+      "stat.merged.t": "root calls folded into a tree already growing, rather than " +
+        "starting one of their own",
+      "stat.crossLinks": "cross links",
+      "stat.crossLinks.t": "calls more than one parent links to. Each is kept once; the " +
+        "extra links are drawn in the graph and noted in the tree",
+
+      "profile.title": "calls per layer",
+      "profile.col": "layer {layer}: {count} call(s)",
+      "profile.layer": "L{layer}",
+
+      "tab.graph": "Graph",
+      "tab.tree": "Tree",
+      "tab.timeline": "Timeline",
+      "tab.table": "Table",
+
+      "filter.placeholder": "Filter by number or call id…",
+      "filter.aria": "Filter",
+      "btn.expandAll": "Expand all",
+      "btn.collapseAll": "Collapse all",
+      "btn.reset": "Reset layout",
+      "btn.reset.t": "Put every dragged number back where it was",
+      "btn.enlarge": "Enlarge",
+      "btn.enlarge.t": "Fill the screen with whichever view is showing",
+      "btn.shrink": "Back to normal size",
+      "btn.shrink.t": "Back to normal size (Esc)",
+
+      "legend.layer": "Layer",
+      "legend.root": "0 (root)",
+      "legend.hint": "Click a number to trace it back to the seed in its tree; click a " +
+        "call for every call between that pair. In the graph, drag a number to move it, " +
+        "drag the background to pan, click it to clear.",
+
+      "tip.caller": "caller",
+      "tip.receiver": "receiver",
+      "tip.start": "start",
+      "tip.end": "end",
+      "tip.duration": "duration",
+      "tip.layer": "layer",
+      "tip.callId": "call id",
+      "tip.thisPair": "this pair",
+      "tip.thisPair.v": "call {index} of {count} in this tree",
+      "tip.alsoLinks": "also links to",
+      "tip.truncated": "truncated",
+      "tip.truncated.v": "fan-out limit reached",
+      "tip.name": "name",
+      "tip.placed": "calls placed",
+      "tip.received": "calls received",
+      "tip.inARow": "calls in a row",
+      "tip.first": "first",
+      "tip.last": "last",
+      "tip.totalTalk": "total talk",
+      "tip.gapToParent": "gap to parent",
+      "tip.overlapValue": "{gap} overlap",
+
+      "lin.track": "track",
+      "lin.idle": "nothing selected — click a number, or a call",
+      "lin.clear": "Clear",
+      "lin.pair": "pair",
+      "lin.pairSummary": "· {calls} call(s) between them across {trees} tree(s){when}",
+      "lin.pairWhen": ", first {first} and last {last}",
+      "lin.hops": "· {hops} hop(s) from the seed call, in this tree only",
+      "lin.overlap": "overlap",
+
+      "seed.summary": "{trees} tree(s) · {calls} call(s)",
+      "seed.roots": " · {roots} root call(s)",
+
+      "tcap.tree": "tree {index}",
+      "tcap.calls.one": "{count} call",
+      "tcap.calls.other": "{count} calls",
+      "tcap.roots": "{count} root calls, one episode",
+      "tcap.tiers.one": "{count} tier",
+      "tcap.tiers.other": "{count} tiers",
+      "tcap.width": "width {count}",
+      "tcap.crossLinks.one": "{count} cross link",
+      "tcap.crossLinks.other": "{count} cross links",
+      "tcap.t.many": "These {count} root calls sit within the linking window of one " +
+        "another, or their branches meet, so they are one tree.",
+      "tcap.t.one": "One root call and everything that linked to it.",
+
+      "xlink.prefix": "↳ also links to ",
+      "xlink.suffix": " — kept once, shown where it was reached first",
+      "xlink.goto": "Go to this call. It is in this tree already, so it is kept once.",
+      "xlink.here": "This call is in this tree already.",
+
+      "row.gapOverlap.t": "overlapped its parent call by {gap}",
+      "row.gapAfter.t": "followed its parent call after {gap}",
+      "row.overlap": "overlap ",
+      "row.kids": "{below} below · {deep} deep",
+      "row.kids.t": "calls in this subtree, and how deep it runs",
+      "row.rep.t": "these two numbers spoke {count} times in this tree; this is call " +
+        "{index} of that run",
+      "row.trunc": "truncated",
+      "row.trunc.t": "children dropped by fan_out_limit",
+
+      "empty.noCalls": "No calls in this time range.",
+
+      "graph.aria": "{count} call tree(s) for seed {seed}",
+      "graph.cap": "tree {index} · started {day} {time} · lasted {span} · {calls} call(s)",
+      "graph.capRoots": " · {roots} root calls",
+      "graph.cap.t": "This tree ran from {from} (earliest call start) to {to} (latest " +
+        "call end). {calls} call(s) across {pairs} number pair(s).",
+      "graph.cap.tRoots": " It began with {roots} root calls close enough in time to be " +
+        "one episode.",
+
+      "th.layer": "Layer",
+      "th.caller": "Caller",
+      "th.receiver": "Receiver",
+      "th.start": "Start (UTC)",
+      "th.end": "End",
+      "th.duration": "Duration",
+      "th.gap": "Gap",
+      "th.gap.t": "gap to the parent call; negative means the calls overlapped",
+      "th.repeat": "Repeat",
+      "th.repeat.t": "where this call falls among the calls between the same pair in this tree",
+      "th.callId": "Call id"
+    },
+
+    he: {
+      "dir": "rtl",
+      "arrow": "←",
+      "unit.s": "שנ׳",
+      "unit.m": "דק׳",
+      "unit.h": "שע׳",
+      "unit.d": "ימ׳",
+
+      "sub.up": "מתכנס — מתקשרים רבים אל מספר אחד, בהליכה אחורה בזמן.",
+      "sub.down": "מתפצל — מספר אחד החוצה אל רבים, בהליכה קדימה בזמן.",
+
+      "chip.range": "טווח",
+      "chip.window": "חלון",
+      "chip.maxLayers": "מקסימום שכבות",
+      "chip.minCall": "שיחה מזערית",
+      "chip.minLayers": "מינימום שכבות",
+      "chip.minWidth": "מינימום רוחב",
+      "chip.direction": "כיוון",
+      "dir.oneToMany": "אחד ← רבים",
+      "dir.manyToOne": "רבים ← אחד",
+
+      "stat.calls": "שיחות",
+      "stat.calls.t": "סך השיחות בכל העצים בתוצאה",
+      "stat.trees": "עצים",
+      "stat.trees.t": "אירועים נפרדים שנמצאו — שיחות שורש שנמצאות בתוך חלון הקישור זו של " +
+        "זו, או שענפיהן נפגשים, נחשבות לעץ אחד ולא לכמה",
+      "stat.depth": "עומק",
+      "stat.depth.t": "העץ העמוק ביותר, במפלסים של שיחות (max_layers + 1)",
+      "stat.numbers": "מספרים",
+      "stat.numbers.t": "מספרי טלפון ייחודיים המשתתפים בתוצאה",
+      "stat.span": "טווח",
+      "stat.span.t": "זמן השעון מתחילת השיחה המוקדמת ביותר ועד סוף המאוחרת ביותר, בכל התוצאה",
+      "stat.width": "רוחב",
+      "stat.width.t": "המפלס הרחב ביותר בעץ בודד כלשהו — מה ש‑minimal_tree_width מסנן לפיו",
+      "stat.truncated": "נקטעו",
+      "stat.truncated.t": "צמתים שילדיהם הושמטו בגלל fan_out_limit",
+      "stat.filtered": "סוננו",
+      "stat.filtered.t": "עצים שהושמטו משום שלא הגיעו למינימום השכבות או הרוחב",
+      "stat.merged": "מוזגו",
+      "stat.merged.t": "שיחות שורש שקופלו לתוך עץ שכבר צמח, במקום לפתוח עץ משלהן",
+      "stat.crossLinks": "קישורים צולבים",
+      "stat.crossLinks.t": "שיחות שיותר מהורה אחד מקושר אליהן. כל אחת נשמרת פעם אחת; " +
+        "הקישורים הנוספים משורטטים בגרף ומצוינים בעץ",
+
+      "profile.title": "שיחות לכל שכבה",
+      "profile.col": "שכבה {layer}: {count} שיחות",
+      "profile.layer": "ש{layer}",
+
+      "tab.graph": "גרף",
+      "tab.tree": "עץ",
+      "tab.timeline": "ציר זמן",
+      "tab.table": "טבלה",
+
+      "filter.placeholder": "סינון לפי מספר או מזהה שיחה…",
+      "filter.aria": "סינון",
+      "btn.expandAll": "פתח הכול",
+      "btn.collapseAll": "כווץ הכול",
+      "btn.reset": "אפס פריסה",
+      "btn.reset.t": "החזר כל מספר שנגרר למקומו המקורי",
+      "btn.enlarge": "הגדלה",
+      "btn.enlarge.t": "מלא את המסך בתצוגה המוצגת כעת",
+      "btn.shrink": "חזרה לגודל רגיל",
+      "btn.shrink.t": "חזרה לגודל רגיל (Esc)",
+
+      "legend.layer": "שכבה",
+      "legend.root": "0 (שורש)",
+      "legend.hint": "לחץ על מספר כדי לעקוב אחריו בחזרה אל הזרע בתוך העץ שלו; לחץ על " +
+        "שיחה כדי לראות את כל השיחות בין אותו זוג. בגרף, גרור מספר כדי להזיזו, גרור את " +
+        "הרקע כדי להזיז את התצוגה, ולחץ עליו כדי לנקות.",
+
+      "tip.caller": "מתקשר",
+      "tip.receiver": "נמען",
+      "tip.start": "התחלה",
+      "tip.end": "סיום",
+      "tip.duration": "משך",
+      "tip.layer": "שכבה",
+      "tip.callId": "מזהה שיחה",
+      "tip.thisPair": "הזוג הזה",
+      "tip.thisPair.v": "שיחה {index} מתוך {count} בעץ הזה",
+      "tip.alsoLinks": "מקושר גם אל",
+      "tip.truncated": "נקטע",
+      "tip.truncated.v": "הושגה מגבלת ההתפצלות",
+      "tip.name": "שם",
+      "tip.placed": "שיחות יוצאות",
+      "tip.received": "שיחות נכנסות",
+      "tip.inARow": "שיחות ברצף",
+      "tip.first": "ראשונה",
+      "tip.last": "אחרונה",
+      "tip.totalTalk": "סך זמן שיחה",
+      "tip.gapToParent": "פער מההורה",
+      "tip.overlapValue": "חפיפה של {gap}",
+
+      "lin.track": "מסלול",
+      "lin.idle": "לא נבחר דבר — לחץ על מספר, או על שיחה",
+      "lin.clear": "נקה",
+      "lin.pair": "זוג",
+      "lin.pairSummary": "· {calls} שיחות ביניהם על פני {trees} עצים{when}",
+      "lin.pairWhen": ", הראשונה ב‑{first} והאחרונה ב‑{last}",
+      "lin.hops": "· {hops} קפיצות משיחת הזרע, בעץ הזה בלבד",
+      "lin.overlap": "חפיפה",
+
+      "seed.summary": "{trees} עצים · {calls} שיחות",
+      "seed.roots": " · {roots} שיחות שורש",
+
+      "tcap.tree": "עץ {index}",
+      "tcap.calls.one": "שיחה אחת",
+      "tcap.calls.other": "{count} שיחות",
+      "tcap.roots": "{count} שיחות שורש, אירוע אחד",
+      "tcap.tiers.one": "מפלס אחד",
+      "tcap.tiers.other": "{count} מפלסים",
+      "tcap.width": "רוחב {count}",
+      "tcap.crossLinks.one": "קישור צולב אחד",
+      "tcap.crossLinks.other": "{count} קישורים צולבים",
+      "tcap.t.many": "{count} שיחות השורש האלה נמצאות בתוך חלון הקישור זו של זו, או " +
+        "שענפיהן נפגשים, ולכן הן עץ אחד.",
+      "tcap.t.one": "שיחת שורש אחת וכל מה שהתקשר אליה.",
+
+      "xlink.prefix": "↳ מקושר גם אל ",
+      "xlink.suffix": " — נשמר פעם אחת, ומוצג במקום שבו הושג לראשונה",
+      "xlink.goto": "מעבר לשיחה הזו. היא כבר נמצאת בעץ, ולכן נשמרת פעם אחת בלבד.",
+      "xlink.here": "השיחה הזו כבר נמצאת בעץ הזה.",
+
+      "row.gapOverlap.t": "חפפה את שיחת ההורה שלה ב‑{gap}",
+      "row.gapAfter.t": "באה אחרי שיחת ההורה שלה כעבור {gap}",
+      "row.overlap": "חפיפה ",
+      "row.kids": "{below} מתחת · {deep} לעומק",
+      "row.kids.t": "שיחות בתת‑העץ הזה, וכמה עמוק הוא יורד",
+      "row.rep.t": "שני המספרים האלה שוחחו {count} פעמים בעץ הזה; זו שיחה {index} מתוך " +
+        "אותו רצף",
+      "row.trunc": "נקטע",
+      "row.trunc.t": "ילדים שהושמטו בגלל fan_out_limit",
+
+      "empty.noCalls": "אין שיחות בטווח הזמן הזה.",
+
+      "graph.aria": "{count} עצי שיחות עבור הזרע {seed}",
+      "graph.cap": "עץ {index} · התחיל ב‑{day} {time} · נמשך {span} · {calls} שיחות",
+      "graph.capRoots": " · {roots} שיחות שורש",
+      "graph.cap.t": "העץ הזה נמשך מ‑{from} (תחילת השיחה המוקדמת ביותר) עד {to} (סוף " +
+        "השיחה המאוחרת ביותר). {calls} שיחות על פני {pairs} זוגות מספרים.",
+      "graph.cap.tRoots": " הוא נפתח ב‑{roots} שיחות שורש קרובות מספיק בזמן כדי להיחשב " +
+        "אירוע אחד.",
+
+      "th.layer": "שכבה",
+      "th.caller": "מתקשר",
+      "th.receiver": "נמען",
+      "th.start": "התחלה (UTC)",
+      "th.end": "סיום",
+      "th.duration": "משך",
+      "th.gap": "פער",
+      "th.gap.t": "הפער משיחת ההורה; ערך שלילי משמעו שהשיחות חפפו",
+      "th.repeat": "חזרה",
+      "th.repeat.t": "היכן השיחה הזו נופלת מבין השיחות בין אותו זוג בעץ הזה",
+      "th.callId": "מזהה שיחה"
+    }
+  };
+
+  // Set once, by renderViewer, before anything is drawn.
+  var L = STRINGS.en, RTL = false;
+
+  function T(key, vars) {
+    var text = L[key];
+    if (text == null) text = STRINGS.en[key];
+    if (text == null) return key;
+    if (!vars) return text;
+    return text.replace(/\{(\w+)\}/g, function (whole, name) {
+      return vars[name] == null ? whole : String(vars[name]);
+    });
+  }
+  /* "<key>.one" for exactly one, "<key>.other" otherwise. {count} is filled in
+   * for both, so a language whose singular still names the number can use it. */
+  function plural(key, count, vars) {
+    var all = { count: count };
+    for (var k in vars) all[k] = vars[k];
+    return T(key + (count === 1 ? ".one" : ".other"), all);
+  }
+  /* The physical edge that "the start of the line" means right now. Only the
+   * two coordinate-drawn views need it; everything else uses logical CSS. */
+  function startEdge() { return RTL ? "right" : "left"; }
+
   /* Corner brackets, pointing out to enlarge and in to come back. Inline so
    * the page stays one file that fetches nothing, and drawn in currentColor so
    * they sit on the same ramp as the buttons beside them in either theme. */
@@ -353,13 +719,13 @@
     if (s == null) return "—";
     var neg = s < 0; s = Math.abs(s);
     var out;
-    if (s < 60) out = Math.round(s) + "s";
+    if (s < 60) out = Math.round(s) + T("unit.s");
     else if (s < 3600) { var m = Math.floor(s / 60), rs = Math.floor(s % 60);
-      out = m + "m" + (rs ? " " + rs + "s" : ""); }
+      out = m + T("unit.m") + (rs ? " " + rs + T("unit.s") : ""); }
     else if (s < 86400) { var h = Math.floor(s / 3600), rm = Math.floor((s % 3600) / 60);
-      out = h + "h" + (rm ? " " + rm + "m" : ""); }
+      out = h + T("unit.h") + (rm ? " " + rm + T("unit.m") : ""); }
     else { var d = Math.floor(s / 86400), rh = Math.floor((s % 86400) / 3600);
-      out = d + "d" + (rh ? " " + rh + "h" : ""); }
+      out = d + T("unit.d") + (rh ? " " + rh + T("unit.h") : ""); }
     return (neg ? "−" : "") + out;
   }
   function layClass(n) { return "lay-" + Math.min(n, MAXL); }
@@ -430,14 +796,22 @@
     return clipped ? out + "…" : out;
   }
 
-  /* number + faint name span, for the HTML tree card. */
+  /* number + faint name span, for the HTML tree card. The number is pinned
+   * LTR: a leading "+" is a neutral character, and in an RTL line the bidi
+   * algorithm would otherwise park it after the digits. */
   function partyHtml(number, name) {
-    return '<span class="num">' + esc(number) + "</span>" +
+    return '<span class="num" dir="ltr">' + esc(number) + "</span>" +
       (name ? '<span class="nm">' + esc(shortName(name)) + "</span>" : "");
   }
   /* "number (Name)" as plain text, for SVG / textContent surfaces. */
   function partyText(number, name) {
     return name ? number + " (" + shortName(name) + ")" : number;
+  }
+  /* "caller → receiver" as one string, with the arrow that points the right
+   * way for the reading direction. In an RTL line the caller is laid out on
+   * the right, so "←" is what still points from caller to receiver. */
+  function pairText(a, an, b, bn) {
+    return partyText(a, an) + " " + T("arrow") + " " + partyText(b, bn);
   }
 
   /* Widest tier of ONE tree -- the same measure minimal_tree_width filters on.
@@ -472,10 +846,18 @@
     return tip;
   }
 
-  window.renderViewer = function (data, root) {
+  window.renderViewer = function (data, root, lang) {
+    L = STRINGS[lang] || STRINGS.en;
+    RTL = L["dir"] === "rtl";
     ensureStyles();
     var tipEl = ensureTip();
     root.classList.add("viz-root");
+    // Standalone the page's own <html dir> already says this; loaded into a
+    // host page (the sandbox, an embed) it may not, so say it here too. The
+    // tooltip lives on <body>, outside this subtree, and needs it separately.
+    root.setAttribute("dir", L["dir"]);
+    root.setAttribute("lang", lang || "en");
+    tipEl.setAttribute("dir", L["dir"]);
 
     // Every node gets a stable id and a link to its parent, so a call can be
     // traced back to the seed from whichever view you are looking at.
@@ -513,18 +895,20 @@
       // Graph leads: who called whom is the question people arrive with, and
       // the diagram answers it before the indented list does.
       '<div class="bar"><div class="tabs" role="tablist">' +
-      '<button role="tab" aria-selected="true" data-view="graph">Graph</button>' +
-      '<button role="tab" aria-selected="false" data-view="tree">Tree</button>' +
-      '<button role="tab" aria-selected="false" data-view="timeline">Timeline</button>' +
-      '<button role="tab" aria-selected="false" data-view="table">Table</button></div>' +
-      '<input type="search" class="q" placeholder="Filter by number or call id…" aria-label="Filter">' +
-      '<button class="ghost x-expand">Expand all</button>' +
-      '<button class="ghost x-collapse">Collapse all</button>' +
-      '<button class="ghost x-reset" title="Put every dragged number back where it was">' +
-      'Reset layout</button>' +
-      '<button class="ghost icon x-big" aria-pressed="false" style="margin-left:auto" ' +
-      'aria-label="Enlarge" ' +
-      'title="Fill the screen with whichever view is showing">' +
+      '<button role="tab" aria-selected="true" data-view="graph">' + esc(T("tab.graph")) + "</button>" +
+      '<button role="tab" aria-selected="false" data-view="tree">' + esc(T("tab.tree")) + "</button>" +
+      '<button role="tab" aria-selected="false" data-view="timeline">' + esc(T("tab.timeline")) + "</button>" +
+      '<button role="tab" aria-selected="false" data-view="table">' + esc(T("tab.table")) + "</button></div>" +
+      // The query is a phone number or a call id either way, so the box stays LTR.
+      '<input type="search" class="q" dir="ltr" placeholder="' + esc(T("filter.placeholder")) +
+      '" aria-label="' + esc(T("filter.aria")) + '">' +
+      '<button class="ghost x-expand">' + esc(T("btn.expandAll")) + "</button>" +
+      '<button class="ghost x-collapse">' + esc(T("btn.collapseAll")) + "</button>" +
+      '<button class="ghost x-reset" title="' + esc(T("btn.reset.t")) + '">' +
+      esc(T("btn.reset")) + "</button>" +
+      '<button class="ghost icon x-big" aria-pressed="false" style="margin-inline-start:auto" ' +
+      'aria-label="' + esc(T("btn.enlarge")) + '" ' +
+      'title="' + esc(T("btn.enlarge.t")) + '">' +
       ICON_ENLARGE + "</button></div>" +
       '<div class="legend"></div><div class="lineage idle"></div><div class="panel"></div>';
 
@@ -534,34 +918,36 @@
     // hand-arranged layout survives switching views and re-rendering.
     var moved = Object.create(null);
 
-    $(".sub").textContent = M.direction === "down"
-      ? "Diverging — one number outwards to many, walking forwards in time."
-      : "Converging — many callers into one number, walking backwards in time.";
+    $(".sub").textContent = T(M.direction === "down" ? "sub.down" : "sub.up");
 
     $(".chips").innerHTML = [
-      ["range", M.start_time + " → " + M.end_time], ["window", dur(M.window)],
-      ["max layers", M.max_layers], ["min call", dur(M.minimal_call_length)],
-      ["min layers", M.minimal_tree_layers || undefined],
-      ["min width", M.minimal_tree_width || undefined],
-      ["direction", M.direction === "down" ? "one → many" : "many → one"]
+      // The range is two timestamps: an LTR run whatever the language, so it
+      // keeps its own arrow and is isolated from the surrounding direction.
+      ["chip.range", '<bdi dir="ltr">' + esc(M.start_time) + " → " + esc(M.end_time) + "</bdi>"],
+      ["chip.window", dur(M.window)],
+      ["chip.maxLayers", M.max_layers],
+      ["chip.minCall", dur(M.minimal_call_length)],
+      ["chip.minLayers", M.minimal_tree_layers || undefined],
+      ["chip.minWidth", M.minimal_tree_width || undefined],
+      ["chip.direction", T(M.direction === "down" ? "dir.oneToMany" : "dir.manyToOne")]
     ].filter(function (kv) { return kv[1] !== undefined; })
-      .map(function (kv) { return '<span class="chip">' + kv[0] + " <b>" + esc(kv[1]) + "</b></span>"; })
+      // The range is already markup (see above); everything else is a value
+      // that still has to be escaped.
+      .map(function (kv) { return [kv[0], kv[0] === "chip.range" ? kv[1] : esc(kv[1])]; })
+      .map(function (kv) {
+        return '<span class="chip">' + esc(T(kv[0])) + " <b>" + kv[1] + "</b></span>";
+      })
       .join("");
 
     var numbers = {};
     flat.forEach(function (n) { numbers[n.caller] = 1; numbers[n.receiver] = 1; });
     var truncated = flat.filter(function (n) { return n.truncated; }).length;
     var tiles = [
-      ["calls", flat.length, "total calls across every tree in the result"],
-      ["trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0),
-        "separate episodes found -- root calls within the window of each other, " +
-        "or whose branches meet, count as one tree rather than several"],
-      ["depth", flat.length ? maxLayer + 1 : 0,
-        "deepest tree, in tiers of calls (max_layers + 1)"],
-      ["numbers", Object.keys(numbers).length,
-        "distinct phone numbers taking part across the result"],
-      ["span", flat.length ? dur(span) : "—",
-        "wall-clock time from the earliest call start to the latest call end, across everything"]
+      ["stat.calls", flat.length],
+      ["stat.trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0)],
+      ["stat.depth", flat.length ? maxLayer + 1 : 0],
+      ["stat.numbers", Object.keys(numbers).length],
+      ["stat.span", flat.length ? dur(span) : "—"]
     ];
     var perLayer = [];
     flat.forEach(function (n) { perLayer[n.layer] = (perLayer[n.layer] || 0) + 1; });
@@ -571,69 +957,67 @@
     data.forests.forEach(function (f) {
       f.trees.forEach(function (t) { widest = Math.max(widest, treeWidth(t)); });
     });
-    tiles.push(["width", widest, "widest tier of any single tree -- what minimal_tree_width filters on"]);
-    if (truncated) tiles.push(["truncated", truncated, "nodes whose children were dropped by fan_out_limit"]);
-    if (M.trees_filtered) {
-      tiles.push(["filtered", M.trees_filtered, "trees dropped for being below the minimum layers or width"]);
-    }
-    if (M.roots_merged) {
-      tiles.push(["merged", M.roots_merged,
-        "root calls folded into a tree already growing, rather than starting one of their own"]);
-    }
-    if (M.cross_links) {
-      tiles.push(["cross links", M.cross_links,
-        "calls more than one parent links to. Each is kept once; the extra links are " +
-        "drawn in the graph and noted in the tree"]);
-    }
+    tiles.push(["stat.width", widest]);
+    if (truncated) tiles.push(["stat.truncated", truncated]);
+    if (M.trees_filtered) tiles.push(["stat.filtered", M.trees_filtered]);
+    if (M.roots_merged) tiles.push(["stat.merged", M.roots_merged]);
+    if (M.cross_links) tiles.push(["stat.crossLinks", M.cross_links]);
     $(".stats").innerHTML = tiles.map(function (kv) {
-      return '<div class="stat"' + (kv[2] ? ' title="' + esc(kv[2]) + '"' : "") + '>' +
-        '<div class="v">' + kv[1] + '</div><div class="k">' + kv[0] + "</div></div>";
+      return '<div class="stat" title="' + esc(T(kv[0] + ".t")) + '">' +
+        '<div class="v">' + esc(kv[1]) + '</div><div class="k">' +
+        esc(T(kv[0])) + "</div></div>";
     }).join("");
 
     // Calls per layer: how the forest fans out, and where it stops.
     if (flat.length) {
-      $(".profile").innerHTML = '<span class="ptitle">calls per layer</span>' +
+      $(".profile").innerHTML = '<span class="ptitle">' + esc(T("profile.title")) + "</span>" +
         perLayer.map(function (count, layer) {
           var h = Math.max(Math.round((count / tallest) * 42), 2);
-          return '<div class="pcol" title="layer ' + layer + ": " + count + ' call(s)">' +
+          return '<div class="pcol" title="' +
+            esc(T("profile.col", { layer: layer, count: count })) + '">' +
             '<span class="pn">' + count + "</span>" +
             '<span class="pbar ' + layClass(layer) + '" style="height:' + h + 'px"></span>' +
-            '<span class="pl">L' + layer + "</span></div>";
+            '<span class="pl">' + esc(T("profile.layer", { layer: layer })) + "</span></div>";
         }).join("");
     } else {
       $(".profile").hidden = true;
     }
 
     // identity is never colour-alone: every layer is also named
-    $(".legend").innerHTML = '<span>Layer</span><div class="items">' +
+    $(".legend").innerHTML = "<span>" + esc(T("legend.layer")) + '</span><div class="items">' +
       Array.from({ length: maxLayer + 1 }, function (_, i) {
         return '<span class="item"><span class="sw ' + layClass(i) + '"></span>' +
-          (i === 0 ? "0 (root)" : i) + "</span>";
+          (i === 0 ? esc(T("legend.root")) : i) + "</span>";
       }).join("") + "</div>" +
-      '<span style="margin-left:auto">Click a number to trace it back to the seed ' +
-      'in its tree; click a call for every call between that pair. In the graph, ' +
-      'drag a number to move it, drag the background to pan, click it to clear.</span>';
+      '<span style="margin-inline-start:auto">' + esc(T("legend.hint")) + "</span>";
+
+    /* The tip's heading is two phone numbers and an arrow -- an LTR run of its
+     * own, isolated so an RTL page does not reorder it. */
+    function tipHead(a, b) {
+      return '<b><bdi dir="ltr">' + esc(a) + " → " + esc(b) + "</bdi></b>";
+    }
 
     function showTip(e, n) {
       var kv = [];
-      if (n.caller_name) kv.push(["caller", esc(n.caller_name)]);
-      if (n.receiver_name) kv.push(["receiver", esc(n.receiver_name)]);
-      kv.push(["start", clock(n.start)], ["end", clock(n.end)],
-              ["duration", dur(n.duration_sec)], ["layer", n.layer],
-              ["call id", esc(n.call_id)]);
+      if (n.caller_name) kv.push([T("tip.caller"), esc(n.caller_name)]);
+      if (n.receiver_name) kv.push([T("tip.receiver"), esc(n.receiver_name)]);
+      kv.push([T("tip.start"), clock(n.start)], [T("tip.end"), clock(n.end)],
+              [T("tip.duration"), dur(n.duration_sec)], [T("tip.layer"), n.layer],
+              [T("tip.callId"), esc(n.call_id)]);
       if (n.repeat_count > 1) {
-        kv.push(["this pair", "call " + n.repeat_index + " of " + n.repeat_count +
-                 " in this tree"]);
+        kv.push([T("tip.thisPair"),
+                 esc(T("tip.thisPair.v", { index: n.repeat_index, count: n.repeat_count }))]);
       }
       if (n.also_links_to && n.also_links_to.length) {
-        kv.push(["also links to", n.also_links_to.map(function (id) {
+        kv.push([T("tip.alsoLinks"), n.also_links_to.map(function (id) {
           return "#" + esc(id);
         }).join(", ")]);
       }
-      if (n.truncated) kv.push(["truncated", "fan-out limit reached"]);
-      tipEl.innerHTML = "<b>" + esc(n.caller) + " → " + esc(n.receiver) + "</b>" +
-        kv.map(function (kv) { return '<div class="r"><span>' + kv[0] + "</span><span>" + kv[1] + "</span></div>"; })
-          .join("");
+      if (n.truncated) kv.push([T("tip.truncated"), esc(T("tip.truncated.v"))]);
+      tipEl.innerHTML = tipHead(n.caller, n.receiver) +
+        kv.map(function (kv) {
+          return '<div class="r"><span>' + esc(kv[0]) + "</span><span>" + kv[1] + "</span></div>";
+        }).join("");
       tipEl.style.opacity = 1;
       tipEl.style.left = Math.min(e.clientX + 14, window.innerWidth - 290) + "px";
       tipEl.style.top = Math.min(e.clientY + 14, window.innerHeight - tipEl.offsetHeight - 10) + "px";
@@ -652,10 +1036,13 @@
     }
     function bindNodeTip(el, info) {
       el.addEventListener("mousemove", function (e) {
-        tipEl.innerHTML = "<b>" + esc(info.num) + "</b>" +
-          (info.name ? '<div class="r"><span>name</span><span>' + esc(info.name) + "</span></div>" : "") +
-          '<div class="r"><span>calls placed</span><span>' + info.out + "</span></div>" +
-          '<div class="r"><span>calls received</span><span>' + info["in"] + "</span></div>";
+        tipEl.innerHTML = '<b><bdi dir="ltr">' + esc(info.num) + "</bdi></b>" +
+          (info.name
+            ? '<div class="r"><span>' + esc(T("tip.name")) + "</span><span>" +
+              esc(info.name) + "</span></div>"
+            : "") +
+          '<div class="r"><span>' + esc(T("tip.placed")) + "</span><span>" + info.out + "</span></div>" +
+          '<div class="r"><span>' + esc(T("tip.received")) + "</span><span>" + info["in"] + "</span></div>";
         placeTip(e);
       });
       el.addEventListener("mouseleave", hideTip);
@@ -665,25 +1052,26 @@
     function bindEdgeTip(el, bd) {
       el.addEventListener("mousemove", function (e) {
         var rep = bd.calls[0], kv = [];
-        if (rep.caller_name) kv.push(["caller", esc(rep.caller_name)]);
-        if (rep.receiver_name) kv.push(["receiver", esc(rep.receiver_name)]);
+        if (rep.caller_name) kv.push([T("tip.caller"), esc(rep.caller_name)]);
+        if (rep.receiver_name) kv.push([T("tip.receiver"), esc(rep.receiver_name)]);
         if (bd.count > 1) {
-          kv.push(["calls in a row", String(bd.count)]);
-          kv.push(["first", clock(bd.t0)], ["last", clock(bd.t1)]);
-          kv.push(["total talk", dur(bd.talk)]);
+          kv.push([T("tip.inARow"), String(bd.count)]);
+          kv.push([T("tip.first"), clock(bd.t0)], [T("tip.last"), clock(bd.t1)]);
+          kv.push([T("tip.totalTalk"), dur(bd.talk)]);
         } else {
-          kv.push(["start", clock(rep.start)], ["end", clock(rep.end)],
-                  ["duration", dur(rep.duration_sec)]);
-          if (rep.truncated) kv.push(["truncated", "fan-out limit reached"]);
+          kv.push([T("tip.start"), clock(rep.start)], [T("tip.end"), clock(rep.end)],
+                  [T("tip.duration"), dur(rep.duration_sec)]);
+          if (rep.truncated) kv.push([T("tip.truncated"), esc(T("tip.truncated.v"))]);
         }
         if (bd.relayGap != null) {
-          kv.push(["gap to parent", bd.relayGap < 0
-            ? dur(-bd.relayGap) + " overlap" : dur(bd.relayGap)]);
+          kv.push([T("tip.gapToParent"), bd.relayGap < 0
+            ? esc(T("tip.overlapValue", { gap: dur(-bd.relayGap) })) : dur(bd.relayGap)]);
         }
-        kv.push(["layer", rep.layer]);
-        tipEl.innerHTML = "<b>" + esc(bd.from) + " → " + esc(bd.to) + "</b>" +
-          kv.map(function (x) { return '<div class="r"><span>' + x[0] + "</span><span>" + x[1] + "</span></div>"; })
-            .join("");
+        kv.push([T("tip.layer"), rep.layer]);
+        tipEl.innerHTML = tipHead(bd.from, bd.to) +
+          kv.map(function (x) {
+            return '<div class="r"><span>' + esc(x[0]) + "</span><span>" + x[1] + "</span></div>";
+          }).join("");
         placeTip(e);
       });
       el.addEventListener("mouseleave", hideTip);
@@ -751,14 +1139,14 @@
       el.classList.toggle("idle", !!idle);
       el.innerHTML = '<div class="lbody">' + body + "</div>" +
         '<button class="ghost x-clear"' +
-        (idle ? ' tabindex="-1" aria-hidden="true"' : "") + ">Clear</button>";
+        (idle ? ' tabindex="-1" aria-hidden="true"' : "") + ">" + esc(T("lin.clear")) + "</button>";
       el.querySelector(".x-clear").addEventListener("click", clearSelection);
     }
 
     function renderSelection(chain) {
       if (!selection) {
-        fillStrip("<span>track</span>" +
-          '<span class="sep">nothing selected — click a number, or a call</span>', true);
+        fillStrip("<span>" + esc(T("lin.track")) + "</span>" +
+          '<span class="sep">' + esc(T("lin.idle")) + "</span>", true);
         return;
       }
 
@@ -767,29 +1155,36 @@
         calls.forEach(function (n) { trees[n.__tree] = 1; });
         var nTrees = Object.keys(trees).length;
         var when = calls.length > 1
-          ? ", first " + clock(Math.min.apply(null, calls.map(function (c) { return c.start; }))) +
-            " and last " + clock(Math.max.apply(null, calls.map(function (c) { return c.end; })))
+          ? T("lin.pairWhen", {
+              first: clock(Math.min.apply(null, calls.map(function (c) { return c.start; }))),
+              last: clock(Math.max.apply(null, calls.map(function (c) { return c.end; })))
+            })
           : "";
-        fillStrip("<span>pair</span>" +
-          '<span class="hop"><b>' + esc(selection.a) + "</b></span>" +
+        fillStrip("<span>" + esc(T("lin.pair")) + "</span>" +
+          '<span class="hop"><b><bdi dir="ltr">' + esc(selection.a) + "</bdi></b></span>" +
           '<span class="sep">↔</span>' +
-          '<span class="hop"><b>' + esc(selection.b) + "</b></span>" +
-          '<span class="sep">· ' + calls.length + " call(s) between them across " +
-          nTrees + " tree(s)" + esc(when) + "</span>");
+          '<span class="hop"><b><bdi dir="ltr">' + esc(selection.b) + "</bdi></b></span>" +
+          '<span class="sep">' +
+          esc(T("lin.pairSummary", { calls: calls.length, trees: nTrees, when: when })) +
+          "</span>");
       } else {
         var seed = chain.length ? (down ? chain[0].caller : chain[0].receiver) : "";
         var hops = chain.map(function (n, i) {
-          var hop = '<span class="hop"><span class="sw ' + layClass(n.layer) + '"></span><b>' +
-            esc(pivotOf(n, down)) + "</b></span>";
+          var hop = '<span class="hop"><span class="sw ' + layClass(n.layer) + '"></span>' +
+            '<b><bdi dir="ltr">' + esc(pivotOf(n, down)) + "</bdi></b></span>";
           if (i === 0) return hop;
           var g = gapOf(chain[i - 1], n, down);
-          return '<span class="sep">—' + (g < 0 ? " overlap " : " ") + gapText(g) + "—</span>" + hop;
+          return '<span class="sep">—' +
+            (g < 0 ? " " + esc(T("lin.overlap")) + " " : " ") + gapText(g) + "—</span>" + hop;
         });
-        fillStrip("<span>track</span>" +
-          '<span class="hop"><b>' + esc(seed) + "</b></span>" +
-          '<span class="sep">' + (down ? "→" : "←") + "</span>" + hops.join("") +
-          '<span class="sep">· ' + Math.max(chain.length - 1, 0) +
-          " hop(s) from the seed call, in this tree only</span>");
+        // The chain runs away from the seed, so in an RTL strip -- which is
+        // laid out right to left -- the marker that means "outwards" flips too.
+        var outwards = down ? (RTL ? "←" : "→") : (RTL ? "→" : "←");
+        fillStrip("<span>" + esc(T("lin.track")) + "</span>" +
+          '<span class="hop"><b><bdi dir="ltr">' + esc(seed) + "</bdi></b></span>" +
+          '<span class="sep">' + outwards + "</span>" + hops.join("") +
+          '<span class="sep">' +
+          esc(T("lin.hops", { hops: Math.max(chain.length - 1, 0) })) + "</span>");
       }
     }
 
@@ -966,9 +1361,10 @@
       wrap.className = "seed";
       var count = f.trees.reduce(function (a, t) { return a + t.calls; }, 0);
       var roots = f.trees.reduce(function (a, t) { return a + t.root_count; }, 0);
-      wrap.innerHTML = '<div class="seed-h">' + esc(f.seed) + "</div>" +
-        '<div class="seed-s">' + f.trees.length + " tree(s) · " + count + " call(s)" +
-        (roots > f.trees.length ? " · " + roots + " root call(s)" : "") + "</div>";
+      wrap.innerHTML = '<div class="seed-h"><bdi dir="ltr">' + esc(f.seed) + "</bdi></div>" +
+        '<div class="seed-s">' +
+        esc(T("seed.summary", { trees: f.trees.length, calls: count })) +
+        (roots > f.trees.length ? esc(T("seed.roots", { roots: roots })) : "") + "</div>";
       wrap.appendChild(body);
       return wrap;
     }
@@ -978,18 +1374,16 @@
     function treeCaption(t, index) {
       var el = document.createElement("div");
       el.className = "tcap";
-      var bits = [t.calls + " call" + (t.calls === 1 ? "" : "s")];
-      if (t.root_count > 1) bits.push(t.root_count + " root calls, one episode");
-      bits.push((t.layers + 1) + " tier" + (t.layers ? "s" : ""));
-      bits.push("width " + t.width);
-      if (t.cross_links) {
-        bits.push(t.cross_links + " cross link" + (t.cross_links === 1 ? "" : "s"));
-      }
-      el.innerHTML = "<b>tree " + index + "</b> · " + esc(bits.join(" · "));
+      var bits = [plural("tcap.calls", t.calls)];
+      if (t.root_count > 1) bits.push(T("tcap.roots", { count: t.root_count }));
+      bits.push(plural("tcap.tiers", t.layers + 1));
+      bits.push(T("tcap.width", { count: t.width }));
+      if (t.cross_links) bits.push(plural("tcap.crossLinks", t.cross_links));
+      el.innerHTML = "<b>" + esc(T("tcap.tree", { index: index })) + "</b> · " +
+        esc(bits.join(" · "));
       el.title = t.root_count > 1
-        ? "These " + t.root_count + " root calls sit within the linking window of " +
-          "one another, or their branches meet, so they are one tree."
-        : "One root call and everything that linked to it.";
+        ? T("tcap.t.many", { count: t.root_count })
+        : T("tcap.t.one");
       return el;
     }
 
@@ -1002,22 +1396,21 @@
       var row = document.createElement("div");
       row.className = "xlink";
       row.dataset.text = targets.join(" ").toLowerCase();
-      row.appendChild(document.createTextNode("↳ also links to "));
+      row.appendChild(document.createTextNode(T("xlink.prefix")));
       targets.forEach(function (id, i) {
         if (i) row.appendChild(document.createTextNode(", "));
         var target = byId[id];
         var chip = document.createElement("button");
         chip.className = "xchip";
+        chip.dir = "ltr";
         chip.textContent = "#" + id;
-        chip.title = target
-          ? "Go to this call. It is in this tree already, so it is kept once."
-          : "This call is in this tree already.";
+        chip.title = target ? T("xlink.goto") : T("xlink.here");
         if (target) {
           chip.addEventListener("click", function () { pickPair(target); });
         }
         row.appendChild(chip);
       });
-      row.appendChild(document.createTextNode(" — kept once, shown where it was reached first"));
+      row.appendChild(document.createTextNode(T("xlink.suffix")));
       li.appendChild(row);
       return li;
     }
@@ -1036,26 +1429,30 @@
       row.innerHTML =
         '<button class="tw' + (opens ? "" : " leaf") + '" aria-expanded="true">' + (opens ? "−" : "") + "</button>" +
         '<span class="sw ' + layClass(n.layer) + '"></span>' +
-        partyHtml(n.caller, n.caller_name) + '<span class="arr">→</span>' +
+        // The row is an inline-flex, so in RTL the caller sits on the right and
+        // the arrow between them has to point the other way to still mean
+        // "called". T("arrow") is that flip.
+        partyHtml(n.caller, n.caller_name) + '<span class="arr">' + T("arrow") + "</span>" +
         partyHtml(n.receiver, n.receiver_name) +
         '<span class="meta">' + clock(n.start) + " · " + dur(n.duration_sec) + "</span>" +
         (gap === null ? ""
           : '<span class="gap' + (gap < 0 ? " ov" : "") + '" title="' +
-            (gap < 0 ? "overlapped its parent call by " + gapText(-gap)
-                     : "followed its parent call after " + gapText(gap)) +
-            '">' + (gap < 0 ? "overlap " : "+") + gapText(gap) + "</span>") +
+            esc(gap < 0 ? T("row.gapOverlap.t", { gap: gapText(-gap) })
+                        : T("row.gapAfter.t", { gap: gapText(gap) })) +
+            '">' + (gap < 0 ? esc(T("row.overlap")) : "+") + gapText(gap) + "</span>") +
         (kids
-          ? '<span class="kids" title="calls in this subtree, and how deep it runs">' +
-            (countNodes(n) - 1) + " below · " + (subDepth(n) - 1) + " deep</span>"
+          ? '<span class="kids" title="' + esc(T("row.kids.t")) + '">' +
+            esc(T("row.kids", { below: countNodes(n) - 1, deep: subDepth(n) - 1 })) + "</span>"
           : "") +
         (n.repeat_count > 1
-          ? '<span class="rep" title="these two numbers spoke ' + n.repeat_count +
-            ' times in this tree; this is call ' + n.repeat_index + ' of that run">×' +
+          ? '<span class="rep" title="' +
+            esc(T("row.rep.t", { count: n.repeat_count, index: n.repeat_index })) + '">×' +
             n.repeat_index + "/" + n.repeat_count + "</span>"
           : "") +
-        '<span class="cid">#' + esc(n.call_id) + "</span>" +
+        '<span class="cid" dir="ltr">#' + esc(n.call_id) + "</span>" +
         (n.truncated
-          ? '<span class="trunc" title="children dropped by fan_out_limit">truncated</span>'
+          ? '<span class="trunc" title="' + esc(T("row.trunc.t")) + '">' +
+            esc(T("row.trunc")) + "</span>"
           : "");
       bindTip(row, n);
       bindPick(row, n);
@@ -1080,7 +1477,7 @@
         var box = document.createElement("div");
         box.className = "tree";
         if (!f.trees.length) {
-          box.innerHTML = '<div class="empty">No calls in this time range.</div>';
+          box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
         } else {
           f.trees.forEach(function (t, i) {
             box.appendChild(treeCaption(t, i + 1));
@@ -1171,7 +1568,7 @@
         var box = document.createElement("div");
         box.className = "gcanvas";
         if (!f.trees.length) {
-          box.innerHTML = '<div class="empty">No calls in this time range.</div>';
+          box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
           bindCanvas(box);   // empty canvas, but still somewhere to put things down
           panel.appendChild(seedBlock(f, box));
           return;
@@ -1258,7 +1655,11 @@
         var h = yCursor - TGAP + PAD;
         var s = svgEl("svg", {
           "class": "graph", width: w, height: h, viewBox: "0 0 " + w + " " + h,
-          role: "img", "aria-label": f.trees.length + " call tree(s) for seed " + f.seed
+          role: "img",
+          // Coordinates below are computed, not laid out, so the SVG's own
+          // text direction stays LTR and every mirror is explicit.
+          direction: "ltr",
+          "aria-label": T("graph.aria", { count: f.trees.length, seed: f.seed })
         });
 
         built.forEach(function (b, ti) {
@@ -1267,9 +1668,17 @@
           // The grid is where a number STARTS. bx/by is that; dx/dy is wherever
           // the reader has dragged it since, remembered per number per tree so
           // switching views or filtering does not undo the arranging.
+          //
+          // RTL mirrors the columns rather than the drawing: depth 0 (the seed)
+          // starts at the right and the forest grows leftwards, so the diagram
+          // reads outwards-from-the-seed the same way the text around it does.
+          // Flipping the finished SVG with a transform would have mirrored the
+          // labels and arrowheads too.
           Object.keys(b.nodes).forEach(function (k) {
             var r = b.nodes[k];
-            r.bx = PAD + r.depth * DX;
+            r.bx = RTL
+              ? w - PAD - NODE_W - r.depth * DX
+              : PAD + r.depth * DX;
             r.by = b.top + r.row * DY;
             var at = moved[treeKey + "|" + r.num];
             r.dx = at ? at.dx : 0;
@@ -1284,23 +1693,25 @@
             s.appendChild(svgEl("line", { "class": "gdivide", x1: PAD, y1: dvy, x2: w - PAD, y2: dvy }));
           }
 
-          // per-tree caption: WHEN this tree started and how long it took
-          var cap = svgEl("text", { "class": "gcap", x: PAD, y: b.capY });
+          // per-tree caption: WHEN this tree started and how long it took.
+          // It sits above the tree's first column, which RTL has moved.
+          var cap = svgEl("text", {
+            "class": "gcap", y: b.capY,
+            x: RTL ? w - PAD : PAD,
+            "text-anchor": RTL ? "end" : "start",
+            direction: RTL ? "rtl" : "ltr"
+          });
           var roots = f.trees[ti].root_count;
-          cap.textContent = "tree " + (ti + 1) + " · started " +
-            day(b.t0) + " " + clock(b.t0).slice(0, 5) +
-            " · lasted " + dur(b.t1 - b.t0) +
-            " · " + b.calls + " call" + (b.calls === 1 ? "" : "s") +
-            (roots > 1 ? " · " + roots + " root calls" : "");
+          cap.textContent = T("graph.cap", {
+            index: ti + 1, day: day(b.t0), time: clock(b.t0).slice(0, 5),
+            span: dur(b.t1 - b.t0), calls: b.calls
+          }) + (roots > 1 ? T("graph.capRoots", { roots: roots }) : "");
           var capTitle = svgEl("title");
-          capTitle.textContent = "This tree ran from " + day(b.t0) + " " + clock(b.t0) +
-            " (earliest call start) to " + day(b.t1) + " " + clock(b.t1) +
-            " (latest call end). " + b.calls + " call(s) across " +
-            b.bundles.length + " number pair(s)." +
-            (roots > 1
-              ? " It began with " + roots + " root calls close enough in time to be" +
-                " one episode."
-              : "");
+          capTitle.textContent = T("graph.cap.t", {
+            from: day(b.t0) + " " + clock(b.t0),
+            to: day(b.t1) + " " + clock(b.t1),
+            calls: b.calls, pairs: b.bundles.length
+          }) + (roots > 1 ? T("graph.cap.tRoots", { roots: roots }) : "");
           cap.appendChild(capTitle);
           s.appendChild(cap);
 
@@ -1403,16 +1814,27 @@
               g.setAttribute("transform", "translate(" + r.dx + "," + r.dy + ")");
             }
             g.appendChild(svgEl("rect", { "class": "gbox", x: x, y: y, width: NODE_W, height: NODE_H }));
+            // Inside the box, the dot leads and the text follows it -- which
+            // means the right-hand edge when the page reads right to left.
+            var dotX = RTL ? x + NODE_W - 13 : x + 13;
+            var textX = RTL ? x + NODE_W - 24 : x + 24;
+            var anchor = RTL ? "end" : "start";
             g.appendChild(svgEl("circle", {
-              "class": "gdot " + layClass(r.depth), cx: x + 13, cy: y + NODE_H / 2, r: 4.5
+              "class": "gdot " + layClass(r.depth), cx: dotX, cy: y + NODE_H / 2, r: 4.5
             }));
             // The number is the identity, always shown; the name (person) rides
             // below it when the source supplied one, else the number centres.
-            var num = svgEl("text", { "class": "glabel", x: x + 24, y: y + (r.name ? 13 : 20) });
+            var num = svgEl("text", {
+              "class": "glabel", x: textX, y: y + (r.name ? 13 : 20), "text-anchor": anchor
+            });
             num.textContent = r.num;
             g.appendChild(num);
             if (r.name) {
-              var nm = svgEl("text", { "class": "gsub", x: x + 24, y: y + 24 });
+              var nm = svgEl("text", {
+                "class": "gsub", x: textX, y: y + 24, "text-anchor": anchor,
+                // A name may be Hebrew; the number above it never is.
+                direction: RTL ? "rtl" : "ltr"
+              });
               nm.textContent = shortName(r.name);   // the node tip carries it in full
               g.appendChild(nm);
             }
@@ -1437,21 +1859,25 @@
         // room -- but only when there are names to show.
         box.style.setProperty("--lw", hasNames ? "330px" : "270px");
         if (!f.trees.length) {
-          box.innerHTML = '<div class="empty">No calls in this time range.</div>';
+          box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
           panel.appendChild(seedBlock(f, box));
           return;
         }
         var axis = document.createElement("div"); axis.className = "axis";
         var rows = document.createElement("div"); rows.className = "rows";
         var grid = document.createElement("div"); grid.className = "gridlines";
+        // Time runs the way the page reads: earliest at the start of the line.
+        // These are percentages in a style attribute, which no logical property
+        // can reach, so the edge they are measured from is chosen here.
+        var edge = startEdge();
         for (var i = 0; i <= 5; i++) {
           var p = i / 5;
           var tk = document.createElement("div");
-          tk.className = "tick"; tk.style.left = p * 100 + "%";
+          tk.className = "tick"; tk.style[edge] = p * 100 + "%";
           tk.textContent = clock(t0 + p * span);
           axis.appendChild(tk);
           var gl = document.createElement("div");
-          gl.className = "gl"; gl.style.left = p * 100 + "%";
+          gl.className = "gl"; gl.style[edge] = p * 100 + "%";
           grid.appendChild(gl);
         }
         rows.appendChild(grid);
@@ -1463,14 +1889,14 @@
             row.dataset.vid = n.__vid;
             var label = document.createElement("div");
             label.className = "tlabel";
-            label.style.paddingLeft = n.layer * 12 + "px";
-            label.textContent = partyText(n.caller, n.caller_name) + " → " +
-              partyText(n.receiver, n.receiver_name);
+            label.style.paddingInlineStart = n.layer * 12 + "px";
+            label.textContent = pairText(n.caller, n.caller_name,
+                                         n.receiver, n.receiver_name);
             var track = document.createElement("div");
             track.className = "track";
             var bar = document.createElement("div");
             bar.className = "tbar " + layClass(n.layer);
-            bar.style.left = ((n.start - t0) / span) * 100 + "%";
+            bar.style[edge] = ((n.start - t0) / span) * 100 + "%";
             bar.style.width = Math.max(((n.end - n.start) / span) * 100, 0.4) + "%";
             track.appendChild(bar);
             row.appendChild(label); row.appendChild(track);
@@ -1490,11 +1916,11 @@
         var gap = parent ? gapOf(parent, n, down) : null;
         return '<tr data-text="' + textKey(n) + '" data-vid="' + n.__vid + '">' +
           '<td><span class="sw ' + layClass(n.layer) + '"></span> ' + n.layer + "</td>" +
-          '<td class="n">' + esc(n.caller) +
+          '<td class="n"><bdi dir="ltr">' + esc(n.caller) + "</bdi>" +
             (n.caller_name ? '<div class="sub">' + esc(shortName(n.caller_name)) + "</div>" : "") + "</td>" +
-          '<td class="n">' + esc(n.receiver) +
+          '<td class="n"><bdi dir="ltr">' + esc(n.receiver) + "</bdi>" +
             (n.receiver_name ? '<div class="sub">' + esc(shortName(n.receiver_name)) + "</div>" : "") + "</td>" +
-          '<td class="n">' + day(n.start) + " " + clock(n.start) + "</td>" +
+          '<td class="n"><bdi dir="ltr">' + day(n.start) + " " + clock(n.start) + "</bdi></td>" +
           '<td class="n">' + clock(n.end) + "</td>" +
           '<td class="n">' + dur(n.duration_sec) + "</td>" +
           '<td class="n">' + (gap === null ? "—"
@@ -1502,14 +1928,19 @@
           '<td class="n">' + (n.repeat_count > 1
             ? '<span class="rep">×' + n.repeat_index + "/" + n.repeat_count + "</span>"
             : "—") + "</td>" +
-          '<td class="n">' + esc(n.call_id) + "</td></tr>";
+          '<td class="n"><bdi dir="ltr">' + esc(n.call_id) + "</bdi></td></tr>";
       }).join("");
-      panel.innerHTML = "<table><thead><tr><th>Layer</th><th>Caller</th><th>Receiver</th>" +
-        "<th>Start (UTC)</th><th>End</th><th>Duration</th>" +
-        '<th title="gap to the parent call; negative means the calls overlapped">Gap</th>' +
-        '<th title="where this call falls among the calls between the same pair ' +
-        'in this tree">Repeat</th>' +
-        "<th>Call id</th></tr></thead><tbody>" + rows + "</tbody></table>";
+      panel.innerHTML = "<table><thead><tr>" +
+        "<th>" + esc(T("th.layer")) + "</th>" +
+        "<th>" + esc(T("th.caller")) + "</th>" +
+        "<th>" + esc(T("th.receiver")) + "</th>" +
+        "<th>" + esc(T("th.start")) + "</th>" +
+        "<th>" + esc(T("th.end")) + "</th>" +
+        "<th>" + esc(T("th.duration")) + "</th>" +
+        '<th title="' + esc(T("th.gap.t")) + '">' + esc(T("th.gap")) + "</th>" +
+        '<th title="' + esc(T("th.repeat.t")) + '">' + esc(T("th.repeat")) + "</th>" +
+        "<th>" + esc(T("th.callId")) + "</th>" +
+        "</tr></thead><tbody>" + rows + "</tbody></table>";
       panel.querySelectorAll("tbody tr").forEach(function (tr) {
         var n = flat[Number(tr.dataset.vid)];
         bindTip(tr, n);
@@ -1575,10 +2006,8 @@
       root.classList.toggle("overlay", on && !native);  // fullscreen already fills
       var b = $(".x-big");
       b.innerHTML = on ? ICON_SHRINK : ICON_ENLARGE;
-      b.setAttribute("aria-label", on ? "Back to normal size" : "Enlarge");
-      b.setAttribute("title", on
-        ? "Back to normal size (Esc)"
-        : "Fill the screen with whichever view is showing");
+      b.setAttribute("aria-label", T(on ? "btn.shrink" : "btn.enlarge"));
+      b.setAttribute("title", T(on ? "btn.shrink.t" : "btn.enlarge.t"));
       b.setAttribute("aria-pressed", String(on));
     }
 
