@@ -70,10 +70,14 @@ class FieldMap:
     case fallbacks exist for. Whatever you pass, the attributes read back as
     tuples.
 
-    caller_name/receiver_name are OPTIONAL display labels the source may carry
-    alongside the numbers (a subscriber's full name, say). They never take part
-    in linking -- only the numbers do -- so a record missing them is not
-    rejected; the name is simply left blank.
+    caller_name/receiver_name carry the party's OPTIONAL IDENTIFICATION: free
+    text the source may put anything in -- a person, a role, an employer, an
+    area, or several of those in one string. The views call it "identification"
+    for that reason; the field keeps the older `_name` spelling because it is
+    the wire contract, and renaming it would break every provider mapping and
+    every reader of the JSON and CSV output. They never take part in linking --
+    only the numbers do -- so a record missing them is not rejected; the
+    identification is simply left blank.
     """
 
     call_id: FieldSpec = "call_id"
@@ -118,8 +122,9 @@ class Call:
     call_id: str
     caller: str
     receiver: str
-    # Display-only labels; excluded from comparison so identity, sort order and
-    # deduplication stay keyed on (start, end, call_id, caller, receiver) alone.
+    # Display-only identifications; excluded from comparison so identity, sort
+    # order and deduplication stay keyed on
+    # (start, end, call_id, caller, receiver) alone.
     caller_name: str = field(default="", compare=False)
     receiver_name: str = field(default="", compare=False)
 

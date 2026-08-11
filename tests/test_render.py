@@ -20,16 +20,17 @@ class RenderBase(unittest.TestCase):
         self.result = build_trees(source_for(), up_params())
 
 
-class TestOptionalNames(unittest.TestCase):
-    """caller_name/receiver_name are optional: present, they show as
-    'number (Name)'; absent, the bare phone number is shown -- never a stray
-    '()' or a blank where a party should be. Names are per-record, so the same
-    number can be named on one call and not another."""
+class TestOptionalIdentifications(unittest.TestCase):
+    """caller_name/receiver_name carry an optional identification: present, it
+    leads and the number follows in brackets; absent, the bare phone number is
+    shown -- never a stray '()' or a blank where a party should be.
+    Identifications are per-record, so the same number can carry one on one
+    call and not another."""
 
     def setUp(self):
-        # Two calls into the sink. 'named' labels both parties; 'anon' labels
-        # neither -- including the sink, which 'named' did name, proving the
-        # fallback is per-record and not per-number.
+        # Two calls into the sink. 'named' identifies both parties; 'anon'
+        # identifies neither -- including the sink, which 'named' did identify,
+        # proving the fallback is per-record and not per-number.
         records = [
             {"call_id": "named", "caller": number(2), "receiver": number(1),
              "caller_name": "Ada Lovelace", "receiver_name": "Grace Hopper",
@@ -46,26 +47,30 @@ class TestOptionalNames(unittest.TestCase):
                 return node
         raise AssertionError(f"no node {call_id!r}")
 
-    def test_parsed_names_default_to_empty(self):
+    def test_parsed_identifications_default_to_empty(self):
         self.assertEqual(self._node("named").call.caller_name, "Ada Lovelace")
         self.assertEqual(self._node("anon").call.caller_name, "")
         self.assertEqual(self._node("anon").call.receiver_name, "")
 
-    def test_as_dict_carries_names(self):
+    def test_as_dict_carries_identifications(self):
         self.assertEqual(self._node("named").call.as_dict()["caller_name"], "Ada Lovelace")
         self.assertEqual(self._node("anon").call.as_dict()["caller_name"], "")
 
-    def test_text_shows_name_when_present_and_number_when_not(self):
+    def test_text_leads_with_the_identification_and_falls_back_to_the_number(self):
         lines = render_text(self.result).splitlines()
         named = next(x for x in lines if "#named" in x)
         anon = next(x for x in lines if "#anon" in x)
-        self.assertIn(f"{number(2)} (Ada Lovelace)", named)
-        self.assertIn("(Grace Hopper)", named)
-        # the unnamed call shows bare numbers, with no name parentheses at all
+        # identification first, number in brackets after it
+        self.assertIn(f"Ada Lovelace ({number(2)})", named)
+        self.assertIn(f"Grace Hopper ({number(1)})", named)
+        # the unidentified call shows bare numbers, with no brackets at all
         self.assertIn(number(3), anon)
         self.assertNotIn("(", anon.split("[", 1)[0])  # nothing before the [time] bracket
 
-    def test_csv_column_empty_when_unnamed(self):
+    def test_dot_leads_with_the_identification(self):
+        self.assertIn(f"Ada Lovelace ({number(2)})", render_dot(self.result))
+
+    def test_csv_column_empty_when_unidentified(self):
         rows = {r["call_id"]: r for r in csv.DictReader(io.StringIO(render_csv(self.result)))}
         self.assertEqual(rows["named"]["caller_name"], "Ada Lovelace")
         self.assertEqual(rows["anon"]["caller_name"], "")

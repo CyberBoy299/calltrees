@@ -6,6 +6,57 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Layer summaries, experimental and off by default.** One short sentence per
+  hop of a tree — "John called 3 taxi drivers and his brother" — written by
+  Claude from the free-text identification on each party, which is where the
+  roles, employers, areas and family relationships live. A *hop* is one
+  expanding party and everyone it reached in one step, not a whole layer: a
+  layer holds calls from several parties, and a sentence about who X called is
+  only true of one of them.
+
+  Configured in **`config/llm.json`** (copy `config/llm.example.json`) — model,
+  endpoint, effort, batch sizes and the prompt, with the same `${ENV_VAR}`
+  interpolation as `providers.json` so the key stays out of the file. Set
+  `base_url` to an Anthropic-compatible gateway on a network that cannot reach
+  `api.anthropic.com`. Needs one optional dependency:
+  `pip install -r requirements-llm.txt`.
+
+  It can be hidden at four independent levels: no config file (or
+  `"enabled": false"`), the `anthropic` package not installed, `"summarize"`
+  left off a build request, or simply no sentences in a result. A *broken*
+  config file is a fifth: it is logged and turns the feature off, but never
+  stops the service — unlike `providers.json`, which is fatal because nothing
+  works without it. `GET
+  /api/health` reports `features.summaries`, so the UI hides the checkbox
+  rather than offering one that would quietly do nothing — and a summary that
+  fails never fails the build, because the forest is the product and the
+  sentences are commentary on it.
+
+### Changed
+- **A party's label is an "identification", and it now leads.** The field was
+  called a name, but providers put a person, a role, an employer, an area, or
+  several at once into it — so every view calls it what it is. It also swapped
+  places with the phone number: the identification is the primary line, bold
+  and full contrast, with the number under it a size down. It is what a reader
+  recognises; the number is exact but has to be read digit by digit. Where a
+  party has no identification the number takes the primary style rather than
+  being left as a demoted secondary with nothing above it. `text` and `dot`
+  changed order to match — `Identification (number)`, where it used to be
+  `number (Identification)`.
+
+  Because the field is free text it can be in **either script whatever the UI
+  language is**, so it is no longer forced to the page's direction: HTML
+  surfaces isolate it with `<bdi>`, and the graph — where SVG has no such
+  spelling — reads the direction off the first strong character. Forced the
+  wrong way, a run's *trailing* punctuation is reassigned to the paragraph and
+  jumps to the front: `Farah Haddad,…` rendered as `…,Farah Haddad`.
+
+  The wire is deliberately unchanged: `caller_name` / `receiver_name` stay the
+  `FieldMap` keys, the JSON keys, the CSV columns and the `fields` override,
+  because renaming them would break every deployed `providers.json` and every
+  reader of the output.
+
+### Added
 - **Hebrew, and a language switch.** The whole web UI and the HTML result page
   are translated; the toggle sits in the header and the choice is remembered.
   Picking Hebrew turns the interface **right-to-left**, and direction is a

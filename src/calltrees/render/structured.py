@@ -101,8 +101,8 @@ def render_dot(result: BuildResult) -> str:
             for node in tree.walk():
                 fill = shades[min(node.layer, len(shades) - 1)]
                 font = "#ffffff" if node.layer <= 2 else "#0b0b0b"
-                caller = _with_name(node.call.caller, node.call.caller_name)
-                receiver = _with_name(node.call.receiver, node.call.receiver_name)
+                caller = _with_identification(node.call.caller, node.call.caller_name)
+                receiver = _with_identification(node.call.receiver, node.call.receiver_name)
                 repeat = (f"  ×{node.repeat_index}/{node.repeat_count}"
                           if node.repeat_count > 1 else "")
                 label = (f"{caller}\\n{receiver}\\n"
@@ -131,8 +131,11 @@ def _escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def _with_name(number: str, name: str) -> str:
-    """`number (Name)` for a DOT label, escaped, when a name is present."""
-    if not name:
+def _with_identification(number: str, identification: str) -> str:
+    """`Identification (number)` for a DOT label, escaped, when there is one.
+
+    Same order as every other view: what the party is called, then its number.
+    """
+    if not identification:
         return number
-    return f"{number} ({_escape(name)})"
+    return f"{_escape(identification)} ({number})"

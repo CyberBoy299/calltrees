@@ -69,6 +69,10 @@ const STRINGS = {
     'params.minTreeWidthHint': 'Calls in the widest tier. A straight chain is width 1.',
     'params.shapeHint':
       'Both filter the finished forest, discarding trees with too little shape to be worth reading. 0 keeps everything.',
+    'params.summarize': 'Summarise each layer',
+    'params.experimental': 'experimental',
+    'params.summarizeHint':
+      'Has a language model write one short sentence per hop — “John called 3 taxi drivers and his brother” — from the identifications on each party. Adds time to the build; a summary that fails never fails the build.',
     'params.direction': 'Direction',
     'params.up': 'Up — many callers into one',
     'params.down': 'Down — one out to many',
@@ -156,6 +160,10 @@ const STRINGS = {
     'params.minTreeWidthHint': 'שיחות במפלס הרחב ביותר. שרשרת ישרה היא ברוחב 1.',
     'params.shapeHint':
       'שניהם מסננים את היער המוגמר ומשליכים עצים דלי צורה מכדי שיהיה בהם עניין. הערך 0 משאיר הכול.',
+    'params.summarize': 'סכם כל שכבה',
+    'params.experimental': 'ניסיוני',
+    'params.summarizeHint':
+      'מודל שפה כותב משפט קצר לכל קפיצה — ״ג׳ון התקשר ל‑3 נהגי מונית ולאחיו״ — מתוך הזיהויים של הצדדים. מאריך את זמן הבנייה; כישלון בסיכום לעולם לא מכשיל את הבנייה.',
     'params.direction': 'כיוון',
     'params.up': 'למעלה — מתקשרים רבים אל אחד',
     'params.down': 'למטה — אחד החוצה אל רבים',

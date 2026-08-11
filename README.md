@@ -75,7 +75,7 @@ PYTHONPATH=src pytest tests -q     # engine + API in one suite
 ```
 
 **Sample data**, to try it before wiring a real provider: the repo ships
-`config/sample-records.json` — 10 numbers (each with a display name) across
+`config/sample-records.json` — 10 numbers (each with an identification) across
 scenario bands, one per calendar day, so different cases never bleed into each
 other. Point a registry entry of type `file` at it (the `local-sample` entry in
 `config/providers.example.json` shows the shape) and build from the UI with
@@ -128,10 +128,14 @@ are not uniform without a second registry entry per shape. A key present but
 null counts as absent, so a feed that returns every column and nulls the empty
 ones still falls through to the next name.
 
-`fields` may also map the optional `caller_name` / `receiver_name` — the
-subscribers' full names, when your provider returns them. They show up in every
-output (text, CSV, DOT, the HTML views and tooltips) next to the numbers, and
-fall back to the bare number when absent. Linking always uses the numbers.
+`fields` may also map the optional `caller_name` / `receiver_name`, which carry
+each party's **identification**: free text your provider may put anything in —
+a person, a role, an employer, an area, or several of those in one string. (The
+keys keep the older `_name` spelling because they are the wire contract; the
+views call it identification, because "name" promises one thing and the field
+holds many.) It shows up in every output — text, CSV, DOT, the HTML views and
+tooltips — and every view leads with it, falling back to the bare number when
+there is none. Linking always uses the numbers.
 
 If a provider expects a **nested** request body rather than a flat object, give
 it a `body_template` — the exact JSON it wants, with `{{numbers}}`, `{{since}}`,
@@ -157,6 +161,35 @@ for production: set `CALLTREES_LOG_FORMAT=json` (the docker default) for one
 JSON object per line that Filebeat ships straight to Elasticsearch, with a
 `job_id` on every record so a failed build is one filter to investigate. See
 "Logs" in `docs/service.md`.
+
+### Layer summaries (experimental)
+
+Optional, off by default: one short sentence per hop of a tree — *"John called
+3 taxi drivers and his brother"* — written by Claude from the free-text
+identification on each party, which is where the roles, employers, areas and
+family relationships live. A *hop* is one expanding party and everyone it
+reached in one step, so each sentence is about one caller rather than a whole
+tier.
+
+```bash
+cp config/llm.example.json config/llm.json    # then set your key / endpoint
+pip install -r requirements-llm.txt           # the one optional dependency
+```
+
+Then tick **Summarise each layer** in the UI, or send `"summarize": true` with
+the build. Everything about the model — which one, the endpoint, effort, batch
+sizes, the prompt — lives in `config/llm.json` with the same `${ENV_VAR}`
+interpolation as `providers.json`, so retuning it is an edit and a restart. Set
+`base_url` to an Anthropic-compatible gateway when the deployment cannot reach
+`api.anthropic.com`, which on these networks is the normal case.
+
+A broken or unreadable `config/llm.json` turns the feature off and says so in
+the log; it never stops the service. Delete it (or set `"enabled": false`) and
+the feature disappears completely — no summaries, no dependency needed, and the checkbox is hidden
+rather than shown greyed out. **A summary that fails never fails the build:**
+the forest is the product and the sentences are a commentary on it, so an
+unreachable endpoint costs you a paragraph, not a run. Read them as a lead, not
+as evidence — the underlying calls are always right there beside them.
 
 Builds run as **async jobs**: `POST /api/builds` validates immediately and
 returns a job id; poll `GET /api/builds/{id}` (or subscribe to `/stream` for
@@ -366,13 +399,17 @@ Fetch a finished build as `?format=` on the result endpoint — `tree` (default)
 | **Timeline** | When each call happened, against a shared axis. |
 | **Table** | Every call as sortable rows, including the gap column. |
 
-Names travel with the numbers: when a provider maps `caller_name` /
-`receiver_name`, every view shows the person next to (never instead of) the
-number, and search matches names too. Long ones are shown as their **first few
-words** with an ellipsis — one full legal name is enough to push the timestamp
-off a tree row — and **hovering brings back the whole name** in the tooltip
-that every view already pops. Nothing is lost by it: search still matches the
-full name, and `text`, `csv`, `json` and `dot` output is untouched, since none
+Identifications lead, numbers follow. When a provider maps `caller_name` /
+`receiver_name`, every view puts that text first and in the primary style, with
+the phone number under it a size down — it is what a reader recognises, where
+the number is exact but has to be read digit by digit. Where a party has no
+identification the number leads instead, in the same primary style, so no row
+looks like it lost a line. Search matches both.
+
+Because the field is free text it runs long, so the views show its **first few
+words** with an ellipsis and **hovering brings back the whole thing** in the
+tooltip every view already pops. Nothing is lost by it: search still matches the
+full text, and `text`, `csv`, `json` and `dot` are never shortened, since none
 of them has a hover to recover it from. Durations everywhere pick the unit that
 fits — seconds, `2m 5s`, `2h 12m`, `1d 1h`.
 

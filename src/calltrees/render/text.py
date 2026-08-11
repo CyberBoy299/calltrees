@@ -24,13 +24,15 @@ def _clock(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, UTC).strftime("%H:%M:%S")
 
 
-def _party(number: str, name: str) -> str:
-    """`number (Name)` when a name is present, else just the number.
+def _party(number: str, identification: str) -> str:
+    """`Identification (number)` when there is one, else just the number.
 
-    Kept conditional so records without names render exactly as they did
-    before names existed.
+    The identification leads for the same reason it does in the HTML views: it
+    is what a reader recognises, and the number is what they check afterwards.
+    Kept conditional so records carrying no identification render exactly as
+    they did before the field existed.
     """
-    return f"{number} ({name})" if name else number
+    return f"{identification} ({number})" if identification else number
 
 
 def _label(call: Call, arrow: str) -> str:

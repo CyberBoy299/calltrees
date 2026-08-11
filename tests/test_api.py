@@ -96,8 +96,16 @@ def registry_file(tmp_path: Path, records: list[dict]) -> Path:
 
 
 @pytest.fixture
-def client(registry_file: Path) -> TestClient:
-    settings = Settings(registry_path=str(registry_file), max_workers=2)
+def client(registry_file: Path, tmp_path: Path) -> TestClient:
+    # Both config paths are pinned inside the test's own tmp dir. Pointing the
+    # LLM config at a file that does not exist is what keeps these tests
+    # independent of whether the developer running them happens to have a
+    # config/llm.json -- otherwise the suite passes or fails by machine.
+    settings = Settings(
+        registry_path=str(registry_file),
+        llm_config_path=str(tmp_path / "no-llm-config.json"),
+        max_workers=2,
+    )
     with TestClient(create_app(settings)) as test_client:
         yield test_client
 
@@ -406,6 +414,31 @@ def test_data_formats_ignore_the_language(client: TestClient):
         plain = client.get(f"/api/builds/{view['id']}/result?format={fmt}").text
         translated = client.get(f"/api/builds/{view['id']}/result?format={fmt}&lang=he").text
         assert plain == translated, f"{fmt} changed with the language"
+
+
+# --------------------------------------------------------------------------
+# layer summaries (experimental)
+# --------------------------------------------------------------------------
+
+
+def test_summaries_are_off_and_advertised_as_such(client: TestClient):
+    """The fixture points at no llm.json, so the feature must report itself
+    unavailable -- that is what the UI keys its checkbox off."""
+    health = client.get("/api/health").json()
+    assert health["features"]["summaries"] is False
+
+
+def test_asking_for_summaries_on_an_unconfigured_server_still_builds(client: TestClient):
+    """The forest is the product. A server with no LLM must return the trees,
+    not a 4xx or a failed job."""
+    view = run_to_completion(
+        client, {"provider": "plain", "params": PARAMS, "summarize": True})
+
+    assert view["status"] == "done"
+    assert view["metrics"]["calls"] > 0
+    result = client.get(f"/api/builds/{view['id']}/result?format=json").json()
+    assert "summaries" not in result           # nothing invented
+    assert any("summaries" in line for line in view["progress"])  # but said so
 
 
 def test_csv_carries_parent_links(client: TestClient):

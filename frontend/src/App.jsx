@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { listProviders } from './api/client.js'
+import { getHealth, listProviders } from './api/client.js'
 import { useI18n } from './i18n.jsx'
 import { useBuild } from './useBuild.js'
 import LanguageToggle from './components/LanguageToggle.jsx'
@@ -25,6 +25,9 @@ export default function App() {
   const [overrides, setOverrides] = useState({})
   const [form, setForm] = useState(DEFAULT_PARAMS)
   const [loadError, setLoadError] = useState(null)
+  // Optional server features. Defaults to off, so a server that cannot
+  // answer simply shows the baseline UI rather than a broken control.
+  const [features, setFeatures] = useState({})
 
   const { t } = useI18n()
   const { job, error, running, start } = useBuild()
@@ -36,12 +39,19 @@ export default function App() {
         if (found.length > 0) setProvider(found[0].name)
       })
       .catch((err) => setLoadError(err.message))
+
+    getHealth()
+      .then((health) => setFeatures(health.features ?? {}))
+      .catch(() => setFeatures({}))
   }, [])
 
   const submit = (event) => {
     event.preventDefault()
     const payload = { provider, params: toApiParams(form) }
     if (Object.keys(overrides).length > 0) payload.fields = overrides
+    // A request-level flag, not an analysis parameter -- it changes what is
+    // written about the forest, not which forest gets built.
+    if (form.summarize && features.summaries) payload.summarize = true
     start(payload)
   }
 
@@ -80,7 +90,12 @@ export default function App() {
             onOverridesChange={setOverrides}
             disabled={running}
           />
-          <ParamsForm value={form} onChange={setForm} disabled={running} />
+          <ParamsForm
+            value={form}
+            onChange={setForm}
+            disabled={running}
+            summariesAvailable={features.summaries === true}
+          />
           <button type="submit" className="run" disabled={!canRun}>
             {running ? t('app.running') : t('app.run')}
           </button>

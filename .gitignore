@@ -41,6 +41,8 @@ node_modules/
 # --- service -----------------------------------------------------------
 # The live registry names real hosts; only the example is committed.
 config/providers.json
+# Likewise the live LLM config: it holds the API key or an internal gateway URL.
+config/llm.json
 
 # --- editors / os ------------------------------------------------------
 .vscode/

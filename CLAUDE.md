@@ -79,6 +79,28 @@ Builds are **async jobs**: `POST /api/builds` resolves config synchronously (so 
 
 The React frontend **does not reimplement the visualization** — `ResultView` fetches `format=html` and renders it in a sandboxed iframe, preserving the single-renderer principle. State lives in `App.jsx`; `api/client.js` is the only module that talks to the backend.
 
+### Identification vs. number
+
+`caller_name` / `receiver_name` on the wire carry the party's **identification**: free text a provider may put anything in — a person, a role, an employer, an area, or several at once. The views never call it "name"; the wire keeps that spelling because renaming it would break every `providers.json`, the `fields` override API, and the JSON and CSV columns. If you rename it, rename all four together.
+
+Every view **leads with the identification and trails the number**, in `.pid` / `.sid` (`.glabel` / `.gsub` in the graph). Where a party has no identification the number takes `.pid` — it is the primary, not a demoted secondary with nothing above it. Same order in `text` and `dot`: `Identification (number)`. Only the tooltips carry it unshortened; everywhere else it is the first few words (`shortIdent`), because free text runs long enough to push the timestamp off a tree row.
+
+An identification may be in **either script whatever the UI language is**, so it is never forced to the page's direction. HTML surfaces wrap it in `<bdi>`; the graph has no such spelling in SVG, so `isRtlText()` reads the direction off the first strong character and `anchorFor()` turns that back into the box's leading edge. Force it wrong and the run's *trailing* punctuation jumps to the front — `Farah Haddad,…` renders as `…,Farah Haddad`.
+
+### Layer summaries (experimental, off by default)
+
+One short sentence per **hop** — "John called 3 taxi drivers and his brother" — written by Claude from the free-text identifications. A *hop* is one expanding party and everyone it reached in one step, **not** a whole layer: a layer holds calls from several different parties, and a sentence about "who X called" is only true of one of them. `HopGroup.outbound` carries the direction, because up-trees read "… called X" and down-trees "X called …".
+
+Split so the engine keeps its rules: `engine/summary.py` is **pure** (`plan_hops` → `HopGroup`s, stdlib only, no model); `llm/` is a service package holding the config and the Anthropic client. The engine never imports `llm/`. Sentences reach the viewer as `BuildResult.summaries` (keyed `"<forest>:<tree>:<layer>:<number>"`), which `as_dict()` emits **only when non-empty**, so every existing consumer of that payload sees the shape it always saw.
+
+**Four independent switches**, outermost first — the feature has to be hideable at every level: no `config/llm.json` (or `"enabled": false`) → off for the deployment; `anthropic` not installed (it is in `requirements-llm.txt`, not `requirements.txt`) → off, with a logged warning; `"summarize": false` on the build request (the default) → off for that build; no sentences in the result → the views render nothing. `GET /api/health` reports `features.summaries` so the UI hides the checkbox rather than offering one that would do nothing.
+
+**A failed summary is never a failed build.** The forest is the product and the sentences are commentary on it, so every error — missing package, unreachable endpoint, refusal — is caught, logged, reported in the job's progress lines, and the trees are returned. Batches ask for structured output keyed by hop id, never prose to be parsed, so a sentence cannot be attributed to the wrong hop.
+
+Config lives in `config/llm.json` rather than `CALLTREES_*` because the model, endpoint, effort and prompt are what you retune while using it. It borrows `providers.json`'s `${ENV_VAR}` interpolation, and `base_url` points at an Anthropic-compatible gateway for the networks that cannot reach `api.anthropic.com`.
+
+**A broken `llm.json` disables the feature; it does not stop the service** — the one place this deliberately parts company with the registry, which *is* fatal on a bad file because nothing works without providers. `LlmConfigLoader.load()` still raises so callers can validate deliberately; `load_llm_config_or_disable()` is what `app.py` uses, and it logs the reason at ERROR. Anything that can only stop an optional feature must only stop that feature.
+
 ### Language and direction
 
 English and Hebrew, and **direction is a property of the language, not a second setting** — nothing can select Hebrew and get an LTR page. Three tables, no fourth: `render/html.py:LANGUAGES` (code → dir + default title), `render/assets/viewer.js:STRINGS` (the page's own labels), `frontend/src/i18n.jsx` (the app shell, plus `api/schemas/builds.py:LangName` so the API accepts the code). The frontend's choice travels to the backend as `/result?format=html&lang=`, so switching language re-fetches the page rather than restyling it — one renderer, in every language.

@@ -36,6 +36,15 @@ async function getJSON(path) {
   return response.json()
 }
 
+/**
+ * What this deployment is and can do. `features` says which optional things
+ * are actually wired up, so the UI can hide a control rather than offer one
+ * that would quietly do nothing.
+ */
+export function getHealth() {
+  return getJSON('/health')
+}
+
 /** The CDR providers this deployment is configured to query. */
 export function listProviders() {
   return getJSON('/providers')

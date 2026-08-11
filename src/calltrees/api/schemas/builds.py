@@ -140,6 +140,13 @@ class BuildRequest(BaseModel):
     provider: str | None = None
     source: InlineSource | None = None
     records: list[dict[str, Any]] | None = None
+    summarize: bool = Field(
+        False,
+        description="Experimental: have an LLM write one short sentence per hop "
+                    "('X called 3 taxi drivers and his brother'). Off by default; "
+                    "ignored when the server has no LLM configured. A summary that "
+                    "fails never fails the build.",
+    )
     fields: FieldMapModel | None = Field(
         None, description="Field-mapping overrides applied on top of the service's own"
     )
