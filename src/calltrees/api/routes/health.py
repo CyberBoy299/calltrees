@@ -22,4 +22,5 @@ def health(catalog: CatalogDep, builds: BuildsDep) -> HealthView:
         version=__version__,
         providers=len(catalog),
         jobs=len(builds),
+        features={"summaries": builds.summaries_available()},
     )

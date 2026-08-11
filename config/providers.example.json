@@ -17,6 +17,13 @@
     "but null counts as absent, so a row that returns every column and nulls",
     "the ones it has no value for still falls through to the next name.",
     "",
+    "caller_name / receiver_name are OPTIONAL and carry the party's",
+    "IDENTIFICATION: free text your provider may put anything in -- a person, a",
+    "role, an employer, an area, or several at once. The views lead with it and",
+    "fall back to the bare number where there is none; linking only ever uses",
+    "the numbers. The keys keep the older _name spelling because they are the",
+    "wire contract.",
+    "",
     "Copy to providers.json and edit."
   ],
 

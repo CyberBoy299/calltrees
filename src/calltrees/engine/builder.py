@@ -83,6 +83,12 @@ class BuildResult:
     trees_filtered: int = 0  # dropped by minimal_tree_layers / minimal_tree_width
     cross_links: int = 0     # links to a call already in the tree, kept as a note
     roots_merged: int = 0    # root calls folded into a tree that already existed
+    # Optional per-hop sentences, keyed by HopGroup.key -- see engine/summary.py
+    # for the keys and llm/ for what writes them. Attached after the build by
+    # the service, never produced here: the builder has no opinion about them
+    # and the engine takes no dependency on whatever wrote them. Empty unless a
+    # build asked for summaries and the deployment has them configured.
+    summaries: dict[str, str] = field(default_factory=dict)
 
     def walk(self) -> Iterator[TreeNode]:
         for forest in self.forests:
@@ -119,6 +125,9 @@ class BuildResult:
                 "roots_merged": self.roots_merged,
             },
             "forests": [forest.as_dict() for forest in self.forests],
+            # Omitted entirely when there are none, so every existing consumer
+            # of this payload sees exactly the shape it saw before.
+            **({"summaries": self.summaries} if self.summaries else {}),
         }
 
 

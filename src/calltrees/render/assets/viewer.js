@@ -17,8 +17,16 @@
  * node = { call_id, caller, receiver, caller_name, receiver_name,
  *          start, end, duration_sec, layer, children,
  *          also_links_to, repeat_index, repeat_count }
- * caller_name/receiver_name are optional display labels; "" when the source
- * did not supply them. start/end are epoch seconds.
+ * caller_name/receiver_name carry the party's IDENTIFICATION -- free text the
+ * source may put anything in: a person, a role, an employer, an area, or
+ * several of those at once. (The wire keeps the older `_name` spelling; the
+ * views do not, because "name" promises one thing and the field holds many.)
+ * "" when the source supplied none. start/end are epoch seconds.
+ *
+ * Every view leads with the identification and trails the number, because the
+ * identification is what a reader recognises and the number is what they check
+ * afterwards. Where a party has no identification the number leads instead,
+ * in the same primary style -- a row must not look like it lost a line.
  *
  * A tree may hold SEVERAL roots: root calls within the linking window of one
  * another are one episode. Within a seed a call appears exactly once, so
@@ -86,7 +94,7 @@
   .viz-root .tabs button { font:inherit; font-size:13px; border:0; background:transparent;
     cursor:pointer; color:var(--text-secondary); padding:5px 13px; border-radius:6px; }
   .viz-root .tabs button[aria-selected="true"] { background:var(--plane); color:var(--text-primary); font-weight:600; }
-  .viz-root input[type="search"] { font:inherit; font-size:13px; padding:6px 11px; min-width:190px;
+  .viz-root input[type="search"] { font:inherit; font-size:13px; padding:6px 11px; min-width:225px;
     border:1px solid var(--border); border-radius:8px; background:var(--surface-1); color:var(--text-primary); }
   .viz-root .ghost { font:inherit; font-size:12px; cursor:pointer; padding:6px 11px;
     border:1px solid var(--border); border-radius:8px; background:var(--surface-1); color:var(--text-secondary); }
@@ -143,10 +151,16 @@
     border:1px solid var(--border); border-radius:4px; cursor:pointer;
     background:var(--plane); color:var(--text-secondary); line-height:1; padding:0; }
   .viz-root .tw.leaf { visibility:hidden; }
-  .viz-root .num { font-variant-numeric:tabular-nums; font-weight:600; }
-  /* the optional full name: present when the source carries one, muted so the
-   * number stays the primary identifier */
-  .viz-root .nm { color:var(--text-secondary); font-weight:500; margin-inline-start:5px; }
+  /* -- the identity pair -------------------------------------------------
+   * A party is written as two things: what it is called, and its number.
+   * Whichever leads is .pid -- bold and full contrast; the other trails it as
+   * .sid, quieter and a size down. The identification leads wherever the
+   * source gave one; with none, the NUMBER takes .pid rather than being left
+   * as a demoted .sid with nothing above it. */
+  .viz-root .pid { font-weight:600; }
+  .viz-root .sid { color:var(--text-secondary); font-weight:500; font-size:12px;
+    margin-inline-start:6px; }
+  .viz-root .num { font-variant-numeric:tabular-nums; }
   .viz-root td .sub { color:var(--muted); font-size:11px; font-weight:400; }
   .viz-root .arr { color:var(--muted); }
   .viz-root .meta { color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
@@ -190,7 +204,7 @@
       background:#1a1a19; color:#fff; border-color:rgba(255,255,255,.10); }
   }
   :root[data-theme="dark"] .viz-tip { background:#1a1a19; color:#fff; border-color:rgba(255,255,255,.10); }
-  /* The tip is where a shortened name is recovered in full, so its value
+  /* The tip is where a shortened identification is recovered in full, so its value
    * column has to be able to wrap and its label column must not be squeezed
    * away by a long one. */
   .viz-tip .r { display:flex; justify-content:space-between; gap:14px;
@@ -238,6 +252,28 @@
     background:var(--plane); border:1px dashed var(--baseline); border-radius:999px;
     padding:0 8px; cursor:pointer; font-variant-numeric:tabular-nums; }
   .viz-root .xchip:hover { background:var(--hit); color:var(--text-primary); }
+
+  /* -- experimental hop summaries: one sentence per layer, above the tree --
+   * Marked as generated text rather than measured fact, because that is what
+   * it is: the number beside it is the layer it describes, and the wording is
+   * a model's reading of free-text identifications. Absent entirely when the
+   * build did not ask for summaries, so nothing here reserves space. */
+  .viz-root .sums { background:var(--surface-1); border:1px solid var(--border);
+    border-radius:10px; padding:10px 14px; margin:10px 0 14px; }
+  .viz-root .sums-h { font-size:11px; color:var(--muted); text-transform:uppercase;
+    letter-spacing:.05em; margin-bottom:6px; display:flex; align-items:center; gap:8px; }
+  .viz-root .sums-h .tagx { text-transform:none; letter-spacing:0; font-weight:600;
+    color:#0b0b0b; background:#fab219; border-radius:999px; padding:0 7px; font-size:10px; }
+  .viz-root .sumtree { font-size:10px; color:var(--muted); text-transform:uppercase;
+    letter-spacing:.04em; margin:8px 0 2px; padding-bottom:3px;
+    border-bottom:1px solid var(--grid); }
+  .viz-root .sumtree:first-of-type { margin-top:2px; }
+  .viz-root .sumrow { display:flex; gap:9px; align-items:baseline; padding:2px 0;
+    font-size:13px; color:var(--text-primary); }
+  .viz-root .sumrow .lay { flex:none; font-size:10px; font-weight:600; min-width:22px;
+    text-align:center; border-radius:4px; padding:1px 0; color:#fff;
+    font-variant-numeric:tabular-nums; }
+  :root[data-theme="light"] .viz-root .sumrow .lay, .viz-root .sumrow .lay { color:#fff; }
 
   /* -- one tree's caption, above its roots -- */
   .viz-root .tcap { font-size:11px; color:var(--muted); margin:12px 0 2px;
@@ -325,9 +361,12 @@
   .viz-root .graph .gnode.sel .gbox { stroke:var(--text-primary); stroke-width:2.5px; }
   .viz-root .graph .gnode.dim { opacity:.3; }
   .viz-root .graph .gdot { r:4.5; }
+  /* the same pair, in the graph: .glabel leads, .gsub trails. Either can hold
+     the number, so both carry tabular figures. */
   .viz-root .graph .glabel { font-size:11.5px; fill:var(--text-primary); font-weight:600;
     font-variant-numeric:tabular-nums; }
-  .viz-root .graph .gsub { font-size:10px; fill:var(--muted); }
+  .viz-root .graph .gsub { font-size:10px; fill:var(--muted);
+    font-variant-numeric:tabular-nums; }
   .viz-root .graph .gnode.hit .gbox { stroke:var(--text-primary); stroke-width:1.5px; }
   /* separates one tree's subgraph from the next -- trees never fuse */
   .viz-root .graph .gdivide { stroke:var(--grid); stroke-width:1px; stroke-dasharray:3 5; }
@@ -414,7 +453,7 @@
       "tab.timeline": "Timeline",
       "tab.table": "Table",
 
-      "filter.placeholder": "Filter by number or call id…",
+      "filter.placeholder": "Identification, number, call id…",
       "filter.aria": "Filter",
       "btn.expandAll": "Expand all",
       "btn.collapseAll": "Collapse all",
@@ -443,7 +482,7 @@
       "tip.alsoLinks": "also links to",
       "tip.truncated": "truncated",
       "tip.truncated.v": "fan-out limit reached",
-      "tip.name": "name",
+      "tip.number": "number",
       "tip.placed": "calls placed",
       "tip.received": "calls received",
       "tip.inARow": "calls in a row",
@@ -494,6 +533,12 @@
       "row.trunc.t": "children dropped by fan_out_limit",
 
       "empty.noCalls": "No calls in this time range.",
+
+      "sum.title": "Layer summary",
+      "sum.experimental": "experimental",
+      "sum.note": "Written by a language model from the parties' identifications. Read it as a lead, not as evidence.",
+      "sum.layer": "layer {layer}",
+
 
       "graph.aria": "{count} call tree(s) for seed {seed}",
       "graph.cap": "tree {index} · started {day} {time} · lasted {span} · {calls} call(s)",
@@ -569,7 +614,7 @@
       "tab.timeline": "ציר זמן",
       "tab.table": "טבלה",
 
-      "filter.placeholder": "סינון לפי מספר או מזהה שיחה…",
+      "filter.placeholder": "זיהוי, מספר, מזהה שיחה…",
       "filter.aria": "סינון",
       "btn.expandAll": "פתח הכול",
       "btn.collapseAll": "כווץ הכול",
@@ -598,7 +643,7 @@
       "tip.alsoLinks": "מקושר גם אל",
       "tip.truncated": "נקטע",
       "tip.truncated.v": "הושגה מגבלת ההתפצלות",
-      "tip.name": "שם",
+      "tip.number": "מספר",
       "tip.placed": "שיחות יוצאות",
       "tip.received": "שיחות נכנסות",
       "tip.inARow": "שיחות ברצף",
@@ -650,6 +695,12 @@
 
       "empty.noCalls": "אין שיחות בטווח הזמן הזה.",
 
+      "sum.title": "סיכום שכבות",
+      "sum.experimental": "ניסיוני",
+      "sum.note": "נכתב על ידי מודל שפה מתוך הזיהויים של הצדדים. יש לקרוא זאת ככיוון חקירה, לא כראיה.",
+      "sum.layer": "שכבה {layer}",
+
+
       "graph.aria": "{count} עצי שיחות עבור הזרע {seed}",
       "graph.cap": "עץ {index} · התחיל ב‑{day} {time} · נמשך {span} · {calls} שיחות",
       "graph.capRoots": " · {roots} שיחות שורש",
@@ -694,6 +745,33 @@
   /* The physical edge that "the start of the line" means right now. Only the
    * two coordinate-drawn views need it; everything else uses logical CSS. */
   function startEdge() { return RTL ? "right" : "left"; }
+
+  /* -- which way a piece of free text reads ------------------------------
+   *
+   * An identification is whatever the source put there, so it may be Hebrew in
+   * an English page or Latin in a Hebrew one. HTML has a spelling for "work it
+   * out from the first strong character" -- <bdi>, or dir="auto" -- and every
+   * HTML surface here uses it. SVG cannot: `direction` takes rtl or ltr and
+   * nothing else, so for the graph we work it out ourselves.
+   *
+   * This is not cosmetic. Forced to the wrong direction, a run's TRAILING
+   * punctuation is reassigned to the paragraph and jumps to the front:
+   * "Farah Haddad,…" comes out as "…,Farah Haddad". */
+  var RTL_CHAR = "[\\u0591-\\u07FF\\uFB1D-\\uFDFD\\uFE70-\\uFEFC]";
+  var LTR_CHAR = "[A-Za-z\\u00C0-\\u058F\\u0900-\\u1FFF\\u2C00-\\uD7FF\\uF900-\\uFB17]";
+  var FIRST_STRONG = new RegExp(RTL_CHAR + "|" + LTR_CHAR);
+  var IS_RTL_CHAR = new RegExp(RTL_CHAR);
+
+  function isRtlText(text) {
+    var found = String(text == null ? "" : text).match(FIRST_STRONG);
+    return !!found && IS_RTL_CHAR.test(found[0]);
+  }
+
+  /* Which end of an SVG run to pin to the box's leading edge. text-anchor is
+   * resolved in the TEXT's own direction, so a run reading the same way as the
+   * page pins its "start"; one reading the other way pins its "end". Both
+   * land on the same physical edge, which is the whole point. */
+  function anchorFor(textIsRtl) { return RTL === textIsRtl ? "start" : "end"; }
 
   /* Corner brackets, pointing out to enlarge and in to come back. Inline so
    * the page stays one file that fetches nothing, and drawn in currentColor so
@@ -763,29 +841,32 @@
    * through receivers. */
   function pivotOf(n, down) { return down ? n.receiver : n.caller; }
 
-  /* Optional display names. Sources may omit them, so every reader coalesces
-   * to "" and shows the name alongside the number, never in place of it.
+  /* -- identification ---------------------------------------------------
    *
-   * Real subscriber names run long -- given names, several family names,
-   * patronymics, a title -- and one of them is enough to push the timestamp
-   * off a tree row or double the width of a graph box. So every view shows the
-   * FIRST FEW WORDS, and hovering shows the whole thing: every view already
-   * pops a tooltip on the row, node or edge under the pointer, and those
-   * carry the name in full.
+   * Free text, and sources may omit it, so every reader coalesces to "" and
+   * falls back to the number rather than leaving a gap.
    *
-   * Nothing is actually lost by this. Search still matches the full name (see
-   * textKey), the tooltips still show it, and every non-HTML format -- text,
-   * CSV, JSON, DOT -- is untouched, because none of them has a hover to
+   * It is free text in the strong sense: one provider sends a person, another
+   * a person and a role, another an employer or an area, and some send all of
+   * it in one string. So it runs LONG -- long enough on its own to push the
+   * timestamp off a tree row or double the width of a graph box. Every view
+   * therefore shows the FIRST FEW WORDS, and hovering shows the whole thing:
+   * every view already pops a tooltip on the row, node or edge under the
+   * pointer, and those carry it in full.
+   *
+   * Nothing is actually lost by this. Search still matches the full text (see
+   * textKey), the tooltips still show it, and the non-HTML formats -- text,
+   * CSV, JSON, DOT -- are never shortened, because none of them has a hover to
    * recover it from. */
-  var NAME_WORDS = 3;      // the rule, everywhere
-  var NAME_CHARS = 24;     // a guard against one pathologically long word
+  var IDENT_WORDS = 3;      // the rule, everywhere
+  var IDENT_CHARS = 24;     // a guard against one pathologically long word
 
-  function shortName(name) {
-    var full = String(name == null ? "" : name).trim();
+  function shortIdent(ident) {
+    var full = String(ident == null ? "" : ident).trim();
     if (!full) return "";
-    var cap = NAME_CHARS;
+    var cap = IDENT_CHARS;
     var words = full.split(/\s+/);
-    var out = words.slice(0, NAME_WORDS).join(" "), clipped = words.length > NAME_WORDS;
+    var out = words.slice(0, IDENT_WORDS).join(" "), clipped = words.length > IDENT_WORDS;
     if (out.length > cap) {
       // One very long word, or three long ones. Cut at a word boundary if
       // there is one to cut at, otherwise mid-word rather than not at all.
@@ -796,22 +877,37 @@
     return clipped ? out + "…" : out;
   }
 
-  /* number + faint name span, for the HTML tree card. The number is pinned
-   * LTR: a leading "+" is a neutral character, and in an RTL line the bidi
-   * algorithm would otherwise park it after the digits. */
-  function partyHtml(number, name) {
-    return '<span class="num" dir="ltr">' + esc(number) + "</span>" +
-      (name ? '<span class="nm">' + esc(shortName(name)) + "</span>" : "");
+  /* An identification, shortened and isolated. <bdi> is the declarative form
+   * of isRtlText: it reads the run's own direction off its first strong
+   * character and keeps the surrounding line from reordering it. */
+  function identHtml(ident) {
+    return "<bdi>" + esc(shortIdent(ident)) + "</bdi>";
   }
-  /* "number (Name)" as plain text, for SVG / textContent surfaces. */
-  function partyText(number, name) {
-    return name ? number + " (" + shortName(name) + ")" : number;
+  /* A number, isolated and pinned LTR -- it is never prose, and a leading "+"
+   * is a neutral the bidi algorithm would otherwise park after the digits. */
+  function numberHtml(number) {
+    return '<bdi dir="ltr">' + esc(number) + "</bdi>";
   }
-  /* "caller → receiver" as one string, with the arrow that points the right
-   * way for the reading direction. In an RTL line the caller is laid out on
-   * the right, so "←" is what still points from caller to receiver. */
-  function pairText(a, an, b, bn) {
-    return partyText(a, an) + " " + T("arrow") + " " + partyText(b, bn);
+
+  /* A party for the HTML tree card: identification leading, number trailing it
+   * a size down -- or the number alone, and primary, when there is none. */
+  function partyHtml(number, ident) {
+    return ident
+      ? '<span class="pid">' + identHtml(ident) + "</span>" +
+        '<span class="sid num">' + numberHtml(number) + "</span>"
+      : '<span class="pid num">' + numberHtml(number) + "</span>";
+  }
+  /* The same on one line, for the timeline's label column: "Ident (number)". */
+  function partyInline(number, ident) {
+    return ident
+      ? identHtml(ident) + " (" + numberHtml(number) + ")"
+      : numberHtml(number);
+  }
+  /* "caller → receiver" as one line, with the arrow that points the right way
+   * for the reading direction. In an RTL line the caller is laid out on the
+   * right, so "←" is what still points from caller to receiver. */
+  function pairHtml(a, an, b, bn) {
+    return partyInline(a, an) + " " + esc(T("arrow")) + " " + partyInline(b, bn);
   }
 
   /* Widest tier of ONE tree -- the same measure minimal_tree_width filters on.
@@ -881,7 +977,7 @@
       });
     });
 
-    var hasNames = flat.some(function (n) { return n.caller_name || n.receiver_name; });
+    var hasIdents = flat.some(function (n) { return n.caller_name || n.receiver_name; });
     var maxLayer = flat.length ? Math.max.apply(null, flat.map(function (n) { return n.layer; })) : 0;
     var t0 = flat.length ? Math.min.apply(null, flat.map(function (n) { return n.start; })) : 0;
     var t1 = flat.length ? Math.max.apply(null, flat.map(function (n) { return n.end; })) : 1;
@@ -991,16 +1087,26 @@
       }).join("") + "</div>" +
       '<span style="margin-inline-start:auto">' + esc(T("legend.hint")) + "</span>";
 
-    /* The tip's heading is two phone numbers and an arrow -- an LTR run of its
-     * own, isolated so an RTL page does not reorder it. */
-    function tipHead(a, b) {
-      return '<b><bdi dir="ltr">' + esc(a) + " → " + esc(b) + "</bdi></b>";
+    /* One party in a tooltip: its identification in full when there is one,
+     * else its number. Each is isolated, and a bare number is pinned LTR --
+     * an identification is prose and follows the page, a number never does. */
+    function tipParty(number, ident) {
+      return ident
+        ? "<bdi>" + esc(ident) + "</bdi>"
+        : '<bdi dir="ltr">' + esc(number) + "</bdi>";
+    }
+    /* The tip's heading: who this call was between, each party named the way
+     * the views name it. The arrow follows the reading direction, because the
+     * heading is no longer a uniformly LTR run of two numbers. */
+    function tipHead(a, an, b, bn) {
+      return "<b>" + tipParty(a, an) + " " + esc(T("arrow")) + " " +
+        tipParty(b, bn) + "</b>";
     }
 
     function showTip(e, n) {
-      var kv = [];
-      if (n.caller_name) kv.push([T("tip.caller"), esc(n.caller_name)]);
-      if (n.receiver_name) kv.push([T("tip.receiver"), esc(n.receiver_name)]);
+      // The numbers, now that the heading leads with the identification.
+      var kv = [[T("tip.caller"), '<bdi dir="ltr">' + esc(n.caller) + "</bdi>"],
+                [T("tip.receiver"), '<bdi dir="ltr">' + esc(n.receiver) + "</bdi>"]];
       kv.push([T("tip.start"), clock(n.start)], [T("tip.end"), clock(n.end)],
               [T("tip.duration"), dur(n.duration_sec)], [T("tip.layer"), n.layer],
               [T("tip.callId"), esc(n.call_id)]);
@@ -1014,7 +1120,7 @@
         }).join(", ")]);
       }
       if (n.truncated) kv.push([T("tip.truncated"), esc(T("tip.truncated.v"))]);
-      tipEl.innerHTML = tipHead(n.caller, n.receiver) +
+      tipEl.innerHTML = tipHead(n.caller, n.caller_name, n.receiver, n.receiver_name) +
         kv.map(function (kv) {
           return '<div class="r"><span>' + esc(kv[0]) + "</span><span>" + kv[1] + "</span></div>";
         }).join("");
@@ -1036,10 +1142,12 @@
     }
     function bindNodeTip(el, info) {
       el.addEventListener("mousemove", function (e) {
-        tipEl.innerHTML = '<b><bdi dir="ltr">' + esc(info.num) + "</bdi></b>" +
-          (info.name
-            ? '<div class="r"><span>' + esc(T("tip.name")) + "</span><span>" +
-              esc(info.name) + "</span></div>"
+        // The number gets its own row only when the heading is something else;
+        // otherwise it would be printed twice, a line apart.
+        tipEl.innerHTML = "<b>" + tipParty(info.num, info.ident) + "</b>" +
+          (info.ident
+            ? '<div class="r"><span>' + esc(T("tip.number")) +
+              '</span><span><bdi dir="ltr">' + esc(info.num) + "</bdi></span></div>"
             : "") +
           '<div class="r"><span>' + esc(T("tip.placed")) + "</span><span>" + info.out + "</span></div>" +
           '<div class="r"><span>' + esc(T("tip.received")) + "</span><span>" + info["in"] + "</span></div>";
@@ -1051,9 +1159,9 @@
     // When bundled it reports the run length and the combined time span.
     function bindEdgeTip(el, bd) {
       el.addEventListener("mousemove", function (e) {
-        var rep = bd.calls[0], kv = [];
-        if (rep.caller_name) kv.push([T("tip.caller"), esc(rep.caller_name)]);
-        if (rep.receiver_name) kv.push([T("tip.receiver"), esc(rep.receiver_name)]);
+        var rep = bd.calls[0];
+        var kv = [[T("tip.caller"), '<bdi dir="ltr">' + esc(bd.from) + "</bdi>"],
+                  [T("tip.receiver"), '<bdi dir="ltr">' + esc(bd.to) + "</bdi>"]];
         if (bd.count > 1) {
           kv.push([T("tip.inARow"), String(bd.count)]);
           kv.push([T("tip.first"), clock(bd.t0)], [T("tip.last"), clock(bd.t1)]);
@@ -1068,7 +1176,8 @@
             ? esc(T("tip.overlapValue", { gap: dur(-bd.relayGap) })) : dur(bd.relayGap)]);
         }
         kv.push([T("tip.layer"), rep.layer]);
-        tipEl.innerHTML = tipHead(bd.from, bd.to) +
+        tipEl.innerHTML =
+          tipHead(bd.from, rep.caller_name, bd.to, rep.receiver_name) +
           kv.map(function (x) {
             return '<div class="r"><span>' + esc(x[0]) + "</span><span>" + x[1] + "</span></div>";
           }).join("");
@@ -1356,6 +1465,54 @@
       g.addEventListener("pointercancel", release);
     }
 
+    /* The hop summaries for one seed, if the build produced any.
+     *
+     * Rendered once per seed rather than once per view, so the same paragraph
+     * appears above the graph, the tree, the timeline and the table without
+     * each renderer having to know about it. Keys are
+     * "<forest>:<tree>:<layer>:<number>" (engine/summary.py), which is all the
+     * ordering information needed -- tree, then layer, then whoever expanded.
+     */
+    function summaryBlock(forestIndex) {
+      var all = data.summaries || {};
+      var rows = Object.keys(all).map(function (key) {
+        var parts = key.split(":");
+        return {
+          forest: parts[0], tree: Number(parts[1]), layer: Number(parts[2]),
+          sentence: all[key]
+        };
+      }).filter(function (r) { return r.forest === String(forestIndex); });
+
+      if (!rows.length) return null;
+      rows.sort(function (a, b) { return a.tree - b.tree || a.layer - b.layer; });
+
+      // Layer numbers restart at 0 for every tree, so without a caption the
+      // list reads as one sequence that inexplicably counts backwards. Only
+      // shown when there is more than one tree to tell apart.
+      var trees = {};
+      rows.forEach(function (r) { trees[r.tree] = 1; });
+      var manyTrees = Object.keys(trees).length > 1;
+
+      var body = "", lastTree = null;
+      rows.forEach(function (r) {
+        if (manyTrees && r.tree !== lastTree) {
+          body += '<div class="sumtree">' + esc(T("tcap.tree", { index: r.tree })) + "</div>";
+          lastTree = r.tree;
+        }
+        body += '<div class="sumrow"><span class="lay ' + layClass(r.layer) +
+          '" title="' + esc(T("sum.layer", { layer: r.layer })) + '">' + r.layer +
+          "</span><span>" + esc(r.sentence) + "</span></div>";
+      });
+
+      var el = document.createElement("div");
+      el.className = "sums";
+      el.innerHTML = '<div class="sums-h">' + esc(T("sum.title")) +
+        '<span class="tagx">' + esc(T("sum.experimental")) + "</span></div>" +
+        body +
+        '<div class="sums-h" style="margin:8px 0 0">' + esc(T("sum.note")) + "</div>";
+      return el;
+    }
+
     function seedBlock(f, body) {
       var wrap = document.createElement("div");
       wrap.className = "seed";
@@ -1365,6 +1522,8 @@
         '<div class="seed-s">' +
         esc(T("seed.summary", { trees: f.trees.length, calls: count })) +
         (roots > f.trees.length ? esc(T("seed.roots", { roots: roots })) : "") + "</div>";
+      var summary = summaryBlock(data.forests.indexOf(f));
+      if (summary) wrap.appendChild(summary);
       wrap.appendChild(body);
       return wrap;
     }
@@ -1499,9 +1658,9 @@
      * offline anyway.
      */
     var SVGNS = "http://www.w3.org/2000/svg";
-    // NODE_W is set by what has to fit inside it: a phone number, and the
-    // first few words of a name under it. DX keeps the same gap between
-    // columns for the edges to curve through.
+    // NODE_W is set by what has to fit inside it: the first few words of an
+    // identification, and the phone number under it. DX keeps the same gap
+    // between columns for the edges to curve through.
     var NODE_W = 176, NODE_H = 30, DX = 262, DY = 38, PAD = 12;
 
     function svgEl(name, attrs) {
@@ -1590,14 +1749,15 @@
         function buildTree(t) {
           var nodes = Object.create(null), bmap = Object.create(null), bundles = [], seq = 0;
           var t0 = Infinity, t1 = -Infinity, calls = 0;
-          function touch(number, name, depth) {
+          function touch(number, ident, depth) {
             var rec = nodes[number];
             if (!rec) {
               rec = nodes[number] =
-                { num: number, name: name || "", depth: depth, seq: seq++, "in": 0, out: 0 };
+                { num: number, ident: ident || "", depth: depth, seq: seq++, "in": 0, out: 0 };
             } else {
               if (depth < rec.depth) rec.depth = depth;  // as close to the seed as any role puts it
-              if (!rec.name && name) rec.name = name;    // names are per-call; keep the first we see
+              // identifications are per-call; keep the first one we are given
+              if (!rec.ident && ident) rec.ident = ident;
             }
             return rec;
           }
@@ -1694,11 +1854,12 @@
           }
 
           // per-tree caption: WHEN this tree started and how long it took.
-          // It sits above the tree's first column, which RTL has moved.
+          // It sits above the tree's first column, which RTL has moved. This
+          // one is translated text, so it always reads the way the page does.
           var cap = svgEl("text", {
             "class": "gcap", y: b.capY,
             x: RTL ? w - PAD : PAD,
-            "text-anchor": RTL ? "end" : "start",
+            "text-anchor": anchorFor(RTL),
             direction: RTL ? "rtl" : "ltr"
           });
           var roots = f.trees[ti].root_count;
@@ -1806,7 +1967,7 @@
             var r = b.nodes[k], x = r.bx, y = r.by;
             var g = svgEl("g", {
               "class": "gnode", "data-node": r.num, "data-tree": treeKey,
-              "data-text": (r.num + " " + r.name).toLowerCase()
+              "data-text": (r.num + " " + r.ident).toLowerCase()
             });
             // Shapes stay at the grid position; dragging moves the whole group,
             // so nothing has to be re-measured to redraw it.
@@ -1818,26 +1979,40 @@
             // means the right-hand edge when the page reads right to left.
             var dotX = RTL ? x + NODE_W - 13 : x + 13;
             var textX = RTL ? x + NODE_W - 24 : x + 24;
-            var anchor = RTL ? "end" : "start";
             g.appendChild(svgEl("circle", {
               "class": "gdot " + layClass(r.depth), cx: dotX, cy: y + NODE_H / 2, r: 4.5
             }));
-            // The number is the identity, always shown; the name (person) rides
-            // below it when the source supplied one, else the number centres.
+            // The identification leads and the number rides below it. With no
+            // identification the number is the only line, so it takes the lead
+            // style and centres rather than sitting where a second line would.
+            //
+            // Both hang off textX, but they ask for it differently, because
+            // text-anchor is resolved in the TEXT's own direction and these two
+            // do not share one: the number is pinned LTR (digits and a "+"),
+            // while an identification is prose and follows the page. For the
+            // identification "start" IS the leading edge in either direction;
+            // for the number, reaching a right-hand edge is spelled "end".
+            //
+            // Getting this wrong does not nudge a label -- it anchors it by the
+            // far edge and runs it back out of the box.
+            if (r.ident) {
+              // The identification reads in ITS OWN direction, not the page's
+              // -- see isRtlText. anchorFor turns that back into the right edge.
+              var identRtl = isRtlText(r.ident);
+              var lead = svgEl("text", {
+                "class": "glabel", x: textX, y: y + 12,
+                "text-anchor": anchorFor(identRtl),
+                direction: identRtl ? "rtl" : "ltr"
+              });
+              lead.textContent = shortIdent(r.ident);   // the node tip has it in full
+              g.appendChild(lead);
+            }
             var num = svgEl("text", {
-              "class": "glabel", x: textX, y: y + (r.name ? 13 : 20), "text-anchor": anchor
+              "class": r.ident ? "gsub" : "glabel", x: textX,
+              y: y + (r.ident ? 24 : 20), "text-anchor": anchorFor(false)
             });
             num.textContent = r.num;
             g.appendChild(num);
-            if (r.name) {
-              var nm = svgEl("text", {
-                "class": "gsub", x: textX, y: y + 24, "text-anchor": anchor,
-                // A name may be Hebrew; the number above it never is.
-                direction: RTL ? "rtl" : "ltr"
-              });
-              nm.textContent = shortName(r.name);   // the node tip carries it in full
-              g.appendChild(nm);
-            }
             bindNodeTip(g, r);
             bindDrag(g, r, s, w, h, treeKey, relayout);   // selection lives there too
             s.appendChild(g);
@@ -1855,9 +2030,9 @@
       data.forests.forEach(function (f) {
         var box = document.createElement("div");
         box.className = "tl";
-        // Names make the label column carry roughly twice the text, so give it
-        // room -- but only when there are names to show.
-        box.style.setProperty("--lw", hasNames ? "330px" : "270px");
+        // Identifications make the label column carry roughly twice the text,
+        // so give it room -- but only when there are any to show.
+        box.style.setProperty("--lw", hasIdents ? "330px" : "270px");
         if (!f.trees.length) {
           box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
           panel.appendChild(seedBlock(f, box));
@@ -1890,8 +2065,8 @@
             var label = document.createElement("div");
             label.className = "tlabel";
             label.style.paddingInlineStart = n.layer * 12 + "px";
-            label.textContent = pairText(n.caller, n.caller_name,
-                                         n.receiver, n.receiver_name);
+            label.innerHTML = pairHtml(n.caller, n.caller_name,
+                                       n.receiver, n.receiver_name);
             var track = document.createElement("div");
             track.className = "track";
             var bar = document.createElement("div");
@@ -1910,16 +2085,22 @@
       });
     }
 
+    /* A party in a table cell: the two lines stacked rather than run together,
+     * because a column is narrow and the rows have to stay scannable. */
+    function partyCell(number, ident) {
+      return ident
+        ? identHtml(ident) + '<div class="sub num">' + numberHtml(number) + "</div>"
+        : '<span class="num">' + numberHtml(number) + "</span>";
+    }
+
     function renderTable() {
       var rows = flat.map(function (n) {
         var parent = parentOf[n.__vid];
         var gap = parent ? gapOf(parent, n, down) : null;
         return '<tr data-text="' + textKey(n) + '" data-vid="' + n.__vid + '">' +
           '<td><span class="sw ' + layClass(n.layer) + '"></span> ' + n.layer + "</td>" +
-          '<td class="n"><bdi dir="ltr">' + esc(n.caller) + "</bdi>" +
-            (n.caller_name ? '<div class="sub">' + esc(shortName(n.caller_name)) + "</div>" : "") + "</td>" +
-          '<td class="n"><bdi dir="ltr">' + esc(n.receiver) + "</bdi>" +
-            (n.receiver_name ? '<div class="sub">' + esc(shortName(n.receiver_name)) + "</div>" : "") + "</td>" +
+          "<td>" + partyCell(n.caller, n.caller_name) + "</td>" +
+          "<td>" + partyCell(n.receiver, n.receiver_name) + "</td>" +
           '<td class="n"><bdi dir="ltr">' + day(n.start) + " " + clock(n.start) + "</bdi></td>" +
           '<td class="n">' + clock(n.end) + "</td>" +
           '<td class="n">' + dur(n.duration_sec) + "</td>" +

@@ -22,6 +22,7 @@ export const DEFAULT_PARAMS = {
   fan_out_limit: '',
   minimal_tree_layers: 0,
   minimal_tree_width: 0,
+  summarize: false,
 }
 
 const toNumbers = (text) =>
@@ -78,7 +79,7 @@ export function toApiParams(form) {
   return params
 }
 
-export default function ParamsForm({ value, onChange, disabled }) {
+export default function ParamsForm({ value, onChange, disabled, summariesAvailable }) {
   const { t } = useI18n()
 
   const set = (key) => (event) => {
@@ -249,6 +250,26 @@ export default function ParamsForm({ value, onChange, disabled }) {
         </label>
       </div>
       <small>{t('params.shapeHint')}</small>
+
+      {/* Experimental, and only offered when the server can actually do it --
+          the backend reports that in /api/health. Hidden rather than disabled:
+          on a deployment with no LLM configured this is not a switch the user
+          could turn on, so showing it greyed out would only raise a question
+          with no answer. */}
+      {summariesAvailable && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.summarize === true}
+            onChange={set('summarize')}
+            disabled={disabled}
+          />
+          <span>
+            {t('params.summarize')} <em className="beta">{t('params.experimental')}</em>
+          </span>
+          <small>{t('params.summarizeHint')}</small>
+        </label>
+      )}
 
       <fieldset className="direction">
         <legend>{t('params.direction')}</legend>

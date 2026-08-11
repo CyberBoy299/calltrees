@@ -11,11 +11,13 @@ from __future__ import annotations
 import logging
 
 from calltrees import build_trees
+from calltrees.engine.summary import plan_hops
 from calltrees.render import DEFAULT_LANGUAGE
 
 from ..api.schemas import BuildRequest
 from ..exceptions import JobNotFoundError, ResultNotReadyError
 from ..jobs import Job, JobExecutor, JobStatus, JobStore
+from ..llm import HopSummarizer
 from .renderer import RenderedResult, ResultRenderer
 from .resolver import BuildResolver
 from .strategies import Progress, SourceStrategy
@@ -32,11 +34,23 @@ class BuildService:
         store: JobStore,
         executor: JobExecutor,
         renderer: ResultRenderer,
+        summarizer: HopSummarizer | None = None,
     ):
         self._resolver = resolver
         self._store = store
         self._executor = executor
         self._renderer = renderer
+        # Optional on purpose: no summariser is a working service, not a
+        # broken one, and every existing caller constructs one without it.
+        self._summarizer = summarizer
+
+    def summaries_available(self) -> bool:
+        """Whether this deployment can write hop summaries at all.
+
+        The API advertises this so the UI can hide the control rather than
+        offering a switch that would quietly do nothing.
+        """
+        return self._summarizer is not None and self._summarizer.available()
 
     def __len__(self) -> int:
         return len(self._store)
@@ -77,7 +91,41 @@ class BuildService:
         stats = getattr(source, "stats", None)
         if stats is not None:
             job.record_source_stats(stats.as_dict())
+
+        if request.summarize:
+            self._summarize(result, progress)
         return result
+
+    def _summarize(self, result, progress: Progress) -> None:
+        """Attach one sentence per hop, if this deployment can write them.
+
+        Runs after the forest is complete and never raises: the trees are the
+        product and a summary is a commentary on them, so a summariser that is
+        missing, unconfigured or unreachable costs the caller a paragraph, not
+        a build. Whatever went wrong is reported in the progress log, which is
+        where the user is already looking.
+        """
+        if self._summarizer is None or not self._summarizer.available():
+            progress("summaries: not configured on this server, skipping")
+            return
+
+        hops = plan_hops(result)
+        if not hops:
+            return
+
+        progress(f"summarising {len(hops)} hop(s)...")
+        summary = self._summarizer.summarize(hops)
+        result.summaries = summary.sentences
+
+        if summary.error:
+            progress(f"summaries: {summary.error}")
+        if summary.truncated:
+            progress(f"summaries: {summary.truncated} hop(s) past the cap were skipped")
+        logger.info(
+            "summarised %d of %d hop(s)", len(summary.sentences), len(hops),
+            extra={"event": "build.summarised", "hops": len(hops),
+                   "written": len(summary.sentences)},
+        )
 
     def job(self, job_id: str) -> Job:
         found = self._store.get(job_id)

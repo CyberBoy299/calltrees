@@ -26,6 +26,7 @@ from .api.routes import builds, health, providers
 from .api.security import ApiKeyMiddleware
 from .builds import BuildResolver, BuildService, ResultRenderer
 from .jobs import JobExecutor, JobStore
+from .llm import HopSummarizer, load_llm_config_or_disable
 from .registry import CatalogLoader
 from .settings import Settings, get_settings
 
@@ -42,6 +43,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Load the registry at startup so a malformed file fails fast and
         # loudly, rather than on the first build request.
         catalog = CatalogLoader().load(settings.registry_path)
+        # Deliberately NOT the registry's rule. A broken providers.json is
+        # fatal because the service cannot work without it; a broken llm.json
+        # only costs the experimental summaries, so it is logged and the
+        # feature switches itself off rather than taking the service down.
+        llm = load_llm_config_or_disable(settings.llm_config_path)
         store = JobStore(max_jobs=settings.max_jobs, ttl_seconds=settings.job_ttl_seconds)
         executor = JobExecutor(max_workers=settings.max_workers)
 
@@ -52,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store=store,
             executor=executor,
             renderer=ResultRenderer(),
+            summarizer=HopSummarizer(llm),
         )
         try:
             yield

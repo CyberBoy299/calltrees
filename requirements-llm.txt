@@ -1,0 +1,8 @@
+# Optional: the experimental per-hop layer summaries (see config/llm.example.json).
+#
+# Kept out of requirements.txt on purpose. The engine imports only the standard
+# library and the service needs nothing beyond requirements.txt to build trees;
+# this is the one feature with an outside dependency, and a deployment that
+# does not want it should not have to carry it. Without this installed the
+# feature reports itself unavailable and the UI hides it -- nothing breaks.
+anthropic>=0.69
