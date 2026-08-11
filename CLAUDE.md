@@ -23,6 +23,7 @@ node --check src/calltrees/render/assets/viewer.js   # syntax-check the viewer
 
 # Backend -- the one entry point (config via CALLTREES_* env vars)
 cp config/providers.example.json config/providers.json   # then edit
+cp config/scoring.example.json   config/scoring.json     # optional: tree scores
 python src/main.py                        # UI + API on :8000, /docs for API docs
 CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
@@ -101,6 +102,55 @@ Config lives in `config/llm.json` rather than `CALLTREES_*` because the model, e
 
 **A broken `llm.json` disables the feature; it does not stop the service** — the one place this deliberately parts company with the registry, which *is* fatal on a bad file because nothing works without providers. `LlmConfigLoader.load()` still raises so callers can validate deliberately; `load_llm_config_or_disable()` is what `app.py` uses, and it logs the reason at ERROR. Anything that can only stop an optional feature must only stop that feature.
 
+### Tree scores (off by default)
+
+An external service scores **calls**; the forest is ranked and coloured by
+**trees**. Split exactly like the summaries: `engine/scores.py` is pure
+(`plan_scoring` → the distinct call ids, `apply_scores` → the fold, stdlib
+only) and `scoring/` is a service package holding `ScoringConfig` and an HTTP
+client. The engine never imports `scoring/`. No new dependency: it speaks JSON
+over `urllib` like the CDR sources, so it has one switch fewer than summaries
+(there is no optional SDK to be missing).
+
+Two facts about the data drive the design, and both are in `apply_scores`:
+
+- **A call id is not a position.** Seeds are analysed independently (see
+  `Forest`), so one call legitimately sits under two of them. A score arriving
+  for that id is fanned out to *every* tree the call occupies, not the first
+  one found. This is also why batches ignore tree boundaries entirely — the
+  service knows nothing of trees, so asking once per distinct id is both
+  cheaper and the only shape that keeps a shared call one question.
+- **The service answers about ids, not about our request.** Ids we never asked
+  about are dropped (`unknown_ids`) rather than trusted — a stray score would
+  silently move a tree's number — and ids we asked about that never came back
+  leave their calls unscored (`missing_ids`). Nothing depends on response
+  *order*, so shuffled, deduplicated or short answers all behave the same.
+
+**Unscored is not zero.** `TreeScore.score is None` means the service answered
+nothing for that tree; it sorts after every scored tree and renders in neutral
+grey, never at the cold end of the gradient. `scored_calls`/`total_calls` ride
+along so a view can say "from 3 of 40" — a score folded from a twelfth of a
+tree should be read as one.
+
+`aggregate` is config (`max` default, `mean`, `sum`). The gradient's ends are
+the **configured** `scale`, never the build's own range: a colour meaning
+"worst in this build" would mean something else in the next one. Scores outside
+it clamp.
+
+In the viewer: `t.__index` is the tree's build position (what the caption
+prints and what the score is filed under, 1-based — `tree_key`), `t.__score` is
+its `TreeScore`, and `orderedTrees(f)` is the one place ordering is decided.
+Sorting changes the order trees are *read* in, never what they are *called*, so
+"tree 3" is the same tree in every view and in the JSON. All four views use it,
+so switching tabs cannot reshuffle the page. `t.__key` is a *different* key
+(0-based, internal to highlighting) — do not confuse the two.
+
+Config is `config/scoring.json` (gitignored, `${ENV_VAR}`, example committed),
+and the request/response **key names are configuration** for the same reason
+`providers.json` pairs each CDR service with its own `FieldMap`. Any key
+starting with `_comment` is stripped at every depth, so the example can explain
+itself. A broken file disables the feature and never stops the service.
+
 ### Language and direction
 
 English and Hebrew, and **direction is a property of the language, not a second setting** — nothing can select Hebrew and get an LTR page. Three tables, no fourth: `render/html.py:LANGUAGES` (code → dir + default title), `render/assets/viewer.js:STRINGS` (the page's own labels), `frontend/src/i18n.jsx` (the app shell, plus `api/schemas/builds.py:LangName` so the API accepts the code). The frontend's choice travels to the backend as `/result?format=html&lang=`, so switching language re-fetches the page rather than restyling it — one renderer, in every language.
@@ -136,5 +186,14 @@ Depth-first against a rate-limited service is pathological (requests scale with 
 - ruff line-length 96 (E501 ignored); rule set `E,F,W,I,N,UP,B,C4,SIM,RET`. mypy strict.
 - Parameter names in the domain are spelled out (`time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`) — match the existing spelling everywhere: API, config, UI.
 - `max_layers` counts expansion **steps**, not tiers: `--max-layers 4` yields five tiers.
+- **Direction is a provider contract, not just a flag.** An up-tree asks for the
+  calls a number *received* (`Lookup.TO` → `role_values[0]`, default
+  `"receiver"`); a down-tree asks for the ones it *placed*. `_store` files each
+  returned row under the party the lookup asked about and discards the rest, so
+  a provider whose `role` vocabulary is reversed returns data, has all of it
+  dropped, and yields an empty forest. **When one direction always returns
+  nothing and the other works, check `role_key`/`role_values` before anything
+  else** — `SourceStats.records_wrong_side` counts exactly that case and the
+  build progress names it when a fetch yields nothing usable.
 - Timestamps without a zone are read as UTC. National and international number forms are **not** reconciled (`05551234` ≠ `+97255551234`); convert to E.164 before loading if data mixes them.
 - The test fixture is a planted cascade plus four decoys, **each rejected for a different reason** — keep that property when editing fixtures, or filter bugs become indistinguishable from linking bugs.

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 
 from calltrees import build_trees
+from calltrees.engine.scores import apply_scores, plan_scoring
 from calltrees.engine.summary import plan_hops
 from calltrees.render import DEFAULT_LANGUAGE
 
@@ -18,6 +19,7 @@ from ..api.schemas import BuildRequest
 from ..exceptions import JobNotFoundError, ResultNotReadyError
 from ..jobs import Job, JobExecutor, JobStatus, JobStore
 from ..llm import HopSummarizer
+from ..scoring import CallScorer
 from .renderer import RenderedResult, ResultRenderer
 from .resolver import BuildResolver
 from .strategies import Progress, SourceStrategy
@@ -35,6 +37,7 @@ class BuildService:
         executor: JobExecutor,
         renderer: ResultRenderer,
         summarizer: HopSummarizer | None = None,
+        scorer: CallScorer | None = None,
     ):
         self._resolver = resolver
         self._store = store
@@ -43,6 +46,17 @@ class BuildService:
         # Optional on purpose: no summariser is a working service, not a
         # broken one, and every existing caller constructs one without it.
         self._summarizer = summarizer
+        # Likewise. A deployment with no scoring service still builds trees;
+        # it just does not colour or rank them.
+        self._scorer = scorer
+
+    def scores_available(self) -> bool:
+        """Whether this deployment can score trees at all.
+
+        Advertised through /api/health so the UI hides the control rather than
+        offering a switch that would quietly do nothing.
+        """
+        return self._scorer is not None and self._scorer.available()
 
     def summaries_available(self) -> bool:
         """Whether this deployment can write hop summaries at all.
@@ -92,9 +106,70 @@ class BuildService:
         if stats is not None:
             job.record_source_stats(stats.as_dict())
 
+        # Scores before summaries: both are commentary on a finished forest and
+        # neither can fail it, but scoring is the one that changes how the
+        # forest is presented (ordering, colour), so it goes first.
+        if request.score:
+            self._score(result, progress)
         if request.summarize:
             self._summarize(result, progress)
         return result
+
+    def _score(self, result, progress: Progress) -> None:
+        """Attach a score to every tree, if this deployment can fetch them.
+
+        Runs after the forest is complete and never raises, for the same reason
+        `_summarize` does not: the trees are the product and a score is a
+        judgement passed on them, so a scoring service that is missing,
+        unconfigured or unreachable costs the caller the colours, not a build.
+
+        The whole forest's call ids go out in one planned batch sequence rather
+        than tree by tree. The service scores calls and knows nothing of trees,
+        so batching across them is both cheaper and the only shape that lets a
+        call appearing under two seeds be asked about once -- `apply_scores`
+        then fans the one answer back to every tree it belongs to.
+        """
+        if self._scorer is None or not self._scorer.available():
+            progress("scores: not configured on this server, skipping")
+            return
+
+        call_ids = plan_scoring(result)
+        if not call_ids:
+            return
+
+        progress(f"scoring {len(call_ids)} call(s)...")
+        fetched = self._scorer.score(call_ids)
+        config = self._scorer.config
+        report = apply_scores(
+            result,
+            fetched.scores,
+            aggregate=config.aggregate,
+            scale_min=config.scale_min,
+            scale_max=config.scale_max,
+            truncated=fetched.truncated,
+            error=fetched.error,
+        )
+        result.scores = report
+
+        if fetched.error:
+            progress(f"scores: {fetched.error}")
+        if fetched.truncated:
+            progress(f"scores: {fetched.truncated} call(s) past the cap were skipped")
+        if report.unknown_ids:
+            progress(
+                f"scores: ignored {report.unknown_ids} score(s) for call(s) that are "
+                f"not in this forest"
+            )
+        progress(
+            f"scored {report.scored_trees} of {len(report.trees)} tree(s) "
+            f"from {len(report.calls)} call score(s)"
+        )
+        logger.info(
+            "scored %d of %d tree(s)", report.scored_trees, len(report.trees),
+            extra={"event": "build.scored", "trees": len(report.trees),
+                   "scored_trees": report.scored_trees,
+                   "calls": len(call_ids), "scored_calls": len(report.calls)},
+        )
 
     def _summarize(self, result, progress: Progress) -> None:
         """Attach one sentence per hop, if this deployment can write them.

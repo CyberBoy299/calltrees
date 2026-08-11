@@ -281,6 +281,53 @@
     text-transform:uppercase; letter-spacing:.04em; }
   .viz-root .tcap b { color:var(--text-secondary); }
 
+  /* -- tree score: the badge, and the rail that carries its colour --
+     The badge is the number; the rail is what makes a column of trees
+     readable as a ranking without reading any of the numbers. Both take
+     their colour inline from scoreColor(), because the scale is continuous
+     and a class per bucket would quantise it. */
+  .viz-root .tscore { display:inline-block; margin-inline-start:8px;
+    padding:1px 7px; border-radius:9px; font-weight:600; font-size:10px;
+    letter-spacing:.02em; font-variant-numeric:tabular-nums;
+    vertical-align:1px; }
+  .viz-root .tcap { border-inline-start:6px solid transparent;
+    padding-inline-start:10px; }
+  /* An unscored tree gets the muted rail, never the cold end of the scale:
+     "nobody judged this" and "judged, and dull" must not look alike. */
+  .viz-root .tcap.unscored { border-inline-start-color:var(--grid); }
+  .viz-root .tscore.unscored { background:transparent; color:var(--muted);
+    border:1px solid var(--grid); font-weight:500; }
+  .viz-root .tcov { color:var(--muted); font-weight:400; }
+  /* The tree's own score, stated once and loudly at the head of the tree --
+     the badge on the caption line is a label, this is the headline. */
+  .viz-root .tscore.big { font-size:13px; padding:3px 11px; border-radius:11px;
+    letter-spacing:.01em; }
+
+  /* -- one call, painted by its score --
+     A rail down the leading edge of every row plus a wash behind it, so a
+     block of hot calls is legible as a block rather than as a column of
+     numbers to be read one at a time. --sc is the solid colour, --sct the
+     same colour at low alpha; both are set per row from scoreColor(). */
+  .viz-root .srail { width:5px; align-self:stretch; border-radius:3px; flex:none;
+    margin-inline-end:7px; background:var(--sc, var(--grid)); }
+  .viz-root .srail.unscored { background:repeating-linear-gradient(
+    45deg, var(--grid), var(--grid) 2px, transparent 2px, transparent 4px); }
+  .viz-root .node.scored { background:linear-gradient(to right,
+    var(--sct), transparent 62%); }
+  .viz-root[dir="rtl"] .node.scored { background:linear-gradient(to left,
+    var(--sct), transparent 62%); }
+  .viz-root .trow.scored { background:linear-gradient(to right,
+    var(--sct), transparent 40%); }
+  .viz-root[dir="rtl"] .trow.scored { background:linear-gradient(to left,
+    var(--sct), transparent 40%); }
+
+  /* -- the legend, once per page: what the colours mean -- */
+  .viz-root .slegend { display:flex; align-items:center; gap:8px;
+    flex-wrap:wrap; font-size:11px; color:var(--muted); margin:2px 0 10px; }
+  .viz-root .sramp { width:132px; height:8px; border-radius:4px; }
+  .viz-root .slegend .lend { font-variant-numeric:tabular-nums; }
+  .viz-root .snote { color:var(--muted); font-size:11px; margin:0 0 8px; }
+
   /* -- lineage: the chain from a call back to the seed -- */
   .viz-root .node.anc, .viz-root .trow.anc, .viz-root tr.anc { background:var(--hit); }
   /* box-shadow has no logical form, so the selected row's edge marker is the
@@ -335,6 +382,16 @@
   .viz-root .graph .ehit { fill:none; stroke:transparent; stroke-width:12px; }
   .viz-root .graph .edge { fill:none; stroke:var(--baseline); stroke-width:1.25px; }
   .viz-root .graph .ehead { fill:var(--baseline); stroke:none; }
+  /* -- routes painted by the score of the call they are --
+     An edge IS a call, so this is the score arriving on the thing it was
+     measured from. Drawn heavier as well as coloured: on a dark canvas a hue
+     change alone reads as a rendering artefact, while a thick hot line reads
+     as a route. --ec is set per edge from scoreColor(); these rules sit BEFORE
+     the .anc/.sel ones on purpose, so selecting a call still overrides its
+     score colour -- what you clicked has to stay the loudest thing on screen. */
+  .viz-root .graph .gedge.scored .edge { stroke:var(--ec); stroke-width:3px; }
+  .viz-root .graph .gedge.scored .ehead { fill:var(--ec); }
+  .viz-root .graph .gedge.unscored .edge { stroke-dasharray:4 4; opacity:.75; }
   .viz-root .graph .gedge.anc .edge, .viz-root .graph .gedge.hit .edge {
     stroke:var(--text-primary); stroke-width:2px; }
   .viz-root .graph .gedge.anc .ehead, .viz-root .graph .gedge.hit .ehead { fill:var(--text-primary); }
@@ -505,6 +562,23 @@
       "seed.roots": " · {roots} root call(s)",
 
       "tcap.tree": "tree {index}",
+      "th.score": "score",
+      "score.t.call": "This call scored {score} of {max}.",
+      "score.t.callUnscored": "The scoring service returned no score for this call.",
+      "score.badge": "score {score}",
+      "score.unscored": "unscored",
+      "score.coverage": " (from {scored} of {total})",
+      "score.t.scored": "Score {score} of {max}, taken as the {how} of the " +
+        "{scored} scored call(s) in this tree, out of {total}.",
+      "score.t.unscored": "The scoring service returned no score for any call " +
+        "in this tree. Unscored is not a score of zero: it sorts after every " +
+        "tree that has one.",
+      "score.legend": "Trees ranked by score, highest first",
+      "score.how.max": "highest",
+      "score.how.mean": "mean",
+      "score.how.sum": "sum",
+      "score.partial": "{count} tree(s) came back unscored and sit at the end.",
+      "score.failed": "Scoring did not complete: {reason}",
       "tcap.calls.one": "{count} call",
       "tcap.calls.other": "{count} calls",
       "tcap.roots": "{count} root calls, one episode",
@@ -666,6 +740,22 @@
       "seed.roots": " · {roots} שיחות שורש",
 
       "tcap.tree": "עץ {index}",
+      "th.score": "ציון",
+      "score.t.call": "השיחה הזו קיבלה ציון {score} מתוך {max}.",
+      "score.t.callUnscored": "שירות הדירוג לא החזיר ציון לשיחה הזו.",
+      "score.badge": "ציון {score}",
+      "score.unscored": "ללא ציון",
+      "score.coverage": " (מתוך {scored} מ־{total})",
+      "score.t.scored": "ציון {score} מתוך {max}, שנלקח כ{how} של {scored} " +
+        "השיחות המדורגות בעץ זה, מתוך {total}.",
+      "score.t.unscored": "שירות הדירוג לא החזיר ציון לאף שיחה בעץ זה. היעדר " +
+        "ציון אינו ציון אפס: עץ כזה ממוין אחרי כל עץ שיש לו ציון.",
+      "score.legend": "העצים מדורגים לפי ציון, מהגבוה לנמוך",
+      "score.how.max": "הגבוה ביותר",
+      "score.how.mean": "הממוצע",
+      "score.how.sum": "הסכום",
+      "score.partial": "{count} עצים חזרו ללא ציון ומופיעים בסוף.",
+      "score.failed": "הדירוג לא הושלם: {reason}",
       "tcap.calls.one": "שיחה אחת",
       "tcap.calls.other": "{count} שיחות",
       "tcap.roots": "{count} שיחות שורש, אירוע אחד",
@@ -960,10 +1050,154 @@
     // __tree keys a call to the tree it belongs to. Highlighting a number is a
     // question about one tree ("how did it reach the seed here?"), so it needs
     // to know where a call sits, not only what it is.
+    /* -- tree scores ------------------------------------------------------
+     * An external service scores calls; engine/scores.py folds those into one
+     * number per tree and files it under the tree's 1-based position, which is
+     * the same number the caption prints. Absent unless the build asked for
+     * scores and the deployment has a scoring service, so everything below is
+     * a no-op on a payload that has none -- the ordering does not change and
+     * no colour is drawn. */
+    var SCORES = data.scores || null;
+    var SCORE_BY_KEY = Object.create(null);
+    if (SCORES) {
+      (SCORES.trees || []).forEach(function (s) { SCORE_BY_KEY[s.key] = s; });
+    }
+    var SCALE_MIN = SCORES && SCORES.scale ? SCORES.scale.min : 0;
+    var SCALE_MAX = SCORES && SCORES.scale ? SCORES.scale.max : 100;
+
+    /* The gradient: cold at the bottom of the scale, hot at the top, amber
+     * through the middle so the two ends are not the only distinguishable
+     * points. The ends are the CONFIGURED scale, never this build's own range
+     * -- a colour that meant "worst here" would mean something different in
+     * the next build, and the whole value of colouring by score is that red
+     * means the same thing every time. Out-of-range scores clamp. */
+    var RAMP = [[0x2a, 0x78, 0xd6], [0xe8, 0xc3, 0x3a], [0xc4, 0x34, 0x2b]];
+
+    function scoreFraction(score) {
+      var span = SCALE_MAX - SCALE_MIN;
+      if (!(span > 0)) return 0;
+      return Math.max(0, Math.min(1, (score - SCALE_MIN) / span));
+    }
+
+    function scoreColor(score) {
+      var t = scoreFraction(score) * (RAMP.length - 1);
+      var i = Math.min(Math.floor(t), RAMP.length - 2), k = t - i;
+      var a = RAMP[i], b = RAMP[i + 1], rgb = [0, 0, 0];
+      for (var c = 0; c < 3; c++) rgb[c] = Math.round(a[c] + (b[c] - a[c]) * k);
+      // Perceived luminance picks the text colour: amber in the middle of the
+      // ramp is far too light to carry white text.
+      var lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+      return {
+        bg: "rgb(" + rgb.join(",") + ")",
+        fg: lum > 0.6 ? "#141414" : "#ffffff",
+        // The same colour at low alpha, for washes behind text. Alpha rather
+        // than a lightened mix, so it sits correctly on both themes.
+        tint: function (a) { return "rgba(" + rgb.join(",") + "," + a + ")"; }
+      };
+    }
+
+    /* What the service said about one call. null means it said nothing, which
+     * is not zero -- see the tree scores. */
+    function callScore(callId) {
+      if (!SCORES) return null;
+      var value = (SCORES.calls || {})[callId];
+      return (value === undefined || value === null) ? null : value;
+    }
+
+    /* A graph edge stands for EVERY call between one ordered pair, so it folds
+     * them the same way a tree folds its calls. Under the default `max` that
+     * means one hot call in a bundle paints the whole route hot, which is the
+     * point: a bundle must not be able to hide the call worth seeing. */
+    function foldScores(values) {
+      if (!values.length) return null;
+      var how = SCORES && SCORES.aggregate;
+      var total = 0, i;
+      if (how === "mean" || how === "sum") {
+        for (i = 0; i < values.length; i++) total += values[i];
+        return how === "mean" ? total / values.length : total;
+      }
+      return Math.max.apply(null, values);
+    }
+
+    function bundleScore(calls) {
+      var found = [];
+      for (var i = 0; i < calls.length; i++) {
+        var value = callScore(calls[i].call_id);
+        if (value !== null) found.push(value);
+      }
+      return foldScores(found);
+    }
+
+    /* Paint one row (an indented-view node, or a timeline row) by its call's
+     * score. No-op without scores, so an unscored build renders exactly the
+     * row it always did. Custom properties rather than inline background, so
+     * the .anc/.sel highlight rules can still override by cascade -- what the
+     * reader clicked has to stay louder than what the service thought. */
+    function paintByScore(el, callId) {
+      if (!SCORES) return null;
+      var value = callScore(callId);
+      if (value === null) {
+        el.classList.add("unscored");
+        return null;
+      }
+      var paint = scoreColor(value);
+      el.classList.add("scored");
+      el.style.setProperty("--sc", paint.bg);
+      el.style.setProperty("--sct", paint.tint(0.30));
+      return paint;
+    }
+
+    /* The leading-edge rail markup for a row. Empty without scores. */
+    function railHtml(callId) {
+      if (!SCORES) return "";
+      var value = callScore(callId);
+      if (value === null) {
+        return '<span class="srail unscored" title="' +
+          esc(T("score.t.callUnscored")) + '"></span>';
+      }
+      var paint = scoreColor(value);
+      return '<span class="srail" style="--sc:' + paint.bg + '" title="' +
+        esc(T("score.t.call", { score: Math.round(value * 10) / 10,
+                                max: SCALE_MAX })) + '"></span>';
+    }
+
+    function rampCss() {
+      var stops = RAMP.map(function (c, i) {
+        return "rgb(" + c.join(",") + ") " + (i / (RAMP.length - 1)) * 100 + "%";
+      });
+      // The ramp runs low -> high in the READING direction, so the end labelled
+      // with the minimum is the one the eye starts at in either language.
+      return "linear-gradient(to " + (RTL ? "left" : "right") + ", " +
+        stops.join(", ") + ")";
+    }
+
+    /* Trees in display order, each still carrying the index it was built with.
+     * Sorting changes the order trees are READ in; it never changes what they
+     * are called, so "tree 3" is the same tree in every view and in the JSON.
+     * Unscored trees keep their build order and sit after every scored one --
+     * they were not judged and found dull, they were not judged. */
+    function orderedTrees(f) {
+      var list = f.trees.slice();
+      if (!SCORES) return list;
+      return list.sort(function (a, b) {
+        var x = a.__score, y = b.__score;
+        var xs = x && x.score !== null && x.score !== undefined;
+        var ys = y && y.score !== null && y.score !== undefined;
+        if (!xs && !ys) return a.__index - b.__index;
+        if (!xs) return 1;
+        if (!ys) return -1;
+        return y.score - x.score || a.__index - b.__index;
+      });
+    }
+
     var flat = [], parentOf = Object.create(null), byId = Object.create(null);
     data.forests.forEach(function (f, fi) {
       f.trees.forEach(function (t, ti) {
         t.__key = fi + ":" + ti;
+        // The position the caption prints and the score is filed under. Kept
+        // on the tree so sorting cannot separate a tree from its own number.
+        t.__index = ti + 1;
+        t.__score = SCORE_BY_KEY[fi + ":" + (ti + 1)] || null;
         t.roots.forEach(function (r) {
           (function walk(n, parent) {
             n.__vid = flat.length;
@@ -1522,6 +1756,11 @@
         '<div class="seed-s">' +
         esc(T("seed.summary", { trees: f.trees.length, calls: count })) +
         (roots > f.trees.length ? esc(T("seed.roots", { roots: roots })) : "") + "</div>";
+      // Once, above the first seed: the key to the colours below it.
+      if (data.forests.indexOf(f) === 0) {
+        var legend = scoreLegend();
+        if (legend) wrap.appendChild(legend);
+      }
       var summary = summaryBlock(data.forests.indexOf(f));
       if (summary) wrap.appendChild(summary);
       wrap.appendChild(body);
@@ -1530,7 +1769,7 @@
 
     /* One tree's caption: what it is made of, so a tree holding several roots
      * reads as the single episode it is rather than as a run-on list. */
-    function treeCaption(t, index) {
+    function treeCaption(t) {
       var el = document.createElement("div");
       el.className = "tcap";
       var bits = [plural("tcap.calls", t.calls)];
@@ -1538,11 +1777,82 @@
       bits.push(plural("tcap.tiers", t.layers + 1));
       bits.push(T("tcap.width", { count: t.width }));
       if (t.cross_links) bits.push(plural("tcap.crossLinks", t.cross_links));
-      el.innerHTML = "<b>" + esc(T("tcap.tree", { index: index })) + "</b> · " +
-        esc(bits.join(" · "));
+      el.innerHTML = "<b>" + esc(T("tcap.tree", { index: t.__index })) + "</b> · " +
+        esc(bits.join(" · ")) + scoreBadge(t);
       el.title = t.root_count > 1
         ? T("tcap.t.many", { count: t.root_count })
         : T("tcap.t.one");
+      if (SCORES) {
+        var s = t.__score;
+        var scored = s && s.score !== null && s.score !== undefined;
+        // The rail carries the colour the badge does, so a column of captions
+        // reads as a ranking at a glance without reading any of the numbers.
+        if (scored) el.style.borderInlineStartColor = scoreColor(s.score).bg;
+        else el.classList.add("unscored");
+      }
+      return el;
+    }
+
+    /* Spelled out one branch per aggregate, rather than building the key by
+     * concatenation, so all three appear as literals and stay covered by the
+     * guard that fails the build on a key present in one language and missing
+     * from the other. A computed key is invisible to that guard -- and to the
+     * guard's own regex, which reads this file as text, comments included --
+     * so a half-translation would ship in silence. */
+    function aggregateWord() {
+      var how = SCORES && SCORES.aggregate;
+      if (how === "mean") return T("score.how.mean");
+      if (how === "sum") return T("score.how.sum");
+      return T("score.how.max");
+    }
+
+    /* The score, as a pill. Empty string when this build has no scores at all,
+     * so a caption on an unscored build is byte-for-byte what it always was. */
+    function scoreBadge(t) {
+      if (!SCORES) return "";
+      var s = t.__score;
+      if (!s || s.score === null || s.score === undefined) {
+        return '<span class="tscore unscored" title="' +
+          esc(T("score.t.unscored")) + '">' + esc(T("score.unscored")) + "</span>";
+      }
+      var shown = Math.round(s.score * 10) / 10;
+      var paint = scoreColor(s.score);
+      // Coverage is shown whenever the service scored only part of the tree:
+      // a number folded from 3 of 40 calls deserves to be read as one.
+      var partial = s.scored_calls < s.total_calls
+        ? T("score.coverage", { scored: s.scored_calls, total: s.total_calls })
+        : "";
+      return '<span class="tscore big" style="background:' + paint.bg +
+        ";color:" + paint.fg + '" title="' + esc(T("score.t.scored", {
+          score: shown, max: SCALE_MAX, scored: s.scored_calls,
+          total: s.total_calls, how: aggregateWord()
+        })) + '">' + esc(T("score.badge", { score: shown })) +
+        '<span class="tcov">' + esc(partial) + "</span></span>";
+    }
+
+    /* Said once per page, above the first seed: what the colours mean, which
+     * end is which, and anything the scoring run failed to do. A gradient with
+     * no key is decoration. */
+    function scoreLegend() {
+      if (!SCORES) return null;
+      var el = document.createElement("div");
+      var unscored = (SCORES.trees || []).filter(function (s) {
+        return s.score === null || s.score === undefined;
+      }).length;
+      var notes = "";
+      if (SCORES.error) {
+        notes += '<div class="snote">' +
+          esc(T("score.failed", { reason: SCORES.error })) + "</div>";
+      }
+      if (unscored) {
+        notes += '<div class="snote">' +
+          esc(T("score.partial", { count: unscored })) + "</div>";
+      }
+      el.innerHTML =
+        '<div class="slegend"><span>' + esc(T("score.legend")) + "</span>" +
+        '<span class="lend">' + esc(String(SCALE_MIN)) + "</span>" +
+        '<span class="sramp" style="background:' + rampCss() + '"></span>' +
+        '<span class="lend">' + esc(String(SCALE_MAX)) + "</span></div>" + notes;
       return el;
     }
 
@@ -1585,8 +1895,10 @@
       var opens = kids || extra;   // a node with only extra links still unfolds
       var parent = parentOf[n.__vid];
       var gap = parent ? gapOf(parent, n, down) : null;
+      paintByScore(row, n.call_id);
       row.innerHTML =
         '<button class="tw' + (opens ? "" : " leaf") + '" aria-expanded="true">' + (opens ? "−" : "") + "</button>" +
+        railHtml(n.call_id) +
         '<span class="sw ' + layClass(n.layer) + '"></span>' +
         // The row is an inline-flex, so in RTL the caller sits on the right and
         // the arrow between them has to point the other way to still mean
@@ -1638,8 +1950,8 @@
         if (!f.trees.length) {
           box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
         } else {
-          f.trees.forEach(function (t, i) {
-            box.appendChild(treeCaption(t, i + 1));
+          orderedTrees(f).forEach(function (t) {
+            box.appendChild(treeCaption(t));
             var ul = document.createElement("ul");
             t.roots.forEach(function (r) { ul.appendChild(treeLi(r)); });
             box.appendChild(ul);
@@ -1667,6 +1979,24 @@
       var el = document.createElementNS(SVGNS, name);
       for (var k in attrs) el.setAttribute(k, attrs[k]);
       return el;
+    }
+
+    /* " · score 90" appended to an SVG caption, painted with the tree's own
+     * gradient colour. No-op on a build without scores, so an unscored page
+     * draws exactly the caption it always drew. */
+    function appendScoreTspan(textEl, tree) {
+      if (!SCORES) return;
+      var s = tree.__score;
+      var scored = s && s.score !== null && s.score !== undefined;
+      var span = svgEl("tspan", {
+        // Unscored takes the muted fill, never the cold end of the ramp.
+        fill: scored ? scoreColor(s.score).bg : "var(--muted)",
+        "font-weight": scored ? 700 : 500
+      });
+      span.textContent = "  ·  " + (scored
+        ? T("score.badge", { score: Math.round(s.score * 10) / 10 })
+        : T("score.unscored"));
+      textEl.appendChild(span);
     }
 
     /* The graph is a canvas, not a picture: numbers can be moved, the empty
@@ -1802,7 +2132,10 @@
         // Stack the tree subgraphs vertically; each gets a caption strip above
         // it (how long that tree lasted) and a divider from the previous one.
         var CAP = 20, TGAP = 22;
-        var built = f.trees.map(buildTree);
+        // Ranked, so the graph stacks its trees in the same order the indented
+        // view lists them -- switching tabs must not reshuffle the page.
+        var ranked = orderedTrees(f);
+        var built = ranked.map(buildTree);
         var maxDepth = 0, yCursor = PAD;
         built.forEach(function (b) {
           if (b.maxDepth > maxDepth) maxDepth = b.maxDepth;
@@ -1823,7 +2156,7 @@
         });
 
         built.forEach(function (b, ti) {
-          var treeKey = f.trees[ti].__key;
+          var treeKey = ranked[ti].__key;
 
           // The grid is where a number STARTS. bx/by is that; dx/dy is wherever
           // the reader has dragged it since, remembered per number per tree so
@@ -1862,11 +2195,19 @@
             "text-anchor": anchorFor(RTL),
             direction: RTL ? "rtl" : "ltr"
           });
-          var roots = f.trees[ti].root_count;
+          var roots = ranked[ti].root_count;
           cap.textContent = T("graph.cap", {
-            index: ti + 1, day: day(b.t0), time: clock(b.t0).slice(0, 5),
+            index: ranked[ti].__index, day: day(b.t0),
+            time: clock(b.t0).slice(0, 5),
             span: dur(b.t1 - b.t0), calls: b.calls
           }) + (roots > 1 ? T("graph.capRoots", { roots: roots }) : "");
+          // The score rides on the caption in its own colour. The graph is the
+          // default tab, so without this the ranking is visible in the ORDER
+          // but nowhere in the picture -- and a reader who has not noticed the
+          // order has nothing to read. A tspan because SVG text takes no
+          // child element that can carry its own fill, and repainting the
+          // whole caption would drown the rest of it.
+          appendScoreTspan(cap, ranked[ti]);
           var capTitle = svgEl("title");
           capTitle.textContent = T("graph.cap.t", {
             from: day(b.t0) + " " + clock(b.t0),
@@ -1898,6 +2239,17 @@
               "data-vids": bd.calls.map(function (c) { return c.__vid; }).join(","),
               "data-text": bd.calls.map(textKey).join(" ")
             });
+            // The route itself, in the colour of what it scored. A bundle
+            // folds its calls the way a tree folds its own.
+            if (SCORES) {
+              var edgeScore = bundleScore(bd.calls);
+              if (edgeScore === null) {
+                g.classList.add("unscored");
+              } else {
+                g.classList.add("scored");
+                g.style.setProperty("--ec", scoreColor(edgeScore).bg);
+              }
+            }
             var hit = svgEl("path", { "class": "ehit" });   // fat invisible hit target
             var line = svgEl("path", { "class": "edge" });
             var head = svgEl("path", { "class": "ehead" });
@@ -2056,7 +2408,7 @@
           grid.appendChild(gl);
         }
         rows.appendChild(grid);
-        f.trees.forEach(function (t) {
+        orderedTrees(f).forEach(function (t) {
           treeNodes(t).forEach(function (n) {
             var row = document.createElement("div");
             row.className = "trow";
@@ -2071,6 +2423,10 @@
             track.className = "track";
             var bar = document.createElement("div");
             bar.className = "tbar " + layClass(n.layer);
+            // The bar IS the call, so where there is a score it takes it. The
+            // layer class stays on for the unscored case and as the fallback.
+            var rowPaint = paintByScore(row, n.call_id);
+            if (rowPaint) bar.style.background = rowPaint.bg;
             bar.style[edge] = ((n.start - t0) / span) * 100 + "%";
             bar.style.width = Math.max(((n.end - n.start) / span) * 100, 0.4) + "%";
             track.appendChild(bar);
@@ -2093,6 +2449,20 @@
         : '<span class="num">' + numberHtml(number) + "</span>";
     }
 
+    /* The call's OWN score, which is what the service actually returned -- the
+     * tree numbers above are folded from these. Rows the service had no
+     * opinion about show a dash rather than a zero. The column only exists on
+     * a build that has scores, so the table is unchanged without them. */
+    function callScoreCell(n) {
+      if (!SCORES) return "";
+      var value = (SCORES.calls || {})[n.call_id];
+      if (value === undefined || value === null) return '<td class="n">—</td>';
+      var paint = scoreColor(value);
+      return '<td class="n"><span class="tscore" style="background:' + paint.bg +
+        ";color:" + paint.fg + '">' + esc(String(Math.round(value * 10) / 10)) +
+        "</span></td>";
+    }
+
     function renderTable() {
       var rows = flat.map(function (n) {
         var parent = parentOf[n.__vid];
@@ -2109,7 +2479,8 @@
           '<td class="n">' + (n.repeat_count > 1
             ? '<span class="rep">×' + n.repeat_index + "/" + n.repeat_count + "</span>"
             : "—") + "</td>" +
-          '<td class="n"><bdi dir="ltr">' + esc(n.call_id) + "</bdi></td></tr>";
+          '<td class="n"><bdi dir="ltr">' + esc(n.call_id) + "</bdi></td>" +
+          callScoreCell(n) + "</tr>";
       }).join("");
       panel.innerHTML = "<table><thead><tr>" +
         "<th>" + esc(T("th.layer")) + "</th>" +
@@ -2121,6 +2492,7 @@
         '<th title="' + esc(T("th.gap.t")) + '">' + esc(T("th.gap")) + "</th>" +
         '<th title="' + esc(T("th.repeat.t")) + '">' + esc(T("th.repeat")) + "</th>" +
         "<th>" + esc(T("th.callId")) + "</th>" +
+        (SCORES ? "<th>" + esc(T("th.score")) + "</th>" : "") +
         "</tr></thead><tbody>" + rows + "</tbody></table>";
       panel.querySelectorAll("tbody tr").forEach(function (tr) {
         var n = flat[Number(tr.dataset.vid)];
@@ -2181,8 +2553,26 @@
       return document.fullscreenElement || document.webkitFullscreenElement || null;
     }
 
+    /* The tooltip lives on <body>, which is the wrong place in either big mode
+     * and for two different reasons: native fullscreen paints ONLY the
+     * fullscreen element's subtree, so a sibling tooltip is never drawn, and
+     * the overlay fallback sits at z-index 100 against the tooltip's 50, so it
+     * covers it. Both end the same way -- you hover a call in big mode and
+     * nothing appears. Parenting it into `root` while big fixes both at once:
+     * inside the fullscreen subtree, and inside the overlay's stacking
+     * context rather than under it. `position:fixed` still measures against
+     * the viewport because nothing on the way up sets a transform, filter or
+     * perspective, which are the only things that would make it measure
+     * against an ancestor instead. */
+    function homeTip(on) {
+      var host = on ? root : document.body;
+      if (tipEl.parentNode !== host) host.appendChild(tipEl);
+    }
+
     function setBig(on, native) {
       big = on;
+      homeTip(on);
+      hideTip();          // a tip mid-fade would otherwise reappear detached
       root.classList.toggle("big", on);
       root.classList.toggle("overlay", on && !native);  // fullscreen already fills
       var b = $(".x-big");

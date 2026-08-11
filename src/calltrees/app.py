@@ -28,6 +28,7 @@ from .builds import BuildResolver, BuildService, ResultRenderer
 from .jobs import JobExecutor, JobStore
 from .llm import HopSummarizer, load_llm_config_or_disable
 from .registry import CatalogLoader
+from .scoring import CallScorer, load_scoring_config_or_disable
 from .settings import Settings, get_settings
 
 __all__ = ["create_app", "app"]
@@ -48,6 +49,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # only costs the experimental summaries, so it is logged and the
         # feature switches itself off rather than taking the service down.
         llm = load_llm_config_or_disable(settings.llm_config_path)
+        # Same rule again: a broken scoring.json costs the scores, not the
+        # service. Anything that can only stop an optional feature must only
+        # stop that feature.
+        scoring = load_scoring_config_or_disable(settings.scoring_config_path)
         store = JobStore(max_jobs=settings.max_jobs, ttl_seconds=settings.job_ttl_seconds)
         executor = JobExecutor(max_workers=settings.max_workers)
 
@@ -59,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             executor=executor,
             renderer=ResultRenderer(),
             summarizer=HopSummarizer(llm),
+            scorer=CallScorer(scoring),
         )
         try:
             yield

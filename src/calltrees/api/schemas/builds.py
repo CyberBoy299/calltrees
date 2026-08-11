@@ -147,6 +147,14 @@ class BuildRequest(BaseModel):
                     "ignored when the server has no LLM configured. A summary that "
                     "fails never fails the build.",
     )
+    score: bool = Field(
+        False,
+        description="Ask the configured scoring service for a score per call and "
+                    "fold one score per tree, which the HTML view then ranks and "
+                    "colours by. Off by default; ignored when the server has no "
+                    "scoring service configured. Scoring that fails never fails "
+                    "the build.",
+    )
     fields: FieldMapModel | None = Field(
         None, description="Field-mapping overrides applied on top of the service's own"
     )

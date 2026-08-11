@@ -44,6 +44,45 @@ class TestNormalisation(unittest.TestCase):
     def test_none_is_empty(self):
         self.assertEqual(normalize_number(None), "")
 
+    def test_the_fast_path_agrees_with_the_slow_one(self):
+        """Already-normalised numbers skip the per-character scan, because this
+        runs twice per record over a whole fetch. The shortcut has to return
+        exactly what the scan would have, or two spellings of one number stop
+        comparing equal and a tree quietly splits in two."""
+        def slow(raw):
+            if raw is None:
+                return ""
+            text = str(raw).strip()
+            digits = "".join(ch for ch in text if ch.isdigit())
+            return "+" + digits if text.startswith("+") else digits
+
+        for value in ("+15550100002", "15550100002", "+1 (555) 010-0002",
+                      "0555-1234", " +972 55 555 1234 ", "+", "", "abc",
+                      "+abc", "12ab34", None, 15550100002, "++15550100002"):
+            self.assertEqual(normalize_number(value), slow(value), repr(value))
+
+
+class TestFieldMapCaching(unittest.TestCase):
+    """required() is asked for once per record, so it is computed once per
+    FieldMap instead. It still has to normalise, and stay immutable."""
+
+    def test_required_is_normalised_to_tuples(self):
+        fields = FieldMap(caller=["calling_party", "a_number"])
+        self.assertEqual(
+            fields.required()[0], ("calling_party", "a_number"))
+        self.assertTrue(all(isinstance(spec, tuple) for spec in fields.required()))
+
+    def test_required_is_the_same_object_every_call(self):
+        fields = FieldMap()
+        self.assertIs(fields.required(), fields.required())
+
+    def test_a_single_key_still_becomes_a_one_tuple(self):
+        self.assertEqual(FieldMap(caller="a_number").required()[0], ("a_number",))
+
+    def test_two_field_maps_do_not_share_a_cache(self):
+        self.assertNotEqual(
+            FieldMap(caller="a").required(), FieldMap(caller="b").required())
+
 
 class TestParseRecord(unittest.TestCase):
     def good(self, **overrides):

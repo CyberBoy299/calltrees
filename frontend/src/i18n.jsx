@@ -55,8 +55,12 @@ const STRINGS = {
     'params.exclude': 'Exclude numbers',
     'params.excludePlaceholder': 'numbers to filter out (optional)',
     'params.excludeHint': 'Deny-list: these never enter or expand a tree.',
-    'params.window': 'Window (s)',
-    'params.windowHint': 'Max gap between chained calls. Independent of the range above.',
+    'params.score': 'Score trees',
+    'params.scoreHint':
+      'Ask the scoring service for a score per call, then rank and colour the ' +
+      'trees by it. Scoring that fails never fails the build.',
+    'params.window': 'Window (min)',
+    'params.windowHint': 'Max gap between chained calls, in minutes. Independent of the range above.',
     'params.maxLayers': 'Max layers',
     'params.maxLayersHint': 'Steps, not tiers: {tiers} tiers.',
     'params.minCall': 'Min call length (s)',
@@ -146,8 +150,12 @@ const STRINGS = {
     'params.exclude': 'מספרים להחרגה',
     'params.excludePlaceholder': 'מספרים לסינון (אופציונלי)',
     'params.excludeHint': 'רשימת חסימה: מספרים אלה לעולם לא ייכנסו לעץ ולא יורחבו.',
-    'params.window': 'חלון (שנ׳)',
-    'params.windowHint': 'הפער המרבי בין שיחות בשרשרת. בלתי תלוי בטווח שלמעלה.',
+    'params.score': 'דירוג עצים',
+    'params.scoreHint':
+      'בקשת ציון לכל שיחה משירות הדירוג, ולאחר מכן מיון וצביעה של העצים לפיו. ' +
+      'כישלון בדירוג לעולם אינו מכשיל את הבנייה.',
+    'params.window': 'חלון (דק׳)',
+    'params.windowHint': 'הפער המרבי בין שיחות בשרשרת, בדקות. בלתי תלוי בטווח שלמעלה.',
     'params.maxLayers': 'מקסימום שכבות',
     'params.maxLayersHint': 'צעדים, לא מפלסים: {tiers} מפלסים.',
     'params.minCall': 'אורך שיחה מזערי (שנ׳)',

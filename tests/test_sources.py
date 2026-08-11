@@ -171,6 +171,44 @@ class TestRemoteSource(unittest.TestCase):
         self.assertEqual(set(found), {"2"})
         self.assertEqual([c.call_id for c in found["2"]], ["a"])
 
+    def test_wrong_side_rows_are_counted_not_just_dropped(self):
+        # The provider answered about the number we asked for, but gave us the
+        # calls it PLACED when an up-tree needs the ones it RECEIVED. Every row
+        # is unusable; the count is what says so.
+        service = FakeService({"2": [record("a", "2", "9"), record("b", "2", "8")]})
+        source = self.make(service)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(found["2"], [])
+        self.assertEqual(source.stats.records_wrong_side, 2)
+
+    def test_wrong_side_with_nothing_usable_is_reported(self):
+        service = FakeService({"2": [record("a", "2", "9")]})
+        said: list[str] = []
+        source = self.make(service, progress=said.append)
+        source.fetch(["2"], Lookup.TO, 0, 1e9)
+        # The message has to name the knob that fixes it, or it is just noise.
+        self.assertTrue(any("role_values" in line for line in said), said)
+
+    def test_wrong_side_is_silent_when_the_lookup_still_worked(self):
+        # A provider that ignores `role` and returns both sides is fine: the
+        # extra rows are surplus, not a fault, and warning about them would
+        # train the reader to ignore the warning that matters.
+        service = FakeService({"2": [record("a", "1", "2"), record("b", "2", "9")]})
+        said: list[str] = []
+        source = self.make(service, progress=said.append)
+        found = source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual([c.call_id for c in found["2"]], ["a"])
+        self.assertEqual(source.stats.records_wrong_side, 1)
+        self.assertFalse(any("role_values" in line for line in said), said)
+
+    def test_unrelated_numbers_are_not_counted_as_wrong_side(self):
+        # Neither party was asked about, so this says nothing about the role
+        # vocabulary -- it is just a service volunteering rows.
+        service = FakeService({"2": [record("a", "1", "2"), record("b", "7", "9")]})
+        source = self.make(service)
+        source.fetch(["2"], Lookup.TO, 0, 1e9)
+        self.assertEqual(source.stats.records_wrong_side, 0)
+
     def test_second_lookup_is_cached(self):
         service = FakeService({"2": [record("a", "1", "2")]})
         source = self.make(service)

@@ -52,6 +52,10 @@ export default function App() {
     // A request-level flag, not an analysis parameter -- it changes what is
     // written about the forest, not which forest gets built.
     if (form.summarize && features.summaries) payload.summarize = true
+    // Likewise: scoring ranks and colours the forest, it does not change which
+    // forest gets built. Gated on the server actually having a scorer, so the
+    // flag is never sent to a deployment that would ignore it.
+    if (form.score && features.scores) payload.score = true
     start(payload)
   }
 
@@ -95,6 +99,7 @@ export default function App() {
             onChange={setForm}
             disabled={running}
             summariesAvailable={features.summaries === true}
+            scoresAvailable={features.scores === true}
           />
           <button type="submit" className="run" disabled={!canRun}>
             {running ? t('app.running') : t('app.run')}

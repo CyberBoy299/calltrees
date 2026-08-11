@@ -68,8 +68,18 @@ def normalize_number(raw: Any) -> str:
     if raw is None:
         return ""
     text = str(raw).strip()
-    digits = "".join(ch for ch in text if ch.isdigit())
-    return "+" + digits if text.startswith("+") else digits
+    # Fast path: the overwhelming majority of rows already arrive as bare
+    # digits or E.164, and this runs twice per record over a whole fetch. One
+    # isdigit() on the string beats a genexpr over its characters, which was
+    # the second-largest cost in parsing a large result.
+    if text.startswith("+"):
+        body = text[1:]
+        return text if body.isdigit() else "+" + _digits(body)
+    return text if text.isdigit() else _digits(text)
+
+
+def _digits(text: str) -> str:
+    return "".join(ch for ch in text if ch.isdigit())
 
 
 def parse_record(
@@ -81,10 +91,11 @@ def parse_record(
     if not isinstance(record, dict):
         raise RecordError("record is not an object", index=index)
 
-    found = [_lookup(record, names) for names in fields.required()]
+    required = fields.required()
+    found = [_lookup(record, names) for names in required]
     missing = [
         field_label(names)
-        for names, value in zip(fields.required(), found, strict=True)
+        for names, value in zip(required, found, strict=True)
         if value is _MISSING
     ]
     if missing:

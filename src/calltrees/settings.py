@@ -37,6 +37,9 @@ class Settings:
     # Path to the LLM config that drives the experimental layer summaries.
     # A missing file means the feature is off -- see llm/config.py.
     llm_config_path: str = "config/llm.json"
+    # Path to the scoring-service config that drives per-tree scores. A missing
+    # file means the feature is off -- see scoring/config.py.
+    scoring_config_path: str = "config/scoring.json"
     # Built frontend to serve at "/". Ignored when the directory does not
     # exist (dev mode: vite serves the UI itself and proxies /api here).
     frontend_dir: str = "frontend/dist"
@@ -59,6 +62,7 @@ class Settings:
             log_format=_env("LOG_FORMAT", "text"),
             registry_path=_env("REGISTRY", "config/providers.json"),
             llm_config_path=_env("LLM_CONFIG", "config/llm.json"),
+            scoring_config_path=_env("SCORING_CONFIG", "config/scoring.json"),
             frontend_dir=_env("FRONTEND", "frontend/dist"),
             api_key=_env("API_KEY") or None,
             cors_origins=_split(_env("CORS_ORIGINS", "*")) or ["*"],

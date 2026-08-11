@@ -13,6 +13,7 @@ class HealthView(BaseModel):
     providers: int
     jobs: int
     # What this deployment can do beyond the baseline, so a client can hide a
-    # control rather than offer one that would quietly do nothing. Currently
-    # just {"summaries": bool} -- see llm/ for the switches behind it.
+    # control rather than offer one that would quietly do nothing.
+    # {"summaries": bool, "scores": bool} -- see llm/ and scoring/ for the
+    # switches behind each.
     features: dict[str, bool] = {}

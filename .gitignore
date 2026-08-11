@@ -43,6 +43,8 @@ node_modules/
 config/providers.json
 # Likewise the live LLM config: it holds the API key or an internal gateway URL.
 config/llm.json
+# And the scoring service: an internal host and its token.
+config/scoring.json
 
 # --- editors / os ------------------------------------------------------
 .vscode/

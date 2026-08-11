@@ -6,6 +6,54 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **Tree scores, off by default.** A build can ask an external scoring service
+  for a score per call, which is folded into one score per tree; the HTML view
+  then **ranks the trees highest first and colours each one** on a fixed
+  gradient, so the tree worth opening is the one at the top in the hottest
+  colour. Every view agrees on the order — switching tabs never reshuffles the
+  page — and the table gains a per-call score column, the numbers the tree
+  scores are folded from.
+
+  Split like the layer summaries: `engine/scores.py` is pure (plan the ids,
+  fold the answers, stdlib only) and `scoring/` is a service package holding
+  the config and an HTTP client. The engine never imports `scoring/`, and this
+  one brings **no new dependency at all** — it speaks plain JSON over `urllib`,
+  like the CDR sources.
+
+  Two properties of the data shape the whole design. **A call id is not a
+  position**: seeds are analysed independently, so the same call legitimately
+  sits under two of them, and one returned score has to reach every tree it
+  belongs to. **The service answers about call ids, not about our request**: a
+  shared endpoint may answer about ids from someone else's query and may omit
+  ids we asked for. Ids we did not ask about are dropped rather than trusted —
+  a stray score would silently move a tree's number — and both counts are
+  reported in the build's progress. Nothing depends on the order of the
+  response, so a service that returns its results shuffled, deduplicated or
+  short is handled identically.
+
+  **A tree no call of which came back scored is unscored, which is not zero.**
+  It sorts after every scored tree and is drawn in neutral grey rather than at
+  the cold end of the gradient, because "nobody judged this" and "judged, and
+  dull" are different facts. Where the service scored only part of a tree the
+  badge says so (`from 3 of 40`), since a number folded from a twelfth of a
+  tree deserves to be read as one.
+
+  The gradient's ends are the **configured** scale, never the build's own
+  range: a colour meaning "worst in this build" would mean something else in
+  the next one, and the point of colouring by score is that the same colour
+  means the same thing every time.
+
+  Three switches, outermost first: no `config/scoring.json` (or
+  `"enabled": false`) → off for the deployment; `"score": false` on the request
+  (the default) → off for that build; no scores in the result → the views
+  render no colour and change no ordering. `GET /api/health` reports
+  `features.scores` so the UI hides the checkbox rather than offering one that
+  would do nothing. **A failed scoring run never fails a build** — the forest
+  is the product and the score is a judgement on it, so an unreachable endpoint
+  costs the colours, not the trees. Copy `config/scoring.example.json`; the key
+  names of both the request and the response are configuration, the same way
+  `providers.json` pairs each CDR service with its own `FieldMap`.
+
 - **Layer summaries, experimental and off by default.** One short sentence per
   hop of a tree — "John called 3 taxi drivers and his brother" — written by
   Claude from the free-text identification on each party, which is where the
@@ -32,7 +80,81 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   fails never fails the build, because the forest is the product and the
   sentences are commentary on it.
 
+### Fixed
+- **The tooltip works in enlarged mode.** Hovering a call while enlarged showed
+  nothing, in both of the ways the viewer can enlarge and for two unrelated
+  reasons: native fullscreen paints only the fullscreen element's subtree, and
+  the tooltip lived on `<body>` as a sibling of it, so it was never drawn; the
+  overlay fallback sits at `z-index:100` against the tooltip's `50`, so it
+  covered it. `setBig()` now parents the tooltip into the viewer root while
+  enlarged and returns it to `<body>` on the way out, which fixes both at once.
+  `position:fixed` still measures against the viewport, because nothing between
+  sets a transform, filter or perspective.
+
+  Worth knowing for anyone testing this: the element was styled `opacity:1`
+  throughout the bug — it was rendered nowhere, not hidden. An assertion on
+  opacity passes either way, so this is pinned by screenshotting an enlarged
+  hover, not by reading a style.
+
 ### Changed
+- **Routes are painted by score, not just labelled with it.** A graph edge *is*
+  a call, so it is drawn in that call's colour and drawn heavier — on a dark
+  canvas a hue change alone reads as a rendering artefact, while a thick hot
+  line reads as a route. An edge standing for several calls between one pair
+  folds them the same way a tree folds its own, so under the default `max` a
+  single hot call paints the whole route hot rather than being averaged out of
+  sight behind a bundle badge. Unscored routes are dashed rather than coloured.
+
+  The indented view gains a rail down the leading edge of every row plus a wash
+  behind it, and the timeline's bars take the score colour in place of the
+  layer ramp, so a block of hot calls is legible as a block instead of as a
+  column of numbers to be read one at a time. The tree's own score is stated
+  once and loudly at the head of the tree.
+
+  Score colours are set through CSS custom properties rather than inline
+  `stroke`/`background`, so the existing highlight rules still override them:
+  what the reader clicked stays the loudest thing on screen.
+
+- **Parsing a fetch is about 3× faster**, which is most of a build's CPU. With
+  the network taken out, parsing was ~97% of engine time (9.9s for 200k rows,
+  against 0.2ms to build the trees from them), and two constants were being
+  recomputed per row inside it. `FieldMap.required()` re-normalised its four
+  field specs on every call and was called twice per record — eight tuple
+  rebuilds per row of a mapping that cannot change, since `FieldMap` is frozen
+  — so it is now built once in `__post_init__`. `normalize_number` ran a
+  per-character generator over numbers that were already bare digits or E.164,
+  so the already-normalised case now costs one `isdigit()` on the whole string.
+  Measured on 50k rows: 2494ms → 842ms (epoch), 2712ms → 1085ms (ISO); 200k
+  rows: 9.9s → 3.4s. No behaviour change, and the fast path is pinned against
+  the old implementation for every spelling it can be given.
+
+- **The linking window is entered in minutes.** Nobody thinks about the gap
+  between two calls in seconds — "20 minutes" is the sentence an analyst says
+  and "1200" is arithmetic they had to do first. The form field is
+  `time_difference_between_calls_minutes` and carries its unit in its name,
+  because the API's field of the almost-same name is in seconds and a silent
+  unit change under an identical name is a trap. The conversion happens in one
+  place (`toApiParams`); the wire, the engine and every `providers.json` are in
+  seconds exactly as before. The default moved from 1000 seconds (16m40s, a
+  number that only looked deliberate) to **15 minutes**.
+
+- **A fetch that comes back entirely on the wrong side of the call now says
+  so.** `RemoteCallSource` files each returned row under the party the lookup
+  asked about and discards the rest; a provider whose `role` vocabulary does
+  not mean what the source thinks it means therefore returned data, had all of
+  it dropped, and produced an empty forest with nothing to go on. This is the
+  signature of an up-tree that "never works" while down-trees are fine — up
+  asks for the calls a number *received*, and a provider answering with the
+  ones it *placed* satisfies neither the filter nor the reader.
+
+  Rows discarded for being about a number we *did* ask about, on the other
+  side, are now counted (`SourceStats.records_wrong_side`) and, when a fetch
+  yields **nothing usable at all**, reported in the build progress with the
+  knob that fixes it named. Deliberately silent when the lookup still returned
+  something: a provider that ignores `role` and answers with both sides is
+  working, and warning there would train the reader to ignore the warning that
+  matters.
+
 - **A party's label is an "identification", and it now leads.** The field was
   called a name, but providers put a person, a role, an employer, an area, or
   several at once into it — so every view calls it what it is. It also swapped

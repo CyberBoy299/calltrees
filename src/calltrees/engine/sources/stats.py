@@ -21,6 +21,11 @@ class SourceStats:
     numbers_fetched: int = 0    # distinct numbers looked up
     records_received: int = 0   # rows the source returned
     records_rejected: int = 0   # rows that failed to parse
+    # Rows that parsed cleanly but put the number we asked about on the side we
+    # did not ask about -- a caller's row when we asked what it received. They
+    # cannot answer the question, so they are dropped; counting them is what
+    # tells a "no results" build apart from a "wrong role" one.
+    records_wrong_side: int = 0
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
@@ -33,3 +38,4 @@ class SourceStats:
         self.numbers_fetched += other.numbers_fetched
         self.records_received += other.records_received
         self.records_rejected += other.records_rejected
+        self.records_wrong_side += other.records_wrong_side

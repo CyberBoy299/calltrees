@@ -31,11 +31,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from .domain import Call, Tree, TreeNode, TreeParams
 from .linking import is_root_call, links, pivot, search_bounds
 from .parsing import normalize_number, to_epoch
 from .sources.protocol import CallSource
+
+if TYPE_CHECKING:  # scores.py imports BuildResult; the arrow only points one way
+    from .scores import ScoreReport
 
 __all__ = ["Forest", "BuildResult", "build_trees"]
 
@@ -89,6 +93,13 @@ class BuildResult:
     # and the engine takes no dependency on whatever wrote them. Empty unless a
     # build asked for summaries and the deployment has them configured.
     summaries: dict[str, str] = field(default_factory=dict)
+    # Optional per-tree scores from an external scoring service -- see
+    # engine/scores.py for the fold and scoring/ for what fetches them. Like
+    # summaries: attached after the build by the service, never produced here,
+    # and None unless a build asked for scores and the deployment has them
+    # configured. None rather than an empty report, because "not asked" and
+    # "asked, nothing came back" are different things a view must not conflate.
+    scores: ScoreReport | None = None
 
     def walk(self) -> Iterator[TreeNode]:
         for forest in self.forests:
@@ -128,6 +139,7 @@ class BuildResult:
             # Omitted entirely when there are none, so every existing consumer
             # of this payload sees exactly the shape it saw before.
             **({"summaries": self.summaries} if self.summaries else {}),
+            **({"scores": self.scores.as_dict()} if self.scores else {}),
         }
 
 

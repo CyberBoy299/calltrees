@@ -98,6 +98,7 @@ class RemoteCallSource:
                 f"fetching {len(missing)} number(s) in {len(chunks)} request(s) "
                 f"at ~{self.limiter.rate:.1f}/s"
             )
+            before = self.stats.records_wrong_side
             workers = max(1, min(self.max_workers, len(chunks)))
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 # Run each fetch inside a copy of the current context so logging
@@ -110,9 +111,50 @@ class RemoteCallSource:
                 )
                 for chunk, calls in zip(chunks, results, strict=True):
                     self._store(chunk, lookup, calls)
+            self._report_wrong_side(
+                lookup, self.stats.records_wrong_side - before, missing
+            )
 
         with self._lock:
             return {n: list(self._cache.get((lookup, n), ())) for n in wanted}
+
+    def _report_wrong_side(
+        self, lookup: Lookup, discarded: int, asked: list[str]
+    ) -> None:
+        """Say so when a fetch came back entirely on the wrong side of the call.
+
+        Only when NOTHING usable came back: a provider that ignores `role` and
+        answers with both sides is working fine, and the surplus rows there are
+        noise, not a fault. Every row discarded and none kept is different --
+        it is the difference between "these numbers had no calls" and "this
+        provider was asked the wrong question", and the build looks identical
+        from the outside either way.
+        """
+        if not discarded:
+            return
+        with self._lock:
+            kept = sum(len(self._cache.get((lookup, n), ())) for n in asked)
+        if kept:
+            return
+
+        message = (
+            f"provider returned {discarded} row(s) for these numbers but filed every "
+            f"one with the number as the {lookup.opposite.role_noun}; a "
+            f"{'up' if lookup is Lookup.TO else 'down'}-tree needs the calls where it "
+            f"is the {lookup.role_noun}, so none of them could be used. Check this "
+            f"provider's role_key/role_values -- role_values[0] is what gets sent "
+            f"when asking for calls a number received."
+        )
+        self.progress(message)
+        logger.warning(
+            message,
+            extra={
+                "event": "source.wrong_side",
+                "lookup": str(lookup),
+                "discarded": discarded,
+                "numbers": len(asked),
+            },
+        )
 
     def _fetch_chunk(
         self, chunk: list[str], lookup: Lookup, since: float, until: float
@@ -159,14 +201,27 @@ class RemoteCallSource:
         Numbers with no results are cached as empty, so a fruitless lookup is
         never repeated. Calls the service volunteered for numbers we did not
         ask about are discarded, so the cache never holds a partial answer.
+
+        A discarded row is counted separately when it is about a number we DID
+        ask about, on the other side of the call. That is the signature of a
+        provider whose `role` vocabulary does not mean what this source thinks
+        it means: the request reached the data, the data came back, and every
+        row of it answers the opposite question. Dropping those silently turns
+        a misconfigured provider into an empty forest with nothing to go on,
+        which is the one failure this package refuses to have.
         """
         grouped: dict[str, list[Call]] = {number: [] for number in chunk}
+        asked = set(chunk)
+        wrong_side = 0
         for call in calls:
             key = call.party(lookup)
             if key in grouped:
                 grouped[key].append(call)
+            elif call.party(lookup.opposite) in asked:
+                wrong_side += 1
 
         with self._lock:
+            self.stats.records_wrong_side += wrong_side
             for number, found in grouped.items():
                 self._cache[(lookup, number)] = sorted(found)
 

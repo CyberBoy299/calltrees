@@ -5,6 +5,15 @@
  * what goes in a config file, and what the CLI takes are all the same words.
  * The labels are translated; the names underneath them are not, because they
  * are the API's vocabulary and a translated key would not resolve.
+ *
+ * The one deliberate exception is the linking window, which is entered in
+ * MINUTES here and sent in seconds. Nobody thinks about a gap between two
+ * calls in seconds -- "20 minutes" is the sentence an analyst says, and "1200"
+ * is arithmetic they had to do first. The name carries its unit
+ * (`time_difference_between_calls_minutes`) precisely because it is NOT the
+ * API's field: same name, different unit is a trap, so the name differs too.
+ * `toApiParams` is the only place the conversion happens, and the wire, the
+ * engine and every providers.json stay in seconds exactly as before.
  */
 
 import { useI18n } from '../i18n.jsx'
@@ -12,7 +21,9 @@ import { useI18n } from '../i18n.jsx'
 export const DEFAULT_PARAMS = {
   start_time: '2026-07-20T11:55:00Z',
   end_time: '2026-07-25T12:05:00Z',
-  time_difference_between_calls: 1000,
+  // Minutes. Was 1000 seconds, which is 16m40s -- a number that only looked
+  // deliberate. 15 minutes is the same order and is a figure someone chose.
+  time_difference_between_calls_minutes: 15,
   phone_numbers_expansion: '+15550000001',
   phone_numbers_exclude: '',
   phone_numbers_circle: '',
@@ -23,6 +34,7 @@ export const DEFAULT_PARAMS = {
   minimal_tree_layers: 0,
   minimal_tree_width: 0,
   summarize: false,
+  score: false,
 }
 
 const toNumbers = (text) =>
@@ -32,6 +44,12 @@ const toNumbers = (text) =>
     .filter(Boolean)
 
 const pad2 = (n) => String(n).padStart(2, '0')
+
+/** Minutes as typed -> the seconds the API takes. Blank reads as 0, not NaN. */
+export const minutesToSeconds = (minutes) => {
+  const value = Number(minutes)
+  return Number.isFinite(value) ? Math.round(value * 60) : 0
+}
 
 /**
  * Stored value (ISO 8601, with or without a zone, or epoch seconds) -> the
@@ -62,7 +80,11 @@ export function toApiParams(form) {
   const params = {
     start_time: form.start_time,
     end_time: form.end_time,
-    time_difference_between_calls: Number(form.time_difference_between_calls),
+    // The one unit conversion in the app: minutes in the form, seconds on the
+    // wire. Doing it here keeps every other layer in one unit.
+    time_difference_between_calls: minutesToSeconds(
+      form.time_difference_between_calls_minutes,
+    ),
     phone_numbers_expansion: toNumbers(form.phone_numbers_expansion),
     phone_numbers_exclude: toNumbers(form.phone_numbers_exclude),
     phone_numbers_circle: toNumbers(form.phone_numbers_circle),
@@ -79,7 +101,13 @@ export function toApiParams(form) {
   return params
 }
 
-export default function ParamsForm({ value, onChange, disabled, summariesAvailable }) {
+export default function ParamsForm({
+  value,
+  onChange,
+  disabled,
+  summariesAvailable,
+  scoresAvailable,
+}) {
   const { t } = useI18n()
 
   const set = (key) => (event) => {
@@ -173,8 +201,9 @@ export default function ParamsForm({ value, onChange, disabled, summariesAvailab
           <input
             type="number"
             min="0"
-            value={value.time_difference_between_calls}
-            onChange={set('time_difference_between_calls')}
+            step="any"
+            value={value.time_difference_between_calls_minutes}
+            onChange={set('time_difference_between_calls_minutes')}
             disabled={disabled}
           />
           <small>{t('params.windowHint')}</small>
@@ -268,6 +297,22 @@ export default function ParamsForm({ value, onChange, disabled, summariesAvailab
             {t('params.summarize')} <em className="beta">{t('params.experimental')}</em>
           </span>
           <small>{t('params.summarizeHint')}</small>
+        </label>
+      )}
+
+      {/* Same rule as the summaries switch: only offered where the server has
+          a scoring service, because a checkbox that cannot do anything raises
+          a question with no answer. */}
+      {scoresAvailable && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.score === true}
+            onChange={set('score')}
+            disabled={disabled}
+          />
+          <span>{t('params.score')}</span>
+          <small>{t('params.scoreHint')}</small>
         </label>
       )}
 

@@ -34,6 +34,21 @@ class Lookup(StrEnum):
         """An up-tree walks backwards through received calls."""
         return cls.TO if is_tree_up else cls.FROM
 
+    @property
+    def opposite(self) -> Lookup:
+        """The other side of the same call.
+
+        Used to recognise a provider that answered about the right numbers on
+        the wrong side -- rows that cannot extend the tree, but whose presence
+        says the query reached the data and asked it the wrong question.
+        """
+        return Lookup.FROM if self is Lookup.TO else Lookup.TO
+
+    @property
+    def role_noun(self) -> str:
+        """What the looked-up number is, in the rows this lookup wants."""
+        return "receiver" if self is Lookup.TO else "caller"
+
 
 FieldSpec = str | Sequence[str]
 
@@ -91,22 +106,36 @@ class FieldMap:
     NAMES = ("call_id", "caller", "receiver", "start", "end",
              "caller_name", "receiver_name")
 
+    # Set by __post_init__; declared so the frozen dataclass has a slot for it
+    # and mypy knows its shape. Not a field -- it is derived, not configured.
+    _required: tuple[tuple[str, ...], ...] = field(
+        default=(), init=False, repr=False, compare=False
+    )
+
     def __post_init__(self) -> None:
         # Normalise once, here, so every reader sees tuples and no other module
         # has to care whether it was given a string or a list.
         for name in self.NAMES:
             object.__setattr__(self, name, _spec(getattr(self, name)))
+        # And build the required-field tuple once, for the same reason one step
+        # further on: it is a pure function of an immutable mapping, but it is
+        # asked for once PER RECORD, so recomputing it made four tuples per call
+        # and dominated the parse of a large fetch. Cached here rather than
+        # memoised at the call site, so every caller gets it.
+        object.__setattr__(self, "_required", tuple(
+            _spec(names)
+            for names in (self.caller, self.receiver, self.start, self.end)
+        ))
 
     def required(self) -> tuple[tuple[str, ...], ...]:
         """The fields a record cannot be read without, each as its candidates.
 
-        Re-normalised rather than trusting __post_init__ to have run, which
-        also spares every caller a cast.
+        Normalised, so no caller needs a cast. Computed in __post_init__, which
+        a dataclass always runs -- the older version re-normalised on every call
+        to avoid trusting that, and paid for the doubt on every row of every
+        fetch.
         """
-        return tuple(
-            _spec(names)
-            for names in (self.caller, self.receiver, self.start, self.end)
-        )
+        return self._required
 
 
 @dataclass(frozen=True, order=True)
