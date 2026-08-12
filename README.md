@@ -74,8 +74,10 @@ docker compose up --build      # UI on :8080, API proxied under /api
 PYTHONPATH=src pytest tests -q     # engine + API in one suite
 ```
 
-**Sample data**, to try it before wiring a real provider: the repo ships
-`config/sample-records.json` — 10 numbers (each with an identification) across
+**Mocks**, to try it before wiring anything real: `mocks/` holds a stand-in for
+each outside service — `sample-records.json` for a CDR provider, and
+`scores.json` for the scoring service's answer (see `mocks/README.md`). The
+sample is 10 numbers (each with an identification) across
 scenario bands, one per calendar day, so different cases never bleed into each
 other. Point a registry entry of type `file` at it (the `local-sample` entry in
 `config/providers.example.json` shows the shape) and build from the UI with

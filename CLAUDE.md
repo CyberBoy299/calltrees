@@ -27,6 +27,13 @@ cp config/scoring.example.json   config/scoring.json     # optional: tree scores
 python src/main.py                        # UI + API on :8000, /docs for API docs
 CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
+# Mocks -- one stand-in per outside service, see mocks/README.md
+#   mocks/sample-records.json  a CDR provider (wired as `local-sample`)
+#   mocks/scores.json          the scoring service's answer for those calls.
+#     Reached by pointing scoring.json's `url` at file:///abs/path/to it --
+#     urllib reads a file: URL and ignores the body, so no file mode was
+#     needed and the client/fold/colours run as they do over HTTP.
+
 # Frontend
 cd frontend && npm install && npm run dev      # :5173, proxies /api to :8000
 BACKEND_URL=http://localhost:8077 npm run dev  # point at another backend port
