@@ -25,5 +25,7 @@ def health(catalog: CatalogDep, builds: BuildsDep) -> HealthView:
         features={
             "summaries": builds.summaries_available(),
             "scores": builds.scores_available(),
+            "identities": builds.identities_available(),
+            "transcripts": builds.transcripts_available(),
         },
     )

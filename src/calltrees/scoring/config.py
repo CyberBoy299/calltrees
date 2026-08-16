@@ -28,14 +28,15 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from calltrees import ConfigError
-from calltrees.engine.scores import AGGREGATES, DEFAULT_AGGREGATE
+from calltrees.engine.scores import AGGREGATES, DEFAULT_AGGREGATE, DEFAULT_COLORS
+
+from ..configfile import load_or_disable, read_config_object
 
 __all__ = [
     "RequestShape",
@@ -48,7 +49,8 @@ __all__ = [
 
 logger = logging.getLogger("calltrees.scoring")
 
-_ENV_TOKEN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+LABEL = "scoring config"
+_HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 
 
 @dataclass(frozen=True)
@@ -72,11 +74,26 @@ class ResponseShape:
     two levels). Set it to "" when the service answers with a bare object
     mapping call id to score, which several internal services do -- then
     `id_key` and `score_key` are unused.
+
+    `reasons_key` is optional and off by default: name it and whatever each
+    row carries under that key travels through to the viewer as the WHY behind
+    the number. Nothing here interprets it -- a string, a list of strings, a
+    list of `{label, value, weight, detail}` rows, or an object of label ->
+    value all arrive intact, because what counts as a reason belongs to the
+    service that computed one. A bare id -> score object has no room for
+    reasons, so this needs `list_key` set.
     """
 
     list_key: str = "results"
     id_key: str = "call_id"
     score_key: str = "score"
+    reasons_key: str = ""
+
+
+# A build can carry a package id, and a scoring service can want it anywhere:
+# in the path, in a header, in the body. One placeholder covers all three --
+# the same `{{...}}` spelling every other config file here uses.
+PACKAGE_PLACEHOLDER = "{{package_id}}"
 
 
 @dataclass(frozen=True)
@@ -105,8 +122,30 @@ class ScoringConfig:
     # every time you look at it. Scores outside the range are clamped.
     scale_min: float = 0.0
     scale_max: float = 100.0
+    # What a call with no number against it is painted. Two states, and they
+    # are NOT the same thing: `unscored` is a service that answered and had no
+    # opinion; `error` is a request that failed, so nobody has judged the call
+    # at all. Both default off the gradient (see engine/scores.DEFAULT_COLORS)
+    # and both are configurable, because which colour a deployment reads as
+    # "we could not tell you" is a decision about its palette.
+    colors: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_COLORS))
     request: RequestShape = field(default_factory=RequestShape)
     response: ResponseShape = field(default_factory=ResponseShape)
+
+    @property
+    def wants_package_id(self) -> bool:
+        """Whether this service's request is incomplete without a package id.
+
+        Asked rather than assumed, so a deployment whose scorer has no notion
+        of a package never sees the field and never has to supply one. Where
+        the placeholder IS used, a build without a package id is refused with
+        a sentence instead of sending `{{package_id}}` to a real service and
+        getting back something unhelpful.
+        """
+        parts: list[str] = [self.url, *self.headers.values()]
+        if self.request.body_template is not None:
+            parts.append(json.dumps(self.request.body_template))
+        return any(PACKAGE_PLACEHOLDER in part for part in parts)
 
     def validate(self) -> None:
         if self.batch_size < 1:
@@ -124,6 +163,21 @@ class ScoringConfig:
             )
         if self.enabled and not self.url:
             raise ConfigError("scoring config: 'url' is required when enabled")
+        unknown = set(self.colors) - set(DEFAULT_COLORS)
+        if unknown:
+            raise ConfigError(
+                f"scoring config: 'colors' takes only "
+                f"{', '.join(sorted(DEFAULT_COLORS))} (got {', '.join(sorted(unknown))})"
+            )
+        for name, value in self.colors.items():
+            # These end up inside a style attribute in the viewer, so "looks
+            # like a colour" is checked here rather than trusted there. It also
+            # catches the ordinary typo -- "grey" renders as nothing at all.
+            if not _HEX_COLOR.fullmatch(str(value)):
+                raise ConfigError(
+                    f"scoring config: colors.{name} must be a hex colour like "
+                    f"'#8e6bb1' (got {value!r})"
+                )
 
 
 class ScoringConfigLoader:
@@ -131,37 +185,22 @@ class ScoringConfigLoader:
 
     ALLOWED_KEYS = frozenset({
         "enabled", "url", "auth_token", "headers", "timeout_seconds",
-        "batch_size", "max_calls", "aggregate", "scale", "request", "response",
-        "_comment",
+        "batch_size", "max_calls", "aggregate", "scale", "colors",
+        "request", "response", "_comment",
     })
     SCALE_KEYS = frozenset({"min", "max"})
 
     def load(self, path: str | Path) -> ScoringConfig:
-        """A missing file yields a disabled config -- the feature is opt-in."""
+        """A missing file yields a disabled config -- the feature is opt-in.
+
+        Comments, unknown keys and `${ENV_VAR}` are all handled by
+        `configfile.read_config_object`; what is left here is this file's own
+        shape -- the nested `scale`, `colors`, `request` and `response`.
+        """
         location = Path(path)
-        if not location.exists():
+        expanded = read_config_object(path, label=LABEL, allowed=self.ALLOWED_KEYS)
+        if expanded is None:
             return ScoringConfig(enabled=False)
-
-        try:
-            raw = json.loads(location.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise ConfigError(f"{location} is not valid JSON: {exc}") from None
-        if not isinstance(raw, dict):
-            raise ConfigError(f"{location} must be a JSON object")
-
-        # A config file people are expected to edit needs room to explain
-        # itself, including inside `request` and `response`. Any key starting
-        # with `_comment` is prose for the reader, stripped at every depth
-        # before anything is validated -- so a comment is never a typo.
-        raw = _without_comments(raw)
-
-        unknown = set(raw) - self.ALLOWED_KEYS
-        if unknown:
-            raise ConfigError(
-                f"{location} has unknown key(s): {', '.join(sorted(unknown))}"
-            )
-
-        expanded = self._expand(raw)
 
         scale = expanded.pop("scale", None) or {}
         if not isinstance(scale, dict):
@@ -169,52 +208,23 @@ class ScoringConfigLoader:
         if set(scale) - self.SCALE_KEYS:
             raise ConfigError(f"{location}: 'scale' takes only 'min' and 'max'")
 
+        colors = expanded.pop("colors", None) or {}
+        if not isinstance(colors, dict):
+            raise ConfigError(f"{location}: 'colors' must be an object")
+
         try:
             config = ScoringConfig(
                 request=RequestShape(**(expanded.pop("request", None) or {})),
                 response=ResponseShape(**(expanded.pop("response", None) or {})),
                 scale_min=float(scale.get("min", 0.0)),
                 scale_max=float(scale.get("max", 100.0)),
+                colors={**DEFAULT_COLORS, **colors},
                 **expanded,
             )
         except (TypeError, ValueError) as exc:
             raise ConfigError(f"{location}: {exc}") from None
         config.validate()
         return config
-
-    def _expand(self, value: Any) -> Any:
-        """Recursively substitute ${ENV_VAR} in string values."""
-        if isinstance(value, str):
-
-            def replace(match: re.Match[str]) -> str:
-                name = match.group(1)
-                found = os.environ.get(name)
-                if found is None:
-                    raise ConfigError(
-                        f"scoring config references ${{{name}}} but that "
-                        f"variable is not set"
-                    )
-                return found
-
-            return _ENV_TOKEN.sub(replace, value)
-        if isinstance(value, dict):
-            return {key: self._expand(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [self._expand(item) for item in value]
-        return value
-
-
-def _without_comments(value: Any) -> Any:
-    """Drop every `_comment*` key, at any depth. Prose is not configuration."""
-    if isinstance(value, dict):
-        return {
-            key: _without_comments(item)
-            for key, item in value.items()
-            if not key.startswith("_comment")
-        }
-    if isinstance(value, list):
-        return [_without_comments(item) for item in value]
-    return value
 
 
 def load_scoring_config(path: str | Path) -> ScoringConfig:
@@ -232,11 +242,11 @@ def load_scoring_config_or_disable(path: str | Path) -> ScoringConfig:
     is logged at ERROR so a deployment that meant to have scoring finds out
     immediately instead of wondering why no tree has a colour.
     """
-    try:
-        return ScoringConfigLoader().load(path)
-    except ConfigError as exc:
-        logger.error(
-            "tree scoring is disabled: %s", exc,
-            extra={"event": "scoring.config_error", "path": str(path)},
-        )
-        return ScoringConfig(enabled=False)
+    return load_or_disable(
+        lambda: ScoringConfigLoader().load(path),
+        disabled=lambda: ScoringConfig(enabled=False),
+        feature="tree scoring",
+        path=path,
+        logger=logger,
+        event="scoring.config_error",
+    )

@@ -47,9 +47,26 @@ def get_result(
         Query(description="Language of the HTML page's own labels; sets its "
                           "lang/dir too. Ignored by the data formats."),
     ] = "en",
+    live: Annotated[
+        bool,
+        Query(description="Render the forest as it stands right now rather than "
+                          "409-ing while the build runs. html and json only; the "
+                          "payload carries partial: true, and every view says so. "
+                          "A finished job ignores this and renders its result."),
+    ] = False,
 ) -> Response:
-    rendered = builds.render(job_id, format, lang)
+    rendered = builds.render(job_id, format, lang, live=live)
     return Response(content=rendered.body, media_type=rendered.media_type)
+
+
+@router.get("/builds/{job_id}/transcript/{call_id}")
+def get_transcript(job_id: str, call_id: str, builds: BuildsDep) -> dict:
+    """What was said on one call, fetched now if this build does not have it.
+
+    The on-demand half of the speech feature: a build's sweep is capped, and a
+    reader who opens a call the sweep did not cover asks for that one here.
+    """
+    return builds.transcript_for(job_id, call_id)
 
 
 @router.get("/builds/{job_id}/stream")

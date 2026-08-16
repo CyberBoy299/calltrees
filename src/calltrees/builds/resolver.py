@@ -7,11 +7,13 @@ from collections.abc import Sequence
 from calltrees import ConfigError
 
 from ..api.schemas import BuildRequest
+from ..jobs import JobStore
 from ..registry import ProviderCatalog
 from .strategies import (
     AdHocSourceStrategy,
     InlineRecordsStrategy,
     PresetStrategy,
+    PreviousBuildStrategy,
     SourceStrategy,
 )
 
@@ -23,15 +25,23 @@ class BuildResolver:
         self._strategies = list(strategies)
 
     @classmethod
-    def default(cls, catalog: ProviderCatalog) -> BuildResolver:
-        """The three ways a request can supply calls, in match order."""
-        return cls(
-            [
-                PresetStrategy(catalog),
-                AdHocSourceStrategy(),
-                InlineRecordsStrategy(),
-            ]
-        )
+    def default(
+        cls, catalog: ProviderCatalog, store: JobStore | None = None
+    ) -> BuildResolver:
+        """The four ways a request can supply calls, in match order.
+
+        `store` is what lets a request re-run on an earlier build's calls.
+        Optional so every existing caller -- tests included -- still gets the
+        three that need nothing but a catalog.
+        """
+        strategies: list[SourceStrategy] = [
+            PresetStrategy(catalog),
+            AdHocSourceStrategy(),
+            InlineRecordsStrategy(),
+        ]
+        if store is not None:
+            strategies.append(PreviousBuildStrategy(store))
+        return cls(strategies)
 
     def strategy_for(self, request: BuildRequest) -> SourceStrategy:
         for strategy in self._strategies:

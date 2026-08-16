@@ -29,8 +29,19 @@ export default function App() {
   // answer simply shows the baseline UI rather than a broken control.
   const [features, setFeatures] = useState({})
 
+  // The last build that finished with calls in it -- what a re-run runs on.
+  // Kept across the next build so the button does not vanish the moment you
+  // press it, and cleared only when a build lands that has nothing to re-run.
+  const [lastBuild, setLastBuild] = useState(null)
+
   const { t } = useI18n()
   const { job, error, running, start } = useBuild()
+
+  useEffect(() => {
+    if (job?.status === 'done') {
+      setLastBuild((job.metrics?.calls ?? 0) > 0 ? job.id : null)
+    }
+  }, [job?.status, job?.id, job?.metrics?.calls])
 
   useEffect(() => {
     listProviders()
@@ -45,18 +56,45 @@ export default function App() {
       .catch(() => setFeatures({}))
   }, [])
 
+  /** The commentaries: request-level flags, not analysis parameters. None of
+   *  them changes which forest gets built, only what is written about it, and
+   *  each is gated on the server actually having the service -- so a flag is
+   *  never sent to a deployment that would ignore it. */
+  const commentaries = (payload) => {
+    if (form.summarize && features.summaries) payload.summarize = true
+    if (form.score && features.scores) payload.score = true
+    if (form.identify && features.identities) payload.identify = true
+    if (form.transcribe && features.transcripts) payload.transcribe = true
+    // Only with scoring, because that is the only request it goes into.
+    if (payload.score && form.package_id.trim()) {
+      payload.package_id = form.package_id.trim()
+    }
+    return payload
+  }
+
   const submit = (event) => {
     event.preventDefault()
-    const payload = { provider, params: toApiParams(form) }
+    const payload = commentaries({ provider, params: toApiParams(form) })
     if (Object.keys(overrides).length > 0) payload.fields = overrides
-    // A request-level flag, not an analysis parameter -- it changes what is
-    // written about the forest, not which forest gets built.
-    if (form.summarize && features.summaries) payload.summarize = true
-    // Likewise: scoring ranks and colours the forest, it does not change which
-    // forest gets built. Gated on the server actually having a scorer, so the
-    // flag is never sent to a deployment that would ignore it.
-    if (form.score && features.scores) payload.score = true
     start(payload)
+  }
+
+  /* Ask the same question differently, without asking the provider again.
+   *
+   * Most of what happens after a build is not a new question: a wider window,
+   * a shape filter, the other direction, scores this time. Every one of those
+   * used to mean fetching the same calls all over again -- minutes of
+   * rate-limited traffic to re-derive rows we were still holding. This runs
+   * the whole pipeline over the calls the last build already has, so it costs
+   * no provider traffic and lands in milliseconds.
+   *
+   * It cannot reach data that was never fetched -- a wider time range or more
+   * layers will find less, not more -- which is the honest trade and the
+   * reason the ordinary Run button is still the one on the left.
+   */
+  const rerun = () => {
+    if (!lastBuild) return
+    start(commentaries({ from_build: lastBuild, params: toApiParams(form) }))
   }
 
   // Runnable with seeds, with circle numbers (each then seeds a tree), or both.
@@ -100,10 +138,20 @@ export default function App() {
             disabled={running}
             summariesAvailable={features.summaries === true}
             scoresAvailable={features.scores === true}
+            identitiesAvailable={features.identities === true}
+            transcriptsAvailable={features.transcripts === true}
           />
           <button type="submit" className="run" disabled={!canRun}>
             {running ? t('app.running') : t('app.run')}
           </button>
+          {lastBuild && (
+            <div className="rerun">
+              <button type="button" onClick={rerun} disabled={running}>
+                {t('app.rerun')}
+              </button>
+              <small>{t('app.rerunHint')}</small>
+            </div>
+          )}
         </form>
 
         <main className="results">

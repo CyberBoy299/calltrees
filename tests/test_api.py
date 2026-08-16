@@ -97,13 +97,16 @@ def registry_file(tmp_path: Path, records: list[dict]) -> Path:
 
 @pytest.fixture
 def client(registry_file: Path, tmp_path: Path) -> TestClient:
-    # Both config paths are pinned inside the test's own tmp dir. Pointing the
-    # LLM config at a file that does not exist is what keeps these tests
-    # independent of whether the developer running them happens to have a
-    # config/llm.json -- otherwise the suite passes or fails by machine.
+    # Every config path is pinned inside the test's own tmp dir, at a file that
+    # does not exist. That is what keeps these tests independent of whether the
+    # developer running them happens to have a config/llm.json or a
+    # config/scoring.json -- otherwise the suite passes or fails by machine.
     settings = Settings(
         registry_path=str(registry_file),
         llm_config_path=str(tmp_path / "no-llm-config.json"),
+        scoring_config_path=str(tmp_path / "no-scoring-config.json"),
+        identity_config_path=str(tmp_path / "no-identity-config.json"),
+        transcripts_config_path=str(tmp_path / "no-transcripts-config.json"),
         max_workers=2,
     )
     with TestClient(create_app(settings)) as test_client:

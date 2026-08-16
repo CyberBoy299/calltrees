@@ -75,10 +75,16 @@ PYTHONPATH=src pytest tests -q     # engine + API in one suite
 ```
 
 **Mocks**, to try it before wiring anything real: `mocks/` holds a stand-in for
-each outside service — `sample-records.json` for a CDR provider, and
-`scores.json` for the scoring service's answer (see `mocks/README.md`). The
-sample is 10 numbers (each with an identification) across
-scenario bands, one per calendar day, so different cases never bleed into each
+each outside service — `sample-records.json` for a CDR provider, `scores.json`
+for the scoring service's answer, `identities.json` for the identity
+directory's and `transcripts.json` for the speech service's (see
+`mocks/README.md`). Each is a mock of a *contract*, and all three answer files
+are wired by pointing the feature's `url` at an absolute `file:` URL — `urllib`
+reads it and ignores the body it would have POSTed, so the client, the fold and
+the views run exactly as they do over HTTP.
+
+The CDR sample is 10 numbers (each with an identification) across scenario
+bands, one per calendar day, so different cases never bleed into each
 other. Point a registry entry of type `file` at it (the `local-sample` entry in
 `config/providers.example.json` shows the shape) and build from the UI with
 seed `+15550000001`, range `2026-07-20T11:00:00Z`–`13:00:00Z`, window `600`,
@@ -193,11 +199,81 @@ the forest is the product and the sentences are a commentary on it, so an
 unreachable endpoint costs you a paragraph, not a run. Read them as a lead, not
 as evidence — the underlying calls are always right there beside them.
 
+### Identity cards
+
+Optional, off by default: a directory service is asked who each number belongs
+to and answers with a **card** — a picture, a display name, a line of context,
+tags, and however many labelled fields it wants to send. The card's name is
+then what every view calls that party, and the whole card is laid out in the
+details panel beside the forest.
+
+```bash
+cp config/identity.example.json config/identity.json    # then point it at your directory
+```
+
+Tick **Identify numbers**, or send `"identify": true`. Two things are worth
+knowing before you wire a service up:
+
+- **Every key you send shows up.** Only the keys named in the config get a
+  place of their own; every other key in the row becomes a labelled field, in
+  the order it arrived. Adding a field to what your directory returns needs no
+  change here — send it and it appears.
+- **Pictures are carried, not linked.** The HTML page makes no external
+  requests, so a photo URL is fetched once at build time and written into the
+  page as a `data:` URI (`inline_photos`, capped by `max_photo_bytes`). A photo
+  that is too big, unreachable or not an image is left off — it is a picture,
+  and no picture is worth failing a build for.
+
+### What was said on the call
+
+Optional, off by default: a speech-to-text service returns per-call segments,
+and they appear **in the call's own details** — click any call and the
+transcript is there, laid out as the conversation it was: bubbles, one side per
+speaker, the offset into the call tucked under each turn. It sits with the call
+rather than in a view of its own, because a transcript is only ever *about* one
+call and a separate tab made you pick the call twice.
+
+```bash
+cp config/transcripts.example.json config/transcripts.json
+```
+
+Tick **Fetch transcripts**, or send `"transcribe": true`. Segment times are
+offsets from the start of the call in seconds (`time_scale` converts an engine
+that answers in milliseconds), and speaker labels are the **engine's** — each
+run of turns is tagged with the label the engine gave it, and the sides are
+only a way of separating them on screen. Nothing claims which of the two
+numbers was speaking, because a mapping the engine did not make is a guess.
+
+A build's sweep is capped, because transcribing a 400-call forest up front is a
+long wait for text nobody has opened. Any call it did not cover has a **Fetch
+transcript** button in its details, which pulls just that one from
+`GET /api/builds/{id}/transcript/{call_id}`. The filter box searches transcript
+text too, so a call can be found by something said on it.
+
 Builds run as **async jobs**: `POST /api/builds` validates immediately and
 returns a job id; poll `GET /api/builds/{id}` (or subscribe to `/stream` for
 live progress), then fetch `/result?format=html|json|csv|dot|tree|unicode`.
 Interactive API docs at `/docs`. Details: `docs/service.md` and
 `frontend/README.md`.
+
+**You do not have to wait for a build to finish to look at it.** The forest is
+published after every expansion step: the first layer appears as soon as it
+exists and the rest arrive on top of it, so a slow provider is a picture that
+grows rather than a progress log that might be stuck. The page carries a
+standing "still building" banner while that is true — an unfinished forest must
+never be read as a finished one — and the page is loaded once, with later
+layers pushed in as data, so a landing layer never costs you the tab you were
+on, the numbers you dragged, the call you selected or where you had scrolled
+to. Scripts can ask for the same thing with
+`/result?format=html|json&live=true`.
+
+**And you do not have to fetch the same calls twice.** Once a build has run,
+**Re-run on these calls** runs the whole pipeline again over the rows it
+already has: a different window, different filters, the other direction, or a
+commentary you did not ask for the first time — with no provider traffic and no
+waiting. It cannot reach calls that were never fetched, so widening the range
+finds *less*, not more; a genuinely new question is still a new build. Over the
+API it is `{"from_build": "<job id>", "params": {...}}`.
 
 The UI and the HTML page are available in **English and Hebrew**; the switch is
 in the header, and choosing Hebrew turns the whole interface right-to-left —
@@ -383,10 +459,10 @@ circle/no-circle A/B pair.
 Fetch a finished build as `?format=` on the result endpoint — `tree` (default),
 `unicode`, `json`, `csv`, `dot`, or `html`.
 
-- **html** — interactive, four views over the same forest. One file, no external
+- **html** — interactive, six views over the same forest. One file, no external
   requests. This is what the web UI shows, and the only view it shows: the other
   formats are for scripts and pipelines, and were a worse way to read a forest
-  than the page that already has all four views in it.
+  than the page that already has all six views in it.
 - **csv** — one row per call with a `parent_call_id`, plus `repeat_index` /
   `repeat_count` and `also_links_to`, for pivoting in a spreadsheet.
 - **dot** — Graphviz, if you want to lay the forest out properly. One cluster
@@ -397,9 +473,11 @@ Fetch a finished build as `?format=` on the result endpoint — `tree` (default)
 | View | For |
 |---|---|
 | **Graph** *(opens here)* | The social picture, on a canvas you can rearrange: **each node is a number/person, each edge is a call**, arrow from caller to receiver. Because edges are calls rather than parent-child links, this is the view that shows the data as it is — a call several parents reached is one edge, drawn once. Repeated calls between the same pair join into one edge tagged `×N`; edges carry the gap to their parent call; every tree is its own subgraph (unrelated trees never fuse through a shared number) captioned with when it started, how long it lasted and how many root calls it began with. **Drag any number** to pull it clear of its neighbours — edges follow, the arrangement survives switching views, and *Reset layout* puts everything back. Drag the background to pan; click it to put everything down. |
+| **Cards** | The same graph at a size that shows a *person* rather than a shape: every number drawn as its identity card — face, name, role, tags, and how much they talked. Same edges, same dragging, same zoom. |
 | **Tree** | Exact detail, one call per line — and never the same line twice. Collapsible; collapsed parents show how many calls and how many layers are folded underneath. A pair that spoke more than once is tagged `×2/3`; a call another parent also links to is named as `↳ also links to #id`, clickable through to where it sits. |
 | **Timeline** | When each call happened, against a shared axis. |
 | **Table** | Every call as sortable rows, including the gap column. |
+| **Analysis** | Which part of it to open first. Busiest numbers split by which side of the call they were on, when the calls happened, how closely they followed one another, how long they were, and every tree ranked in a table you can click to focus. The filter box is a lens here rather than a highlighter — the numbers are computed from the calls it leaves. |
 
 Identifications lead, numbers follow. When a provider maps `caller_name` /
 `receiver_name`, every view puts that text first and in the primary style, with
@@ -415,7 +493,7 @@ full text, and `text`, `csv`, `json` and `dot` are never shortened, since none
 of them has a hover to recover it from. Durations everywhere pick the unit that
 fits — seconds, `2m 5s`, `2h 12m`, `1d 1h`.
 
-Two things run through all four:
+Two things run through every view:
 
 - **The gap** — seconds between a call and the parent it extends, which is the
   quantity [the linking rule](#how-two-calls-link) actually tests. Shown on tree
@@ -436,7 +514,52 @@ Two things run through all four:
 - **Enlarge** — one button fills the screen with whichever view is showing, so a
   wide forest is not read through a panel on a page. Real fullscreen where the
   browser grants it, an overlay filling the frame where it does not, `Esc` back
-  either way.
+  either way. The graph adds **zoom** to the same idea: in, out, and *Fit*,
+  which scales the whole forest to the panel — a forty-number subgraph is
+  unreadable at 100% and a two-number one is unreadable at 60%. Ctrl/⌘-scroll
+  works too, and dragging a number stays exact at every level.
+
+**The details panel** beside the views is the answer to reading rather than
+glancing. Click a call, a number or a tree caption and everything about it
+stays on screen until you pick something else — the tooltips are still there
+for the glance, but they cannot be read from, compared or copied out of, and
+they vanish at the moment you want a second look. The panel also carries what a
+tooltip has no room for at all:
+
+- **the identity card** behind a number — the picture, the name, the tags and
+  every field the directory sent;
+- **why a score is what it is** — the fold stated in words ("88 is the highest
+  of the 12 scored calls in this tree, of 40") and then the calls it was folded
+  from, highest first and clickable, so *why is this at the top* takes you to
+  the call that put it there. Where the scoring service sends reasons of its
+  own, they sit underneath, marked as its words rather than ours;
+- **what was said on the call**, as a conversation — bubbles, one side per
+  speaker, times tucked under each turn.
+
+A tree's score is the **average** of the calls in it — a tree is a body of
+evidence and its number should describe the body, not its loudest member. Set
+`aggregate` to `max` in `config/scoring.json` when the score is a *flag* rather
+than a character and one notable call must not be diluted, or to `sum` when
+size should count. Either way the coverage sits beside the number (`from 3 of
+40`), because an average folded from a twelfth of a tree deserves to be read as
+one.
+
+A call the scoring service could not be **asked** about is drawn in its own
+colour, not the same grey as one it was asked about and had no opinion on: a
+failed lookup is a fault in the plumbing, and reading it as a dull tree is the
+one mistake a scored forest must not invite. Both colours are configurable.
+
+Where a scoring service scopes its answers by case, batch or dataset, put
+`{{package_id}}` in its url, a header or its body template and fill in
+**Package id** beside the scoring switch. It is percent-encoded into a url, so
+an id containing a slash stays one path segment; and a service configured to
+expect one is never asked without it.
+
+**A forest of forty trees is not read by scrolling past thirty-nine of them.**
+Each tree's caption is three controls: fold it away, select it, or **focus** it
+— one tree on its own, in every view, so switching tabs keeps you where you
+were. A depth control opens every tree down to a chosen layer and folds the
+rest.
 
 The header carries a **calls-per-layer profile** and a **width** tile — the widest
 tier of any single tree, the same measure `minimal_tree_width` filters on.

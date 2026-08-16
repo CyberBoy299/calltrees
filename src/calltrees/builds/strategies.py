@@ -5,6 +5,12 @@ Each strategy answers two questions: what AppConfig does this request describe
 its calls actually come from (`create_source`, called later on the worker
 thread).
 
+Four of them now, and the fourth is the odd one: `PreviousBuildStrategy` takes
+its calls from a build that already ran. Everything downstream is unchanged --
+it is a `CallSource` like any other, the builder cannot tell the difference --
+which is the whole reason it is a strategy rather than a second pipeline that
+would have to be kept in step with this one.
+
 Resolution order for the field mapping is the whole point of the registry:
 
     the service's own FieldMap  ->  per-request overrides
@@ -27,7 +33,9 @@ from dataclasses import replace
 from calltrees import (
     AdaptiveLimiter,
     AppConfig,
+    Call,
     CallSource,
+    ConfigError,
     FieldMap,
     LocalCallSource,
     PrefixRoute,
@@ -41,12 +49,14 @@ from calltrees import (
 )
 
 from ..api.schemas import BuildRequest
+from ..jobs import JobStatus, JobStore
 from ..registry import CdrProvider, ProviderCatalog
 
 __all__ = [
     "AdHocSourceStrategy",
     "InlineRecordsStrategy",
     "PresetStrategy",
+    "PreviousBuildStrategy",
     "SourceStrategy",
 ]
 
@@ -180,6 +190,88 @@ class AdHocSourceStrategy(SourceStrategy):
         source = SourceConfig(**request.source.model_dump())
         fields = self._merged_fields(FieldMap(), request)
         return self._config(request, source, fields)
+
+
+class PreviousBuildStrategy(SourceStrategy):
+    """`{"from_build": "<job id>", ...}` -- run again on calls already fetched.
+
+    Why this exists
+    ---------------
+    Most of what an analyst does after a build is not a different question, it
+    is the same question asked slightly differently: a wider linking window,
+    a shape filter, the other direction, scores this time. Every one of those
+    used to mean fetching the same calls from the provider again -- minutes of
+    rate-limited traffic to re-derive rows we were still holding.
+
+    So the calls become a `LocalCallSource` and the build runs exactly as it
+    always does: same builder, same linking rule, same commentaries, same
+    output. Nothing downstream knows or needs to know. A re-run costs no
+    provider traffic and finishes in milliseconds.
+
+    What it cannot do, and says so
+    ------------------------------
+    Only the calls that build KEPT are here -- the ones that ended up in a
+    tree. Widening the time range, raising `max_layers`, or seeding a number
+    the first build never reached cannot conjure data that was never fetched:
+    the re-run is honest about what it has, and finds less rather than
+    pretending. That is the trade, and it is the right way round -- an analyst
+    exploring a result wants the loop short, and a genuinely new question is a
+    genuinely new build.
+
+    The job must be finished. A build still running has a growing set of calls,
+    and a re-run against a moving dataset would be reproducible by nobody.
+    """
+
+    def __init__(self, store: JobStore):
+        self._store = store
+
+    def claims(self, request: BuildRequest) -> bool:
+        return request.from_build is not None
+
+    def resolve(self, request: BuildRequest) -> AppConfig:
+        assert request.from_build is not None
+        self._calls_of(request.from_build)   # fail the POST, not the job
+        source = SourceConfig(type="file", path=f"<build {request.from_build}>")
+        fields = self._merged_fields(FieldMap(), request)
+        return self._config(request, source, fields)
+
+    def create_source(
+        self, request: BuildRequest, config: AppConfig, progress: Progress
+    ) -> CallSource:
+        assert request.from_build is not None
+        calls = self._calls_of(request.from_build)
+        progress(
+            f"re-running on {len(calls)} call(s) already fetched by build "
+            f"{request.from_build} -- no provider traffic"
+        )
+        return LocalCallSource(calls)
+
+    def _calls_of(self, job_id: str) -> list[Call]:
+        job = self._store.get(job_id)
+        if job is None:
+            # A ConfigError, not a JobNotFoundError: the id is an INPUT to this
+            # request, and a bad input is a 400. 404 would say this request's
+            # own job is missing, which it is not -- it does not exist yet.
+            raise ConfigError(
+                f"from_build: no build {job_id!r} -- it may have expired"
+            )
+        if job.status is not JobStatus.DONE or job.result is None:
+            raise ConfigError(
+                f"from_build: build {job_id!r} is {job.status.value}, not finished"
+            )
+        # Distinct: one call reached under two seeds is one call, and handing
+        # the source two copies would double every count downstream.
+        seen: set[str] = set()
+        calls: list[Call] = []
+        for node in job.result.walk():
+            if node.call.call_id not in seen:
+                seen.add(node.call.call_id)
+                calls.append(node.call)
+        if not calls:
+            raise ConfigError(
+                f"from_build: build {job_id!r} found no calls to run again"
+            )
+        return calls
 
 
 class InlineRecordsStrategy(SourceStrategy):

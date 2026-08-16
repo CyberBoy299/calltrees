@@ -35,6 +35,11 @@ export const DEFAULT_PARAMS = {
   minimal_tree_width: 0,
   summarize: false,
   score: false,
+  identify: false,
+  transcribe: false,
+  // Not an analysis parameter: it scopes the SCORING request, and only where
+  // config/scoring.json writes {{package_id}} into its url, headers or body.
+  package_id: '',
 }
 
 const toNumbers = (text) =>
@@ -107,6 +112,8 @@ export default function ParamsForm({
   disabled,
   summariesAvailable,
   scoresAvailable,
+  identitiesAvailable,
+  transcriptsAvailable,
 }) {
   const { t } = useI18n()
 
@@ -303,16 +310,60 @@ export default function ParamsForm({
       {/* Same rule as the summaries switch: only offered where the server has
           a scoring service, because a checkbox that cannot do anything raises
           a question with no answer. */}
+      {/* The package id lives inside the scoring switch rather than beside it:
+          it is what the scoring service is asked ABOUT, so it belongs to that
+          control and not to the analysis parameters above. */}
       {scoresAvailable && (
-        <label className="check">
+        <div className="check">
           <input
+            id="score-switch"
             type="checkbox"
             checked={value.score === true}
             onChange={set('score')}
             disabled={disabled}
           />
-          <span>{t('params.score')}</span>
+          <label htmlFor="score-switch">{t('params.score')}</label>
           <small>{t('params.scoreHint')}</small>
+          <label className="check-field field">
+            <span>{t('params.packageId')}</span>
+            <input
+              type="text"
+              dir="ltr"
+              value={value.package_id}
+              onChange={set('package_id')}
+              placeholder={t('params.packageIdPlaceholder')}
+              disabled={disabled || value.score !== true}
+            />
+            <small>{t('params.packageIdHint')}</small>
+          </label>
+        </div>
+      )}
+
+      {/* Same rule again, twice: a control that cannot do anything on this
+          deployment is not shown at all. */}
+      {identitiesAvailable && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.identify === true}
+            onChange={set('identify')}
+            disabled={disabled}
+          />
+          <span>{t('params.identify')}</span>
+          <small>{t('params.identifyHint')}</small>
+        </label>
+      )}
+
+      {transcriptsAvailable && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.transcribe === true}
+            onChange={set('transcribe')}
+            disabled={disabled}
+          />
+          <span>{t('params.transcribe')}</span>
+          <small>{t('params.transcribeHint')}</small>
         </label>
       )}
 

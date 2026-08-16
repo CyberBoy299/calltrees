@@ -22,15 +22,13 @@ deliberately; `load_llm_config_or_disable()` is what the app uses.
 
 from __future__ import annotations
 
-import json
 import logging
-import os
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from calltrees import ConfigError
+
+from ..configfile import load_or_disable, read_config_object
 
 __all__ = [
     "DEFAULT_SYSTEM_PROMPT",
@@ -42,7 +40,7 @@ __all__ = [
 
 logger = logging.getLogger("calltrees.llm")
 
-_ENV_TOKEN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+LABEL = "llm config"
 
 # The identification is free text, so the prompt's whole job is to say what may
 # be inferred from it and what may not. The hard rules are the counting ones:
@@ -124,50 +122,16 @@ class LlmConfigLoader:
 
     def load(self, path: str | Path) -> LlmConfig:
         """A missing file yields a disabled config -- the feature is opt-in."""
-        location = Path(path)
-        if not location.exists():
+        raw = read_config_object(path, label=LABEL, allowed=self.ALLOWED_KEYS)
+        if raw is None:
             return LlmConfig(enabled=False)
 
         try:
-            raw = json.loads(location.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise ConfigError(f"{location} is not valid JSON: {exc}") from None
-        if not isinstance(raw, dict):
-            raise ConfigError(f"{location} must be a JSON object")
-
-        unknown = set(raw) - self.ALLOWED_KEYS
-        if unknown:
-            raise ConfigError(
-                f"{location} has unknown key(s): {', '.join(sorted(unknown))}"
-            )
-
-        raw.pop("_comment", None)
-        try:
-            config = LlmConfig(**self._expand(raw))
+            config = LlmConfig(**raw)
         except TypeError as exc:
-            raise ConfigError(f"{location}: {exc}") from None
+            raise ConfigError(f"{Path(path)}: {exc}") from None
         config.validate()
         return config
-
-    def _expand(self, value: Any) -> Any:
-        """Recursively substitute ${ENV_VAR} in string values."""
-        if isinstance(value, str):
-
-            def replace(match: re.Match[str]) -> str:
-                name = match.group(1)
-                found = os.environ.get(name)
-                if found is None:
-                    raise ConfigError(
-                        f"llm config references ${{{name}}} but that variable is not set"
-                    )
-                return found
-
-            return _ENV_TOKEN.sub(replace, value)
-        if isinstance(value, dict):
-            return {key: self._expand(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [self._expand(item) for item in value]
-        return value
 
 
 def load_llm_config(path: str | Path) -> LlmConfig:
@@ -189,11 +153,11 @@ def load_llm_config_or_disable(path: str | Path) -> LlmConfig:
     have summaries finds out immediately rather than wondering why the checkbox
     never appeared.
     """
-    try:
-        return LlmConfigLoader().load(path)
-    except ConfigError as exc:
-        logger.error(
-            "layer summaries are disabled: %s", exc,
-            extra={"event": "llm.config_error", "path": str(path)},
-        )
-        return LlmConfig(enabled=False)
+    return load_or_disable(
+        lambda: LlmConfigLoader().load(path),
+        disabled=lambda: LlmConfig(enabled=False),
+        feature="layer summaries",
+        path=path,
+        logger=logger,
+        event="llm.config_error",
+    )

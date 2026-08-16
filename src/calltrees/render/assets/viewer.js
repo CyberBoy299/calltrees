@@ -48,6 +48,17 @@
     --hit:rgba(42,120,214,0.12);
     /* ordinal depth ramp, one hue, validated: monotone L, dL>=0.06, 2.06:1 light end */
     --L0:#104281; --L1:#1c5cab; --L2:#2a78d6; --L3:#5598e7; --L4:#86b6ef;
+    /* Categorical slots 1 and 2, for the one analysis chart whose series ARE
+       the subject (placed vs received). Validated as a pair in both modes:
+       adjacent CVD dE 24.7 light / 26.8 dark, normal-vision 33.6 / 31.8, both
+       above 3:1 on their surface. Everything else here is one hue, because a
+       second colour that is not carrying identity is noise. */
+    --series-1:#2a78d6; --series-2:#eb6834;
+    /* Chat chrome, not data: the bubbles carry no value, so these are picked
+       for recognisability and text contrast rather than run through the
+       palette's series checks. Ink on both bubbles clears 4.5:1. */
+    --chat-ground:#f2f1ed; --chat-them:#fcfcfb; --chat-me:#d9f2d0;
+    --chat-name:#52514e;
     font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
     color:var(--text-primary);
   }
@@ -59,6 +70,11 @@
       --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
       --hit:rgba(57,135,229,0.20);
       --L0:#b7d3f6; --L1:#86b6ef; --L2:#5598e7; --L3:#2a78d6; --L4:#1c5cab;
+      /* The same two hues, stepped for the dark surface -- not an automatic
+         flip of the light values. */
+      --series-1:#3987e5; --series-2:#d95926;
+      --chat-ground:#111110; --chat-them:#232322; --chat-me:#1f4034;
+      --chat-name:#c3c2b7;
     }
   }
   :root[data-theme="dark"] .viz-root {
@@ -68,6 +84,9 @@
     --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,0.10);
     --hit:rgba(57,135,229,0.20);
     --L0:#b7d3f6; --L1:#86b6ef; --L2:#5598e7; --L3:#2a78d6; --L4:#1c5cab;
+    --series-1:#3987e5; --series-2:#d95926;
+    --chat-ground:#111110; --chat-them:#232322; --chat-me:#1f4034;
+    --chat-name:#c3c2b7;
   }
 
   .viz-root .sub { color:var(--text-secondary); font-size:13px; margin-bottom:14px; }
@@ -424,6 +443,23 @@
     font-variant-numeric:tabular-nums; }
   .viz-root .graph .gsub { font-size:10px; fill:var(--muted);
     font-variant-numeric:tabular-nums; }
+
+  /* -- the same node, as a card you could hand somebody ------------------
+   * A second graph view at a size that shows a person rather than a shape:
+   * the face big enough to recognise, the name at a size nobody leans in for,
+   * the role under it, the tags, and how much they talked. Same layout, same
+   * edges, same drag -- only the node is bigger. */
+  .viz-root .graph .gticket { rx:12; ry:12; }
+  .viz-root .graph .gname { font-size:14px; font-weight:600;
+    fill:var(--text-primary); }
+  .viz-root .graph .grole { font-size:11px; fill:var(--text-secondary); }
+  .viz-root .graph .gcount { font-size:10px; fill:var(--muted);
+    font-variant-numeric:tabular-nums; }
+  .viz-root .graph .ginit { font-size:19px; font-weight:600; fill:#fff;
+    letter-spacing:.02em; }
+  .viz-root .graph .gtag { rx:7; ry:7; fill:var(--plane); stroke:var(--border);
+    stroke-width:1px; }
+  .viz-root .graph .gtagt { font-size:9.5px; fill:var(--text-secondary); }
   .viz-root .graph .gnode.hit .gbox { stroke:var(--text-primary); stroke-width:1.5px; }
   /* separates one tree's subgraph from the next -- trees never fuse */
   .viz-root .graph .gdivide { stroke:var(--grid); stroke-width:1px; stroke-dasharray:3 5; }
@@ -434,6 +470,337 @@
   .viz-root .graph .lay-0{fill:var(--L0)} .viz-root .graph .lay-1{fill:var(--L1)}
   .viz-root .graph .lay-2{fill:var(--L2)} .viz-root .graph .lay-3{fill:var(--L3)}
   .viz-root .graph .lay-4{fill:var(--L4)}
+
+  /* -- still building --------------------------------------------------
+   * A forest published layer by layer is a real forest and an unfinished
+   * one, and the second half of that sentence has to be as loud as the
+   * first: everything below this bar may still gain calls, so it must not
+   * be read as a finding. Amber, the same status colour truncation uses,
+   * and it disappears the moment the build lands. */
+  .viz-root .building { display:flex; align-items:center; gap:10px;
+    background:var(--surface-1); border:1px solid var(--border);
+    border-inline-start:4px solid #fab219; border-radius:10px;
+    padding:9px 13px; margin-bottom:12px; font-size:12.5px;
+    color:var(--text-secondary); }
+  .viz-root .building b { color:var(--text-primary); }
+  /* A pulse rather than a spinner: it says "alive" without asking to be
+   * watched, and it costs no layout. */
+  .viz-root .pulse { width:9px; height:9px; border-radius:50%; flex:none;
+    background:#fab219; animation:viz-pulse 1.4s ease-in-out infinite; }
+  @keyframes viz-pulse { 0%,100% { opacity:1; } 50% { opacity:.25; } }
+  @media (prefers-reduced-motion: reduce) { .viz-root .pulse { animation:none; } }
+
+  /* -- the inspector: details you can read without holding the pointer --
+   * Every tooltip in here vanishes the moment you look away from it, which
+   * makes reading two calls a matter of aiming twice and remembering the
+   * first. The inspector is the same information, PINNED: click a call, a
+   * number or a tree and it stays until you pick another. The tooltips are
+   * still there for the glance; this is for the reading. */
+  .viz-root .work { display:flex; gap:14px; align-items:flex-start; }
+  .viz-root .work > .panel { flex:1 1 auto; min-width:0; }
+  .viz-root .insp { flex:0 0 322px; align-self:stretch;
+    background:var(--surface-1); border:1px solid var(--border);
+    border-radius:12px; padding:0; overflow:hidden;
+    display:flex; flex-direction:column; max-height:min(78vh, 900px); }
+  .viz-root.big .insp { max-height:calc(100vh - 240px); }
+  /* Under about 1100px there is no room for a column beside the views, so it
+   * becomes a block above them rather than squeezing both. */
+  @media (max-width: 1100px) {
+    .viz-root .work { flex-direction:column; }
+    .viz-root .insp { flex:none; width:100%; max-height:none; }
+  }
+  .viz-root .insp-h { display:flex; align-items:center; gap:8px;
+    padding:9px 13px; border-bottom:1px solid var(--grid);
+    font-size:11px; text-transform:uppercase; letter-spacing:.05em;
+    color:var(--muted); flex:none; }
+  .viz-root .insp-h .kind { color:var(--text-primary); font-weight:600; }
+  .viz-root .insp-b { padding:13px; overflow-y:auto; flex:1 1 auto; }
+  .viz-root .insp.hidden { display:none; }
+  .viz-root .insp-idle { color:var(--muted); font-size:12.5px; }
+  .viz-root .insp section { margin-bottom:14px; }
+  .viz-root .insp section:last-child { margin-bottom:0; }
+  .viz-root .insp h4 { font-size:10.5px; text-transform:uppercase;
+    letter-spacing:.05em; color:var(--muted); margin:0 0 6px; font-weight:600; }
+  .viz-root .insp .r { display:flex; justify-content:space-between; gap:12px;
+    align-items:baseline; padding:2px 0; font-size:12.5px; }
+  .viz-root .insp .r > span:first-child { color:var(--muted); flex:none; }
+  .viz-root .insp .r > span:last-child { text-align:end; min-width:0;
+    overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+
+  /* -- the identity ticket ----------------------------------------------
+   * A number is eleven digits nobody recognises. A card is a face, a name,
+   * a line of context and whatever else the directory chose to send -- and
+   * the fields are drawn from the data, not from a list here, so a service
+   * that starts sending one more shows one more. */
+  .viz-root .ticket { display:flex; gap:11px; align-items:flex-start;
+    padding:11px; border:1px solid var(--border); border-radius:10px;
+    background:var(--plane); }
+  .viz-root .ticket .face { width:46px; height:46px; border-radius:10px;
+    flex:none; object-fit:cover; background:var(--surface-1);
+    border:1px solid var(--border); }
+  /* No photo is not a hole: initials on the layer ramp, so a card without a
+   * picture is still a card and not a gap where one should be. */
+  .viz-root .ticket .initials { display:flex; align-items:center;
+    justify-content:center; font-size:16px; font-weight:600; color:#fff;
+    letter-spacing:.02em; }
+  .viz-root .ticket .who { min-width:0; flex:1 1 auto; }
+  .viz-root .ticket .nm { font-weight:600; font-size:14px;
+    overflow-wrap:anywhere; }
+  .viz-root .ticket .st { color:var(--text-secondary); font-size:12px;
+    margin-top:1px; overflow-wrap:anywhere; }
+  .viz-root .ticket .no { color:var(--muted); font-size:12px; margin-top:3px;
+    font-variant-numeric:tabular-nums; }
+  .viz-root .tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
+  .viz-root .tag { font-size:10.5px; color:var(--text-secondary);
+    background:var(--surface-1); border:1px solid var(--border);
+    border-radius:999px; padding:1px 8px; }
+  .viz-root .ticket-note { font-size:12px; color:var(--text-secondary);
+    margin-top:8px; padding-top:8px; border-top:1px solid var(--grid); }
+  .viz-root .nocard { color:var(--muted); font-size:12px; }
+
+  /* -- why a score is what it is ---------------------------------------
+   * The fold is arithmetic this tool performed, so it can always be shown:
+   * the rule, and the calls it ran over, clickable. Anything the service
+   * said on top of that sits under it, marked as the service's words. */
+  .viz-root .why { font-size:12.5px; color:var(--text-secondary);
+    line-height:1.45; }
+  .viz-root .reasons { margin-top:8px; }
+  .viz-root .reason { display:flex; gap:8px; align-items:baseline;
+    padding:3px 0; border-top:1px solid var(--grid); font-size:12.5px; }
+  .viz-root .reason:first-child { border-top:0; }
+  .viz-root .reason .rl { color:var(--text-primary); flex:1 1 auto;
+    min-width:0; overflow-wrap:anywhere; }
+  .viz-root .reason .rv { color:var(--text-secondary); flex:none;
+    font-variant-numeric:tabular-nums; }
+  .viz-root .reason .rw { flex:none; font-size:10.5px; font-weight:600;
+    color:var(--text-secondary); background:var(--plane);
+    border:1px solid var(--border); border-radius:999px; padding:0 6px; }
+  .viz-root .contribs { display:flex; flex-direction:column; gap:2px; }
+  .viz-root .contrib { display:flex; align-items:center; gap:7px; width:100%;
+    font:inherit; font-size:12px; text-align:start; cursor:pointer;
+    background:transparent; border:0; border-radius:6px; padding:3px 5px;
+    color:var(--text-primary); }
+  .viz-root .contrib:hover { background:var(--hit); }
+  .viz-root .contrib .dot { width:9px; height:9px; border-radius:3px;
+    flex:none; }
+  .viz-root .contrib .cn { flex:1 1 auto; min-width:0; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .viz-root .contrib .cv { flex:none; font-variant-numeric:tabular-nums;
+    color:var(--text-secondary); }
+  .viz-root .more { color:var(--muted); font-size:11.5px; padding:3px 5px; }
+
+  /* -- scoring that failed, as its own state ---------------------------
+   * "The service had no opinion" and "the request carrying this call fell
+   * over" are different facts, and only one of them is about the data. The
+   * colour comes from config (scoring.json), so what "we could not tell
+   * you" looks like is a deployment's decision; --scerr carries it. */
+  .viz-root .srail.errored { background:var(--scerr); opacity:.55;
+    background-image:repeating-linear-gradient(45deg,
+      rgba(255,255,255,.45), rgba(255,255,255,.45) 2px,
+      transparent 2px, transparent 4px); }
+  .viz-root .tcap.errored { border-inline-start-color:var(--scerr); }
+  .viz-root .tscore.errored { background:transparent; color:var(--scerr);
+    border:1px solid var(--scerr); font-weight:600; }
+  .viz-root .graph .gedge.errored .edge { stroke:var(--scerr);
+    stroke-dasharray:5 3; opacity:.85; }
+  .viz-root .graph .gedge.errored .ehead { fill:var(--scerr); }
+
+  /* -- what was said, in the call's own details -------------------------
+   *
+   * A transcript is a conversation, so it is drawn as one: turns in bubbles,
+   * one side per speaker, newest at the bottom. The shape is borrowed on
+   * purpose -- everybody can already read it, and a reader recognises "these
+   * two are talking" before they have read a word.
+   *
+   * What it does NOT borrow is the claim. The sides are the ENGINE's speaker
+   * labels, not the call's caller and receiver: a mapping the engine did not
+   * make is a guess, and a guess about who said what is the worst kind to make
+   * quietly. So every run of turns is chipped with the label the engine gave
+   * it, and the side is only a way of separating them on screen. */
+  .viz-root .chat { background:var(--chat-ground); border-radius:10px;
+    padding:9px 10px; display:flex; flex-direction:column; gap:5px;
+    max-height:340px; overflow-y:auto; }
+  .viz-root .bub { max-width:84%; padding:6px 9px 4px; border-radius:11px;
+    font-size:12.5px; line-height:1.42; box-shadow:0 1px 1px rgba(0,0,0,.07); }
+  /* Whichever side a turn is on, it is the READING side: align-self resolves
+   * against the writing direction, so an RTL page mirrors the thread without
+   * a second rule. */
+  .viz-root .bub.side-0 { align-self:flex-start; background:var(--chat-them);
+    border-start-start-radius:3px; }
+  .viz-root .bub.side-1 { align-self:flex-end; background:var(--chat-me);
+    border-start-end-radius:3px; }
+  .viz-root .bub .who { font-size:10px; font-weight:700; margin-bottom:2px;
+    color:var(--chat-name); letter-spacing:.02em; }
+  .viz-root .bub .tx { overflow-wrap:anywhere; }
+  /* The timestamp tucks under the last line, the way a chat client does it --
+   * an offset into the call, never a wall clock. */
+  .viz-root .bub .at { float:inline-end; font-size:9.5px; color:var(--muted);
+    font-variant-numeric:tabular-nums; margin-inline-start:8px;
+    padding-top:4px; }
+  .viz-root .chat-meta { font-size:10.5px; color:var(--muted); margin-bottom:6px;
+    font-variant-numeric:tabular-nums; }
+  .viz-root .sp-load { font:inherit; font-size:12px; cursor:pointer;
+    padding:5px 11px; border:1px solid var(--border); border-radius:8px;
+    background:var(--surface-1); color:var(--text-secondary); }
+  .viz-root .sp-load:hover { color:var(--text-primary); }
+  .viz-root .sp-load[disabled] { cursor:default; opacity:.6; }
+
+  /* -- one tree, foldable and focusable ---------------------------------
+   * A forest of forty trees in one scroll is unreadable however good each
+   * tree is. So a caption is a control: fold this tree away, or put it on
+   * its own with everything else out of the way. */
+  .viz-root .tcap { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .viz-root .tcap .fold { font:inherit; font-size:10px; width:17px; height:17px;
+    flex:none; border:1px solid var(--border); border-radius:5px; cursor:pointer;
+    background:var(--plane); color:var(--text-secondary); line-height:1; padding:0; }
+  .viz-root .tcap .cap-text { flex:1 1 auto; min-width:0; }
+  .viz-root .tcap .tact { font:inherit; font-size:10.5px; cursor:pointer;
+    padding:1px 9px; border:1px solid var(--border); border-radius:999px;
+    background:var(--plane); color:var(--text-secondary);
+    text-transform:none; letter-spacing:0; flex:none; }
+  .viz-root .tcap .tact:hover { color:var(--text-primary); background:var(--hit); }
+  .viz-root .tsec.folded > *:not(.tcap) { display:none; }
+  .viz-root .focused { display:flex; align-items:center; gap:8px;
+    font-size:12px; color:var(--text-secondary); margin-bottom:10px;
+    padding:7px 12px; background:var(--surface-1); border:1px solid var(--border);
+    border-radius:10px; }
+  .viz-root .focused b { color:var(--text-primary); }
+  .viz-root select.ghost { padding-inline-end:6px; }
+
+  /* -- the graph, at a size you choose ----------------------------------
+   * "Enlarge" fills the screen with the panel; this is the other axis of the
+   * same problem -- a forty-number subgraph is legible at 60% and a two-number
+   * one is not legible at 100%. Scaling the SVG rather than the container
+   * keeps the layout arithmetic in one coordinate system: nodes are dragged in
+   * viewBox units and the pan scroller measures rendered pixels, so the zoom
+   * has to be a transform on the drawing and a matching size on its box. */
+  .viz-root .gwrap { position:relative; }
+  .viz-root .gscale { transform-origin:top left; }
+  .viz-root[dir="rtl"] .gscale { transform-origin:top right; }
+  .viz-root .zoom { display:flex; align-items:center; gap:2px; flex:none;
+    background:var(--surface-1); border:1px solid var(--border);
+    border-radius:8px; padding:2px; }
+  .viz-root .zoom button { font:inherit; font-size:12px; line-height:1;
+    border:0; background:transparent; color:var(--text-secondary);
+    cursor:pointer; padding:5px 9px; border-radius:6px; }
+  .viz-root .zoom button:hover { background:var(--hit); color:var(--text-primary); }
+  .viz-root .zoom .zlevel { font-size:11.5px; color:var(--text-secondary);
+    min-width:42px; text-align:center; font-variant-numeric:tabular-nums; }
+
+  /* -- analysis ---------------------------------------------------------
+   * The four forest views answer "what happened". This one answers "what is
+   * worth looking at" -- who carried the traffic, when it happened, how
+   * tightly the calls followed each other, which trees to open first.
+   *
+   * Every chart here follows the same small set of rules, and they are worth
+   * stating because breaking one is what makes a chart look busy rather than
+   * quiet: thin marks, one hue unless the series ARE the subject, a hairline
+   * baseline, values labelled selectively rather than on every mark, and text
+   * that never wears the data's colour. */
+  .viz-root .an { display:grid; gap:14px;
+    grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); }
+  .viz-root .an .wide { grid-column:1 / -1; }
+  .viz-root .card { background:var(--surface-1); border:1px solid var(--border);
+    border-radius:12px; padding:14px 16px 16px; min-width:0; }
+  .viz-root .card h3 { margin:0; font-size:13px; font-weight:600;
+    color:var(--text-primary); }
+  .viz-root .card .sub2 { margin:2px 0 12px; font-size:11.5px;
+    color:var(--muted); }
+  .viz-root .card .empty { padding:6px 0; }
+
+  /* Two series, so a legend is always present -- colour-matching alone is
+   * never the identity channel. */
+  .viz-root .keys { display:flex; gap:14px; flex-wrap:wrap; margin-bottom:10px;
+    font-size:11.5px; color:var(--text-secondary); }
+  .viz-root .key { display:flex; align-items:center; gap:5px; }
+  .viz-root .key i { width:9px; height:9px; border-radius:2px; flex:none;
+    display:inline-block; font-style:normal; }
+
+  /* Horizontal bars: a label column, then one track per row. The hit target is
+   * the whole row, not the bar, so a one-call bar is as easy to hover as a
+   * forty-call one. */
+  .viz-root .hrow { display:flex; align-items:center; gap:10px; padding:3px 4px;
+    border-radius:7px; min-height:26px; }
+  .viz-root .hrow:hover { background:var(--hit); }
+  .viz-root .hrow .hlab { flex:0 0 34%; min-width:0; font-size:12px;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .viz-root .hrow .hlab small { display:block; color:var(--muted);
+    font-size:10.5px; font-variant-numeric:tabular-nums; }
+  .viz-root .htrack { flex:1 1 auto; min-width:0; display:flex; gap:2px;
+    align-items:center; }
+  /* 2px of surface between segments -- the separator is the gap, never a
+   * stroke, which would add ink that is not data. */
+  .viz-root .hseg { height:14px; min-width:2px;
+    border-start-end-radius:4px; border-end-end-radius:4px; }
+  .viz-root .hseg + .hseg { border-start-start-radius:0; border-end-start-radius:0; }
+  .viz-root .hval { flex:none; font-size:11.5px; color:var(--text-secondary);
+    font-variant-numeric:tabular-nums; min-width:26px; text-align:end; }
+
+  /* Columns: one baseline, caps rounded, the leftover of each slot left as
+   * air rather than filled. The x-axis band is inside the card's height, so
+   * the labels never push the plot into a nested scrollbar. */
+  .viz-root .cols { display:flex; align-items:flex-end; gap:3px; height:132px;
+    border-bottom:1px solid var(--baseline); padding-bottom:0; }
+  .viz-root .colslot { flex:1 1 0; min-width:0; height:100%; display:flex;
+    flex-direction:column; justify-content:flex-end; align-items:center;
+    border-radius:6px 6px 0 0; }
+  .viz-root .colslot:hover { background:var(--hit); }
+  .viz-root .colbar { width:100%; max-width:22px; border-radius:4px 4px 0 0;
+    background:var(--series-1); min-height:2px; }
+  .viz-root .colcap { font-size:10px; color:var(--text-secondary);
+    font-variant-numeric:tabular-nums; margin-bottom:3px; }
+  .viz-root .colx { display:flex; gap:3px; margin-top:5px; }
+  .viz-root .colxl { flex:1 1 0; min-width:0; text-align:center; font-size:10px;
+    color:var(--muted); font-variant-numeric:tabular-nums;
+    overflow:hidden; white-space:nowrap; }
+  /* A zero line for a histogram that has a meaningful zero (the gap chart's
+   * overlap boundary). Solid hairline: dashing would read as a threshold. */
+  .viz-root .zeroline { position:relative; }
+  .viz-root .zeromark { position:absolute; top:0; bottom:0; width:1px;
+    background:var(--text-secondary); opacity:.55; }
+  .viz-root .zerotag { font-size:10px; color:var(--muted); margin-top:4px; }
+
+  /* -- who called whom, as a grid --------------------------------------
+   * The one view here that is not a variant of the others: a matrix reads
+   * reciprocity and one-sidedness at a glance, which a tree cannot show and a
+   * bar chart flattens away. A calls B twenty times and B never calls back is
+   * a shape you see immediately in a grid and have to work out from anything
+   * else. One hue, light to dark, because the cell encodes magnitude. */
+  .viz-root .mx { display:grid; gap:2px; font-size:10px; overflow-x:auto; }
+  .viz-root .mx-h { color:var(--muted); font-size:10px; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; align-self:end; padding-bottom:2px; }
+  .viz-root .mx-r { color:var(--text-secondary); font-size:10.5px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    padding-inline-end:6px; align-self:center; text-align:end; }
+  .viz-root .mx-c { aspect-ratio:1; border-radius:3px; background:var(--plane);
+    border:1px solid var(--grid); cursor:pointer; min-height:18px; }
+  .viz-root .mx-c.on { border-color:transparent; }
+  .viz-root .mx-c:hover { outline:2px solid var(--text-primary);
+    outline-offset:-1px; }
+  .viz-root .mx-c.self { background:repeating-linear-gradient(45deg,
+    var(--grid), var(--grid) 2px, transparent 2px, transparent 4px);
+    cursor:default; }
+  /* A ramp with no key is decoration -- and a sequential scale especially,
+   * where the reader has no way to guess what dark means. */
+  .viz-root .mxkey { display:flex; align-items:center; gap:7px; margin-top:10px;
+    font-size:11px; color:var(--muted); }
+  .viz-root .mxramp { width:110px; height:8px; border-radius:4px; }
+
+  /* The ranked table is a table on purpose: past about seven rows that all
+   * carry meaning, a chart stops being the clearer form. */
+  .viz-root .atable { width:100%; border-collapse:collapse; font-size:12px; }
+  .viz-root .atable th { text-align:start; font-size:10.5px; color:var(--muted);
+    text-transform:uppercase; letter-spacing:.04em; font-weight:600;
+    padding:0 8px 6px; border-bottom:1px solid var(--grid); }
+  .viz-root .atable td { padding:5px 8px; border-bottom:1px solid var(--grid);
+    white-space:nowrap; }
+  .viz-root .atable tbody tr { cursor:pointer; }
+  .viz-root .atable tbody tr:hover { background:var(--hit); }
+  .viz-root .atable td.n { font-variant-numeric:tabular-nums; }
+  .viz-root .atable .barcell { width:34%; min-width:90px; }
+  .viz-root .atable .minibar { height:8px; border-radius:3px;
+    background:var(--series-1); min-width:2px; }
+
   `;
 
   var MAXL = 4; // ramp has 5 steps; deeper layers clamp to the last
@@ -506,14 +873,134 @@
       "profile.layer": "L{layer}",
 
       "tab.graph": "Graph",
+      "tab.cards": "Cards",
+      "tab.cards.t": "The same graph, with every number drawn as its identity " +
+        "card — face, name, role and tags",
+      "cards.traffic": "{placed} placed · {received} received",
       "tab.tree": "Tree",
       "tab.timeline": "Timeline",
       "tab.table": "Table",
+      "tab.analysis": "Analysis",
 
-      "filter.placeholder": "Identification, number, call id…",
+      "zoom.in": "Zoom in",
+      "zoom.out": "Zoom out",
+      "zoom.fit": "Fit",
+      "zoom.fit.t": "Scale the whole forest to the width of the panel",
+      "zoom.reset": "100%",
+      "zoom.reset.t": "Back to actual size",
+      "zoom.aria": "Zoom",
+
+      "an.title": "What is worth looking at",
+      "an.note": "The other views show what happened. These answer which parts " +
+        "of it to open first — and every number here is drawn from the calls " +
+        "on screen, so filtering or focusing a tree changes them.",
+      "an.empty": "Nothing to analyse yet.",
+
+      "an.kpi.pairs": "pairs",
+      "an.kpi.pairs.t": "distinct number pairs that spoke, in either direction",
+      "an.kpi.median": "median call",
+      "an.kpi.median.t": "half the calls are shorter than this, half longer -- a " +
+        "median rather than a mean, because one very long call would drag a mean",
+      "an.kpi.busiest": "busiest hour",
+      "an.kpi.busiest.t": "the hour of the day with the most calls, UTC",
+      "an.kpi.repeats": "repeat pairs",
+      "an.kpi.repeats.t": "pairs that spoke more than once inside one tree",
+      "an.kpi.scored": "scored",
+      "an.kpi.scored.t": "share of calls the scoring service returned a number for",
+      "an.kpi.spoken": "transcribed",
+      "an.kpi.spoken.t": "share of calls a transcript was fetched for",
+
+      "an.parties": "Busiest numbers",
+      "an.parties.note": "Who carried the traffic. Each bar is one party's calls, " +
+        "split by which side of them it was on.",
+      "an.placed": "placed",
+      "an.received": "received",
+      "an.parties.tip": "{name} · {placed} placed, {received} received, " +
+        "{total} in total",
+
+      "an.when": "When the calls happened",
+      "an.when.note": "Calls per {bucket} across the whole range. A cascade is a " +
+        "spike; background traffic is flat.",
+      "an.when.tip": "{when} · {count} call(s)",
+
+      "an.gaps": "How closely calls followed one another",
+      "an.gaps.note": "The gap between a call and the one it extends — the " +
+        "quantity the linking rule actually tests. Left of the line the two " +
+        "calls overlapped.",
+      "an.gaps.tip": "{range} · {count} call(s)",
+      "an.gaps.overlap": "overlap",
+      "an.gaps.after": "after",
+
+      "an.durations": "How long the calls were",
+      "an.durations.note": "Every call in the forest, by length.",
+
+      "an.matrix": "Who called whom",
+      "an.matrix.note": "Rows call, columns are called. Darker is more calls. " +
+        "A dark cell with nothing opposite it is a one-way relationship — the " +
+        "shape a tree cannot show you.",
+      "an.matrix.tip": "{from} → {to} · {count} call(s)",
+      "an.matrix.none": "{from} never called {to}",
+      "an.matrix.self": "the same number",
+      "an.matrix.least": "1 call",
+      "an.matrix.most": "{count} calls",
+
+      "an.trees": "Trees, ranked",
+      "an.trees.note": "Click a row to put that tree on its own in every view.",
+      "an.th.tree": "tree",
+      "an.th.seed": "seed",
+      "an.th.calls": "calls",
+      "an.th.tiers": "tiers",
+      "an.th.width": "width",
+      "an.th.span": "lasted",
+      "an.th.score": "score",
+      "an.th.coverage": "from",
+      "an.coverage": "{scored}/{total}",
+
+      "build.title": "Still building",
+      "build.note": "{calls} call(s) so far, across {layers} layer(s). This is the " +
+        "forest as it stands — it will keep growing.",
+
+      "filter.placeholder": "Identification, number, call id, words spoken…",
       "filter.aria": "Filter",
       "btn.expandAll": "Expand all",
       "btn.collapseAll": "Collapse all",
+      "btn.depth": "Depth",
+      "btn.depth.t": "Open every tree down to this layer and fold the rest",
+      "btn.depth.all": "all",
+      "btn.details": "Details",
+      "btn.details.t": "The panel that keeps a call, a number or a tree on screen " +
+        "after you click it, so reading it needs no pointer",
+
+      "insp.title": "Details",
+      "insp.idle": "Click a call, a number, or a tree caption. What you pick stays " +
+        "here until you pick something else.",
+      "insp.kind.call": "call",
+      "insp.kind.party": "number",
+      "insp.kind.tree": "tree",
+      "insp.caller": "Caller",
+      "insp.receiver": "Receiver",
+      "insp.when": "When",
+      "insp.identity": "Identity",
+      "insp.noCard": "No card came back for this number.",
+      "insp.noCards": "This build did not ask for identity cards.",
+      "insp.activity": "Activity",
+      "insp.inTrees": "trees",
+      "insp.score": "Score",
+      "insp.why": "Why this score",
+      "insp.whyService": "What the service said",
+      "insp.contrib": "The calls it was folded from",
+      "insp.contribMore": "and {count} more",
+      "insp.transcript": "What was said",
+      "insp.noTranscript": "No transcript for this call.",
+      "insp.tree": "This tree",
+      "insp.goTree": "Focus this tree",
+      "insp.calls": "calls",
+      "insp.tiers": "tiers",
+      "insp.width": "width",
+      "insp.roots": "root calls",
+
+      "ident.tags": "Tags",
+      "ident.note": "Note",
       "btn.reset": "Reset layout",
       "btn.reset.t": "Put every dragged number back where it was",
       "btn.enlarge": "Enlarge",
@@ -579,6 +1066,30 @@
       "score.how.sum": "sum",
       "score.partial": "{count} tree(s) came back unscored and sit at the end.",
       "score.failed": "Scoring did not complete: {reason}",
+      "score.errored": "not scored — request failed",
+      "score.t.callError": "The request carrying this call's score failed, so " +
+        "nothing has judged it. That is not the same as a service with no opinion.",
+      "score.t.treeError": "No score: the request carrying {count} of this tree's " +
+        "calls failed. Nothing has judged it — this is a broken lookup, not a dull tree.",
+      "score.brokeTrees": "{count} tree(s) could not be scored at all: the request " +
+        "carrying their calls failed.",
+      "score.legend.unscored": "no opinion",
+      "score.legend.errored": "request failed",
+      "score.why.max": "{score} is the highest of the {scored} scored call(s) in " +
+        "this tree, of {total}.",
+      "score.why.mean": "{score} is the mean of the {scored} scored call(s) in this " +
+        "tree, of {total}.",
+      "score.why.sum": "{score} is the sum of the {scored} scored call(s) in this " +
+        "tree, of {total}.",
+      "score.why.unscored": "No score: the service returned nothing for any of this " +
+        "tree's {total} call(s). Unscored is not zero — it sorts after every tree " +
+        "that has a number.",
+      "score.why.error": "No score: the request carrying {failed} of this tree's " +
+        "{total} call(s) failed.",
+      "score.why.call": "The service scored this call {score} of {max}. A tree's " +
+        "number is folded from calls like this one.",
+      "score.why.callNone": "The service returned no score for this call.",
+      "score.why.noReasons": "The service gave no reasons — only the number.",
       "tcap.calls.one": "{count} call",
       "tcap.calls.other": "{count} calls",
       "tcap.roots": "{count} root calls, one episode",
@@ -607,6 +1118,24 @@
       "row.trunc.t": "children dropped by fan_out_limit",
 
       "empty.noCalls": "No calls in this time range.",
+
+      "tree.fold": "Fold this tree away",
+      "tree.unfold": "Open this tree",
+      "tree.focus": "Focus",
+      "tree.focus.t": "Show this tree on its own, in every view",
+      "tree.focused": "Showing one tree on its own.",
+      "tree.showAll": "Show every tree",
+
+      "speech.load": "Fetch transcript",
+      "speech.loading": "Fetching…",
+      "speech.failed": "Could not fetch it: {reason}",
+      "speech.offline": "This page carries the transcripts it was built with. " +
+        "Fetching one now needs the live app.",
+      "speech.segments": "{count} turn(s)",
+      "speech.engine": "engine {engine}",
+      "speech.language": "language {language}",
+      "speech.speaker": "the engine labelled this speaker {speaker} — not " +
+        "necessarily the caller or the receiver",
 
       "sum.title": "Layer summary",
       "sum.experimental": "experimental",
@@ -684,14 +1213,132 @@
       "profile.layer": "ש{layer}",
 
       "tab.graph": "גרף",
+      "tab.cards": "כרטיסים",
+      "tab.cards.t": "אותו גרף, כשכל מספר מצויר ככרטיס הזהות שלו — תמונה, שם, " +
+        "תפקיד ותגיות",
+      "cards.traffic": "{placed} יוצאות · {received} נכנסות",
       "tab.tree": "עץ",
       "tab.timeline": "ציר זמן",
       "tab.table": "טבלה",
+      "tab.analysis": "ניתוח",
 
-      "filter.placeholder": "זיהוי, מספר, מזהה שיחה…",
+      "zoom.in": "התקרבות",
+      "zoom.out": "התרחקות",
+      "zoom.fit": "התאמה",
+      "zoom.fit.t": "התאם את כל היער לרוחב החלונית",
+      "zoom.reset": "100%",
+      "zoom.reset.t": "חזרה לגודל המקורי",
+      "zoom.aria": "מרחק תצוגה",
+
+      "an.title": "במה כדאי להסתכל",
+      "an.note": "התצוגות האחרות מראות מה קרה. כאן רואים במה להתחיל — וכל מספר " +
+        "כאן מחושב מהשיחות שעל המסך, כך שסינון או התמקדות בעץ משנים אותו.",
+      "an.empty": "אין עדיין מה לנתח.",
+
+      "an.kpi.pairs": "זוגות",
+      "an.kpi.pairs.t": "זוגות מספרים ייחודיים ששוחחו, בכל כיוון",
+      "an.kpi.median": "חציון שיחה",
+      "an.kpi.median.t": "מחצית השיחות קצרות מכך ומחצית ארוכות יותר — חציון ולא " +
+        "ממוצע, כי שיחה ארוכה אחת הייתה מטה ממוצע",
+      "an.kpi.busiest": "השעה העמוסה",
+      "an.kpi.busiest.t": "השעה ביממה עם הכי הרבה שיחות, ב‑UTC",
+      "an.kpi.repeats": "זוגות חוזרים",
+      "an.kpi.repeats.t": "זוגות ששוחחו יותר מפעם אחת בתוך עץ אחד",
+      "an.kpi.scored": "דורגו",
+      "an.kpi.scored.t": "שיעור השיחות שעבורן שירות הדירוג החזיר מספר",
+      "an.kpi.spoken": "תומללו",
+      "an.kpi.spoken.t": "שיעור השיחות שעבורן נשלף תמלול",
+
+      "an.parties": "המספרים העמוסים",
+      "an.parties.note": "מי נשא את התעבורה. כל עמודה היא השיחות של צד אחד, " +
+        "מפוצלות לפי הצד שבו היה.",
+      "an.placed": "יוצאות",
+      "an.received": "נכנסות",
+      "an.parties.tip": "{name} · {placed} יוצאות, {received} נכנסות, " +
+        "{total} בסך הכול",
+
+      "an.when": "מתי התרחשו השיחות",
+      "an.when.note": "שיחות לכל {bucket} על פני כל הטווח. מפל נראה כקפיצה; " +
+        "תעבורת רקע נראית שטוחה.",
+      "an.when.tip": "{when} · {count} שיחות",
+
+      "an.gaps": "כמה צמוד עקבו השיחות זו אחר זו",
+      "an.gaps.note": "הפער בין שיחה לשיחה שהיא מאריכה — הכמות שכלל הקישור באמת " +
+        "בודק. משמאל לקו השיחות חפפו.",
+      "an.gaps.tip": "{range} · {count} שיחות",
+      "an.gaps.overlap": "חפיפה",
+      "an.gaps.after": "אחרי",
+
+      "an.durations": "כמה ארכו השיחות",
+      "an.durations.note": "כל שיחה ביער, לפי אורך.",
+
+      "an.matrix": "מי התקשר למי",
+      "an.matrix.note": "השורות מתקשרות, העמודות נענות. כהה יותר פירושו יותר " +
+        "שיחות. תא כהה שאין לו מקביל הוא קשר חד‑כיווני — הצורה שעץ אינו יכול " +
+        "להראות.",
+      "an.matrix.tip": "{from} ← {to} · {count} שיחות",
+      "an.matrix.none": "{from} מעולם לא התקשר אל {to}",
+      "an.matrix.self": "אותו מספר",
+      "an.matrix.least": "שיחה אחת",
+      "an.matrix.most": "{count} שיחות",
+
+      "an.trees": "העצים, מדורגים",
+      "an.trees.note": "לחיצה על שורה מציגה את העץ הזה לבדו בכל התצוגות.",
+      "an.th.tree": "עץ",
+      "an.th.seed": "זרע",
+      "an.th.calls": "שיחות",
+      "an.th.tiers": "מפלסים",
+      "an.th.width": "רוחב",
+      "an.th.span": "נמשך",
+      "an.th.score": "ציון",
+      "an.th.coverage": "מתוך",
+      "an.coverage": "{scored}/{total}",
+
+      "build.title": "עדיין בבנייה",
+      "build.note": "{calls} שיחות עד כה, על פני {layers} שכבות. זהו היער כפי " +
+        "שהוא כרגע — הוא ימשיך לגדול.",
+
+      "filter.placeholder": "זיהוי, מספר, מזהה שיחה, מילים שנאמרו…",
       "filter.aria": "סינון",
       "btn.expandAll": "פתח הכול",
       "btn.collapseAll": "כווץ הכול",
+      "btn.depth": "עומק",
+      "btn.depth.t": "פתח כל עץ עד השכבה הזו וקפל את השאר",
+      "btn.depth.all": "הכול",
+      "btn.details": "פרטים",
+      "btn.details.t": "החלונית שמשאירה שיחה, מספר או עץ על המסך אחרי הלחיצה, " +
+        "כך שהקריאה אינה דורשת סמן",
+
+      "insp.title": "פרטים",
+      "insp.idle": "לחץ על שיחה, על מספר או על כותרת של עץ. מה שתבחר יישאר כאן " +
+        "עד שתבחר משהו אחר.",
+      "insp.kind.call": "שיחה",
+      "insp.kind.party": "מספר",
+      "insp.kind.tree": "עץ",
+      "insp.caller": "מתקשר",
+      "insp.receiver": "נמען",
+      "insp.when": "מתי",
+      "insp.identity": "זהות",
+      "insp.noCard": "לא חזר כרטיס עבור המספר הזה.",
+      "insp.noCards": "הבנייה הזו לא ביקשה כרטיסי זהות.",
+      "insp.activity": "פעילות",
+      "insp.inTrees": "עצים",
+      "insp.score": "ציון",
+      "insp.why": "למה זה הציון",
+      "insp.whyService": "מה שהשירות אמר",
+      "insp.contrib": "השיחות שמהן חושב",
+      "insp.contribMore": "ועוד {count}",
+      "insp.transcript": "מה נאמר",
+      "insp.noTranscript": "אין תמלול לשיחה הזו.",
+      "insp.tree": "העץ הזה",
+      "insp.goTree": "התמקד בעץ הזה",
+      "insp.calls": "שיחות",
+      "insp.tiers": "מפלסים",
+      "insp.width": "רוחב",
+      "insp.roots": "שיחות שורש",
+
+      "ident.tags": "תגיות",
+      "ident.note": "הערה",
       "btn.reset": "אפס פריסה",
       "btn.reset.t": "החזר כל מספר שנגרר למקומו המקורי",
       "btn.enlarge": "הגדלה",
@@ -756,6 +1403,29 @@
       "score.how.sum": "הסכום",
       "score.partial": "{count} עצים חזרו ללא ציון ומופיעים בסוף.",
       "score.failed": "הדירוג לא הושלם: {reason}",
+      "score.errored": "לא דורג — הבקשה נכשלה",
+      "score.t.callError": "הבקשה שנשאה את הציון של השיחה הזו נכשלה, ולכן איש לא " +
+        "שפט אותה. זה אינו כמו שירות שאין לו דעה.",
+      "score.t.treeError": "אין ציון: הבקשה שנשאה {count} משיחות העץ הזה נכשלה. " +
+        "איש לא שפט אותו — זו תקלה בשליפה, לא עץ משעמם.",
+      "score.brokeTrees": "{count} עצים לא ניתנים לדירוג כלל: הבקשה שנשאה את " +
+        "שיחותיהם נכשלה.",
+      "score.legend.unscored": "אין דעה",
+      "score.legend.errored": "הבקשה נכשלה",
+      "score.why.max": "{score} הוא הגבוה מבין {scored} השיחות המדורגות בעץ הזה, " +
+        "מתוך {total}.",
+      "score.why.mean": "{score} הוא הממוצע של {scored} השיחות המדורגות בעץ הזה, " +
+        "מתוך {total}.",
+      "score.why.sum": "{score} הוא הסכום של {scored} השיחות המדורגות בעץ הזה, " +
+        "מתוך {total}.",
+      "score.why.unscored": "אין ציון: השירות לא החזיר דבר לאף אחת מ‑{total} " +
+        "השיחות בעץ הזה. היעדר ציון אינו אפס — עץ כזה ממוין אחרי כל עץ שיש לו מספר.",
+      "score.why.error": "אין ציון: הבקשה שנשאה {failed} מתוך {total} משיחות העץ " +
+        "הזה נכשלה.",
+      "score.why.call": "השירות נתן לשיחה הזו ציון {score} מתוך {max}. הציון של " +
+        "עץ מחושב משיחות כמו זו.",
+      "score.why.callNone": "השירות לא החזיר ציון לשיחה הזו.",
+      "score.why.noReasons": "השירות לא נימק — רק מספר.",
       "tcap.calls.one": "שיחה אחת",
       "tcap.calls.other": "{count} שיחות",
       "tcap.roots": "{count} שיחות שורש, אירוע אחד",
@@ -784,6 +1454,24 @@
       "row.trunc.t": "ילדים שהושמטו בגלל fan_out_limit",
 
       "empty.noCalls": "אין שיחות בטווח הזמן הזה.",
+
+      "tree.fold": "קפל את העץ הזה",
+      "tree.unfold": "פתח את העץ הזה",
+      "tree.focus": "התמקדות",
+      "tree.focus.t": "הצג את העץ הזה לבדו, בכל התצוגות",
+      "tree.focused": "מוצג עץ אחד בלבד.",
+      "tree.showAll": "הצג את כל העצים",
+
+      "speech.load": "שליפת תמלול",
+      "speech.loading": "שולף…",
+      "speech.failed": "לא ניתן לשלוף: {reason}",
+      "speech.offline": "הדף הזה נושא את התמלולים שאיתם נבנה. שליפה עכשיו דורשת " +
+        "את היישום החי.",
+      "speech.segments": "{count} תורות",
+      "speech.engine": "מנוע {engine}",
+      "speech.language": "שפה {language}",
+      "speech.speaker": "המנוע סימן את הדובר הזה כ‑{speaker} — לא בהכרח המתקשר " +
+        "או הנמען",
 
       "sum.title": "סיכום שכבות",
       "sum.experimental": "ניסיוני",
@@ -1045,25 +1733,127 @@
     root.setAttribute("lang", lang || "en");
     tipEl.setAttribute("dir", L["dir"]);
 
-    // Every node gets a stable id and a link to its parent, so a call can be
-    // traced back to the seed from whichever view you are looking at.
-    // __tree keys a call to the tree it belongs to. Highlighting a number is a
-    // question about one tree ("how did it reach the seed here?"), so it needs
-    // to know where a call sits, not only what it is.
-    /* -- tree scores ------------------------------------------------------
-     * An external service scores calls; engine/scores.py folds those into one
-     * number per tree and files it under the tree's 1-based position, which is
-     * the same number the caption prints. Absent unless the build asked for
-     * scores and the deployment has a scoring service, so everything below is
-     * a no-op on a payload that has none -- the ordering does not change and
-     * no colour is drawn. */
-    var SCORES = data.scores || null;
-    var SCORE_BY_KEY = Object.create(null);
-    if (SCORES) {
-      (SCORES.trees || []).forEach(function (s) { SCORE_BY_KEY[s.key] = s; });
+    /* -- everything derived from the payload ------------------------------
+     *
+     * Held in one place and rebuilt in one function, because the payload can
+     * be REPLACED while the page is open: a build publishes its forest layer
+     * by layer, and the app pushes each one in rather than reloading the page
+     * (see `update` at the bottom). Reloading would work and would throw away
+     * the tab you are on, the numbers you dragged, the call you selected and
+     * where you had scrolled to -- every time a layer landed, which is exactly
+     * when you are watching.
+     *
+     * So: nothing below this comment may capture `data` itself. Read these
+     * variables instead, and `ingest` keeps them true.
+     */
+    var SCORES = null, SCORE_BY_KEY, SCALE_MIN = 0, SCALE_MAX = 100;
+    var FAILED_CALLS, SCORE_COLORS, REASONS;
+    var CARDS, TRANSCRIPTS, TRANSCRIPT_META;
+    var flat, parentOf, byId, treeByKey;
+    var hasIdents, maxLayer, t0, t1, span, M, down, PARTIAL;
+
+    function ingest(next) {
+      data = next || { forests: [] };
+      data.forests = data.forests || [];
+      PARTIAL = data.partial === true;
+      M = data.meta || {};
+      down = M.direction === "down";
+
+      /* -- tree scores ----------------------------------------------------
+       * An external service scores calls; engine/scores.py folds those into
+       * one number per tree and files it under the tree's 1-based position,
+       * which is the same number the caption prints. Absent unless the build
+       * asked for scores and the deployment has a scoring service, so all of
+       * this is a no-op on a payload that has none -- the ordering does not
+       * change and no colour is drawn. */
+      SCORES = data.scores || null;
+      SCORE_BY_KEY = Object.create(null);
+      FAILED_CALLS = Object.create(null);
+      REASONS = (SCORES && SCORES.reasons) || {};
+      if (SCORES) {
+        (SCORES.trees || []).forEach(function (s) { SCORE_BY_KEY[s.key] = s; });
+        // Calls whose REQUEST failed, as opposed to calls the service simply
+        // had no opinion about. Two states, two colours -- see scoreState.
+        (SCORES.failed || []).forEach(function (id) { FAILED_CALLS[id] = 1; });
+      }
+      SCALE_MIN = SCORES && SCORES.scale ? SCORES.scale.min : 0;
+      SCALE_MAX = SCORES && SCORES.scale ? SCORES.scale.max : 100;
+      // What the two answerless states look like is configuration, carried on
+      // the report (scoring.json). Defaults here only so a payload written by
+      // an older build still draws something sane.
+      SCORE_COLORS = (SCORES && SCORES.colors) || {};
+      if (!SCORE_COLORS.unscored) SCORE_COLORS.unscored = "#898781";
+      if (!SCORE_COLORS.error) SCORE_COLORS.error = "#8e6bb1";
+      root.style.setProperty("--scerr", SCORE_COLORS.error);
+
+      // Identity cards, keyed by number, and transcripts, keyed by call id.
+      // Both are optional and both are read through accessors, so every view
+      // works unchanged on a payload that has neither.
+      CARDS = (data.identities && data.identities.cards) || null;
+      TRANSCRIPT_META = data.transcripts || null;
+      TRANSCRIPTS = (data.transcripts && data.transcripts.items) || null;
+
+      indexForest();
     }
-    var SCALE_MIN = SCORES && SCORES.scale ? SCORES.scale.min : 0;
-    var SCALE_MAX = SCORES && SCORES.scale ? SCORES.scale.max : 100;
+
+    /* Every node gets a stable id and a link to its parent, so a call can be
+     * traced back to the seed from whichever view you are looking at. __tree
+     * keys a call to the tree it belongs to: highlighting a number is a
+     * question about ONE tree ("how did it reach the seed here?"), so it needs
+     * to know where a call sits, not only what it is. */
+    function indexForest() {
+      flat = [];
+      parentOf = Object.create(null);
+      byId = Object.create(null);
+      treeByKey = Object.create(null);
+
+      data.forests.forEach(function (f, fi) {
+        f.trees = f.trees || [];
+        f.__index = fi;
+        f.trees.forEach(function (t, ti) {
+          // A tree's key is its FIRST ROOT CALL, not its position.
+          //
+          // Position is not stable while a build runs: a later layer can join
+          // two trees into one, and every tree after them shifts down. Keying
+          // view state -- which tree is focused, which is folded, which the
+          // reader selected -- by position would mean a landing layer silently
+          // moved you onto a different tree, which is exactly the kind of
+          // quiet wrongness this tool must not produce. Keyed by a call id,
+          // the worst that happens is the state is dropped when the tree it
+          // named stops existing, and dropping it is visible.
+          t.__key = fi + ":" + (t.roots.length ? t.roots[0].call_id : ti);
+          // The position the caption prints and the score is filed under.
+          // Kept on the tree so sorting cannot separate a tree from its own
+          // number.
+          t.__index = ti + 1;
+          t.__seed = f.seed;
+          t.__score = SCORE_BY_KEY[fi + ":" + (ti + 1)] || null;
+          treeByKey[t.__key] = t;
+          t.roots.forEach(function (r) {
+            (function walk(n, parent) {
+              n.__vid = flat.length;
+              n.__tree = t.__key;
+              flat.push(n);
+              byId[n.call_id] = n;
+              if (parent) parentOf[n.__vid] = parent;
+              n.children.forEach(function (c) { walk(c, n); });
+            })(r, null);
+          });
+        });
+      });
+
+      hasIdents = flat.some(function (n) {
+        return n.caller_name || n.receiver_name || cardOf(n.caller) ||
+               cardOf(n.receiver);
+      });
+      maxLayer = flat.length
+        ? Math.max.apply(null, flat.map(function (n) { return n.layer; })) : 0;
+      t0 = flat.length
+        ? Math.min.apply(null, flat.map(function (n) { return n.start; })) : 0;
+      t1 = flat.length
+        ? Math.max.apply(null, flat.map(function (n) { return n.end; })) : 1;
+      span = Math.max(t1 - t0, 1);
+    }
 
     /* The gradient: cold at the bottom of the scale, hot at the top, amber
      * through the middle so the two ends are not the only distinguishable
@@ -1104,19 +1894,95 @@
       return (value === undefined || value === null) ? null : value;
     }
 
+    /* -- three states, not two --------------------------------------------
+     *
+     * "none"     this build has no scores at all; draw the row as it always was
+     * "scored"   a number came back
+     * "unscored" the service was asked and had no opinion
+     * "error"    the REQUEST carrying this call failed -- nobody has judged it
+     *
+     * The last two look the same to a naive reader and mean opposite things:
+     * one is a fact about the call, the other is a fault in the plumbing. A
+     * grey that covered both would quietly turn an outage into a finding. */
+    function scoreState(callId) {
+      if (!SCORES) return "none";
+      if (callScore(callId) !== null) return "scored";
+      return FAILED_CALLS[callId] ? "error" : "unscored";
+    }
+
+    /* The colour for a state that has no number behind it. Configuration --
+     * see scoring.json -- because what a deployment reads as "we could not
+     * tell you" is a decision about its own palette. */
+    function stateColor(state) {
+      return state === "error" ? SCORE_COLORS.error : SCORE_COLORS.unscored;
+    }
+
+    /* -- identity ---------------------------------------------------------
+     *
+     * A card, when a directory had one. Every reader of this goes through the
+     * same three-step preference, and it is the reason a card improves every
+     * view at once rather than only the one that shows the card: what the
+     * directory calls this party, else what the CDR's own identification says,
+     * else the number -- which is always something. */
+    function cardOf(number) {
+      if (!CARDS || !number) return null;
+      return CARDS[number] || null;
+    }
+
+    function displayFor(number, ident) {
+      var card = cardOf(number);
+      if (card && card.display) return card.display;
+      return ident || "";
+    }
+
+    /* Up to two initials from a display name, for a card with no picture. Read
+     * off the first strong characters of the first two words, so it works the
+     * same on either script. */
+    function initialsOf(text, number) {
+      var words = String(text || "").trim().split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        // No name at all: the last two digits of the number are at least
+        // something that differs between two parties on the same screen.
+        var digits = String(number || "").replace(/\D/g, "");
+        return digits.slice(-2) || "·";
+      }
+      return (words[0].charAt(0) + (words[1] ? words[1].charAt(0) : ""))
+        .toUpperCase();
+    }
+
+    /* -- speech -----------------------------------------------------------
+     * Transcripts are keyed by call id and every one is optional, so both
+     * readers coalesce rather than assuming a shape. */
+    function transcriptOf(callId) {
+      if (!TRANSCRIPTS) return null;
+      return TRANSCRIPTS[callId] || null;
+    }
+
+    function hasSpeech() {
+      return !!(TRANSCRIPT_META || (TRANSCRIPTS && Object.keys(TRANSCRIPTS).length));
+    }
+
+    /* The whole of one transcript as searchable text, so the filter box finds
+     * a call by something that was said on it and not only by its number. */
+    function transcriptText(callId) {
+      var found = transcriptOf(callId);
+      if (!found) return "";
+      return (found.segments || []).map(function (s) { return s.text || ""; })
+        .join(" ");
+    }
+
     /* A graph edge stands for EVERY call between one ordered pair, so it folds
-     * them the same way a tree folds its calls. Under the default `max` that
-     * means one hot call in a bundle paints the whole route hot, which is the
-     * point: a bundle must not be able to hide the call worth seeing. */
+     * them the same way a tree folds its calls -- whichever way that is. The
+     * two must agree: an edge painted by its highest call inside a forest
+     * ranked by averages would be telling a different story from the trees
+     * around it. */
     function foldScores(values) {
       if (!values.length) return null;
-      var how = SCORES && SCORES.aggregate;
+      var how = (SCORES && SCORES.aggregate) || "mean";
       var total = 0, i;
-      if (how === "mean" || how === "sum") {
-        for (i = 0; i < values.length; i++) total += values[i];
-        return how === "mean" ? total / values.length : total;
-      }
-      return Math.max.apply(null, values);
+      if (how === "max") return Math.max.apply(null, values);
+      for (i = 0; i < values.length; i++) total += values[i];
+      return how === "sum" ? total : total / values.length;
     }
 
     function bundleScore(calls) {
@@ -1134,13 +2000,13 @@
      * the .anc/.sel highlight rules can still override by cascade -- what the
      * reader clicked has to stay louder than what the service thought. */
     function paintByScore(el, callId) {
-      if (!SCORES) return null;
-      var value = callScore(callId);
-      if (value === null) {
-        el.classList.add("unscored");
+      var state = scoreState(callId);
+      if (state === "none") return null;
+      if (state !== "scored") {
+        el.classList.add(state === "error" ? "errored" : "unscored");
         return null;
       }
-      var paint = scoreColor(value);
+      var paint = scoreColor(callScore(callId));
       el.classList.add("scored");
       el.style.setProperty("--sc", paint.bg);
       el.style.setProperty("--sct", paint.tint(0.30));
@@ -1149,12 +2015,17 @@
 
     /* The leading-edge rail markup for a row. Empty without scores. */
     function railHtml(callId) {
-      if (!SCORES) return "";
-      var value = callScore(callId);
-      if (value === null) {
+      var state = scoreState(callId);
+      if (state === "none") return "";
+      if (state === "error") {
+        return '<span class="srail errored" title="' +
+          esc(T("score.t.callError")) + '"></span>';
+      }
+      if (state === "unscored") {
         return '<span class="srail unscored" title="' +
           esc(T("score.t.callUnscored")) + '"></span>';
       }
+      var value = callScore(callId);
       var paint = scoreColor(value);
       return '<span class="srail" style="--sc:' + paint.bg + '" title="' +
         esc(T("score.t.call", { score: Math.round(value * 10) / 10,
@@ -1190,57 +2061,112 @@
       });
     }
 
-    var flat = [], parentOf = Object.create(null), byId = Object.create(null);
-    data.forests.forEach(function (f, fi) {
-      f.trees.forEach(function (t, ti) {
-        t.__key = fi + ":" + ti;
-        // The position the caption prints and the score is filed under. Kept
-        // on the tree so sorting cannot separate a tree from its own number.
-        t.__index = ti + 1;
-        t.__score = SCORE_BY_KEY[fi + ":" + (ti + 1)] || null;
-        t.roots.forEach(function (r) {
-          (function walk(n, parent) {
-            n.__vid = flat.length;
-            n.__tree = t.__key;
-            flat.push(n);
-            byId[n.call_id] = n;
-            if (parent) parentOf[n.__vid] = parent;
-            n.children.forEach(function (c) { walk(c, n); });
-          })(r, null);
-        });
-      });
-    });
+    /* -- one tree at a time -----------------------------------------------
+     *
+     * A forest of forty trees in one scroll is unreadable however good each
+     * tree is, and "scroll past the thirty-nine you do not want" is not a
+     * reading strategy. Two answers, and they compose:
+     *
+     *   FOLD    a tree's caption stays, its contents go. Cheap, reversible,
+     *           and it keeps the ranking on screen while clearing the room.
+     *   FOCUS   one tree, on its own, in EVERY view -- so switching tabs
+     *           keeps you on the thing you were looking at rather than
+     *           dropping you back into the whole forest.
+     *
+     * Both are view state, not data: they survive a payload being replaced
+     * mid-build, which is exactly when losing your place is most annoying. */
+    var focus = null;
+    var folded = Object.create(null);
+    /* How large the graph is drawn. A forty-number subgraph is unreadable at
+     * 100% and a two-number one is unreadable at 60%, so this is a control
+     * rather than a constant. It scales the DRAWING, not the container: nodes
+     * are dragged in viewBox units and the pan scroller measures rendered
+     * pixels, and `bindDrag` divides one by the other -- so a transform on the
+     * drawing keeps the drag arithmetic correct at every level for free. */
+    var zoom = 1;
+    var ZOOM_MIN = 0.3, ZOOM_MAX = 2.5;
 
-    var hasIdents = flat.some(function (n) { return n.caller_name || n.receiver_name; });
-    var maxLayer = flat.length ? Math.max.apply(null, flat.map(function (n) { return n.layer; })) : 0;
-    var t0 = flat.length ? Math.min.apply(null, flat.map(function (n) { return n.start; })) : 0;
-    var t1 = flat.length ? Math.max.apply(null, flat.map(function (n) { return n.end; })) : 1;
-    var span = Math.max(t1 - t0, 1);
-    var M = data.meta || {};
-    var down = M.direction === "down";
+    function setZoom(next) {
+      var clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next));
+      if (Math.abs(clamped - zoom) < 0.001) return;
+      zoom = clamped;
+      render();
+    }
+
+    /* Scale the widest subgraph to the panel. The one level nobody has to
+     * guess at: it is whatever makes the whole forest fit. */
+    function fitZoom() {
+      var canvas = panel.querySelector(".gcanvas");
+      var drawn = panel.querySelector(".gwrap");
+      if (!canvas || !drawn) return;
+      var available = canvas.clientWidth - 4;
+      var natural = parseFloat(drawn.dataset.width || "0");
+      if (!(available > 0) || !(natural > 0)) return;
+      setZoom(available / natural);
+    }
+
+    function visibleTrees(f) {
+      var list = orderedTrees(f);
+      return focus ? list.filter(function (t) { return t.__key === focus; }) : list;
+    }
+
+    /* The calls on screen right now -- the table and the speech list read the
+     * forest flat, and both have to respect a focus the other views obey. */
+    function visibleCalls() {
+      return focus
+        ? flat.filter(function (n) { return n.__tree === focus; })
+        : flat;
+    }
+
+    function setFocus(key) {
+      focus = focus === key ? null : key;
+      render();
+    }
 
     root.innerHTML =
+      '<div class="building" hidden></div>' +
       '<div class="sub"></div><div class="chips"></div><div class="stats"></div>' +
       '<div class="profile"></div>' +
       // Graph leads: who called whom is the question people arrive with, and
       // the diagram answers it before the indented list does.
       '<div class="bar"><div class="tabs" role="tablist">' +
       '<button role="tab" aria-selected="true" data-view="graph">' + esc(T("tab.graph")) + "</button>" +
+      '<button role="tab" aria-selected="false" data-view="cards" title="' +
+      esc(T("tab.cards.t")) + '">' + esc(T("tab.cards")) + "</button>" +
       '<button role="tab" aria-selected="false" data-view="tree">' + esc(T("tab.tree")) + "</button>" +
       '<button role="tab" aria-selected="false" data-view="timeline">' + esc(T("tab.timeline")) + "</button>" +
-      '<button role="tab" aria-selected="false" data-view="table">' + esc(T("tab.table")) + "</button></div>" +
+      '<button role="tab" aria-selected="false" data-view="table">' + esc(T("tab.table")) + "</button>" +
+      '<button role="tab" aria-selected="false" data-view="analysis">' +
+      esc(T("tab.analysis")) + "</button></div>" +
       // The query is a phone number or a call id either way, so the box stays LTR.
       '<input type="search" class="q" dir="ltr" placeholder="' + esc(T("filter.placeholder")) +
       '" aria-label="' + esc(T("filter.aria")) + '">' +
       '<button class="ghost x-expand">' + esc(T("btn.expandAll")) + "</button>" +
       '<button class="ghost x-collapse">' + esc(T("btn.collapseAll")) + "</button>" +
+      '<label class="ghost x-depthwrap" title="' + esc(T("btn.depth.t")) + '">' +
+      esc(T("btn.depth")) + ' <select class="x-depth"></select></label>' +
       '<button class="ghost x-reset" title="' + esc(T("btn.reset.t")) + '">' +
       esc(T("btn.reset")) + "</button>" +
-      '<button class="ghost icon x-big" aria-pressed="false" style="margin-inline-start:auto" ' +
+      '<div class="zoom x-zoom" role="group" aria-label="' + esc(T("zoom.aria")) + '">' +
+      '<button class="x-zout" title="' + esc(T("zoom.out")) + '" aria-label="' +
+      esc(T("zoom.out")) + '">−</button>' +
+      '<span class="zlevel">100%</span>' +
+      '<button class="x-zin" title="' + esc(T("zoom.in")) + '" aria-label="' +
+      esc(T("zoom.in")) + '">+</button>' +
+      '<button class="x-zfit" title="' + esc(T("zoom.fit.t")) + '">' +
+      esc(T("zoom.fit")) + "</button></div>" +
+      '<button class="ghost x-details" aria-pressed="true" style="margin-inline-start:auto" ' +
+      'title="' + esc(T("btn.details.t")) + '">' + esc(T("btn.details")) + "</button>" +
+      '<button class="ghost icon x-big" aria-pressed="false" ' +
       'aria-label="' + esc(T("btn.enlarge")) + '" ' +
       'title="' + esc(T("btn.enlarge.t")) + '">' +
       ICON_ENLARGE + "</button></div>" +
-      '<div class="legend"></div><div class="lineage idle"></div><div class="panel"></div>';
+      '<div class="legend"></div><div class="focused" hidden></div>' +
+      '<div class="lineage idle"></div>' +
+      '<div class="work"><div class="panel"></div>' +
+      '<aside class="insp"><div class="insp-h">' +
+      '<span class="kind">' + esc(T("insp.title")) + "</span>" +
+      '<span class="what"></span></div><div class="insp-b"></div></aside></div>';
 
     var $ = function (s) { return root.querySelector(s); };
     var panel = $(".panel");
@@ -1248,78 +2174,103 @@
     // hand-arranged layout survives switching views and re-rendering.
     var moved = Object.create(null);
 
-    $(".sub").textContent = T(M.direction === "down" ? "sub.down" : "sub.up");
+    /* The page above the views: what was asked, what came back, and -- while a
+     * build is still running -- the fact that it is. Redrawn whenever the
+     * payload is replaced, because every number in it changes as layers land. */
+    function renderHeader() {
+      $(".sub").textContent = T(M.direction === "down" ? "sub.down" : "sub.up");
 
-    $(".chips").innerHTML = [
-      // The range is two timestamps: an LTR run whatever the language, so it
-      // keeps its own arrow and is isolated from the surrounding direction.
-      ["chip.range", '<bdi dir="ltr">' + esc(M.start_time) + " → " + esc(M.end_time) + "</bdi>"],
-      ["chip.window", dur(M.window)],
-      ["chip.maxLayers", M.max_layers],
-      ["chip.minCall", dur(M.minimal_call_length)],
-      ["chip.minLayers", M.minimal_tree_layers || undefined],
-      ["chip.minWidth", M.minimal_tree_width || undefined],
-      ["chip.direction", T(M.direction === "down" ? "dir.oneToMany" : "dir.manyToOne")]
-    ].filter(function (kv) { return kv[1] !== undefined; })
-      // The range is already markup (see above); everything else is a value
-      // that still has to be escaped.
-      .map(function (kv) { return [kv[0], kv[0] === "chip.range" ? kv[1] : esc(kv[1])]; })
-      .map(function (kv) {
-        return '<span class="chip">' + esc(T(kv[0])) + " <b>" + kv[1] + "</b></span>";
-      })
-      .join("");
+      var banner = $(".building");
+      banner.hidden = !PARTIAL;
+      if (PARTIAL) {
+        banner.innerHTML = '<span class="pulse" aria-hidden="true"></span>' +
+          "<span><b>" + esc(T("build.title")) + "</b> · " +
+          esc(T("build.note", {
+            calls: flat.length,
+            layers: (M.layers_expanded || 0) + 1
+          })) + "</span>";
+      }
 
-    var numbers = {};
-    flat.forEach(function (n) { numbers[n.caller] = 1; numbers[n.receiver] = 1; });
-    var truncated = flat.filter(function (n) { return n.truncated; }).length;
-    var tiles = [
-      ["stat.calls", flat.length],
-      ["stat.trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0)],
-      ["stat.depth", flat.length ? maxLayer + 1 : 0],
-      ["stat.numbers", Object.keys(numbers).length],
-      ["stat.span", flat.length ? dur(span) : "—"]
-    ];
-    var perLayer = [];
-    flat.forEach(function (n) { perLayer[n.layer] = (perLayer[n.layer] || 0) + 1; });
-    var tallest = perLayer.length ? Math.max.apply(null, perLayer) : 0;
+      $(".chips").innerHTML = [
+        // The range is two timestamps: an LTR run whatever the language, so it
+        // keeps its own arrow and is isolated from the surrounding direction.
+        ["chip.range", '<bdi dir="ltr">' + esc(M.start_time) + " → " + esc(M.end_time) + "</bdi>"],
+        ["chip.window", dur(M.window)],
+        ["chip.maxLayers", M.max_layers],
+        ["chip.minCall", dur(M.minimal_call_length)],
+        ["chip.minLayers", M.minimal_tree_layers || undefined],
+        ["chip.minWidth", M.minimal_tree_width || undefined],
+        ["chip.direction", T(M.direction === "down" ? "dir.oneToMany" : "dir.manyToOne")]
+      ].filter(function (kv) { return kv[1] !== undefined; })
+        // The range is already markup (see above); everything else is a value
+        // that still has to be escaped.
+        .map(function (kv) { return [kv[0], kv[0] === "chip.range" ? kv[1] : esc(kv[1])]; })
+        .map(function (kv) {
+          return '<span class="chip">' + esc(T(kv[0])) + " <b>" + kv[1] + "</b></span>";
+        })
+        .join("");
 
-    var widest = 0;
-    data.forests.forEach(function (f) {
-      f.trees.forEach(function (t) { widest = Math.max(widest, treeWidth(t)); });
-    });
-    tiles.push(["stat.width", widest]);
-    if (truncated) tiles.push(["stat.truncated", truncated]);
-    if (M.trees_filtered) tiles.push(["stat.filtered", M.trees_filtered]);
-    if (M.roots_merged) tiles.push(["stat.merged", M.roots_merged]);
-    if (M.cross_links) tiles.push(["stat.crossLinks", M.cross_links]);
-    $(".stats").innerHTML = tiles.map(function (kv) {
-      return '<div class="stat" title="' + esc(T(kv[0] + ".t")) + '">' +
-        '<div class="v">' + esc(kv[1]) + '</div><div class="k">' +
-        esc(T(kv[0])) + "</div></div>";
-    }).join("");
+      var numbers = Object.create(null);
+      flat.forEach(function (n) { numbers[n.caller] = 1; numbers[n.receiver] = 1; });
+      var truncated = flat.filter(function (n) { return n.truncated; }).length;
+      var tiles = [
+        ["stat.calls", flat.length],
+        ["stat.trees", data.forests.reduce(function (a, f) { return a + f.trees.length; }, 0)],
+        ["stat.depth", flat.length ? maxLayer + 1 : 0],
+        ["stat.numbers", Object.keys(numbers).length],
+        ["stat.span", flat.length ? dur(span) : "—"]
+      ];
+      var perLayer = [];
+      flat.forEach(function (n) { perLayer[n.layer] = (perLayer[n.layer] || 0) + 1; });
+      for (var pl = 0; pl <= maxLayer; pl++) perLayer[pl] = perLayer[pl] || 0;
+      var tallest = perLayer.length ? Math.max.apply(null, perLayer) : 0;
 
-    // Calls per layer: how the forest fans out, and where it stops.
-    if (flat.length) {
-      $(".profile").innerHTML = '<span class="ptitle">' + esc(T("profile.title")) + "</span>" +
-        perLayer.map(function (count, layer) {
-          var h = Math.max(Math.round((count / tallest) * 42), 2);
-          return '<div class="pcol" title="' +
-            esc(T("profile.col", { layer: layer, count: count })) + '">' +
-            '<span class="pn">' + count + "</span>" +
-            '<span class="pbar ' + layClass(layer) + '" style="height:' + h + 'px"></span>' +
-            '<span class="pl">' + esc(T("profile.layer", { layer: layer })) + "</span></div>";
-        }).join("");
-    } else {
-      $(".profile").hidden = true;
+      var widest = 0;
+      data.forests.forEach(function (f) {
+        f.trees.forEach(function (t) { widest = Math.max(widest, treeWidth(t)); });
+      });
+      tiles.push(["stat.width", widest]);
+      if (truncated) tiles.push(["stat.truncated", truncated]);
+      if (M.trees_filtered) tiles.push(["stat.filtered", M.trees_filtered]);
+      if (M.roots_merged) tiles.push(["stat.merged", M.roots_merged]);
+      if (M.cross_links) tiles.push(["stat.crossLinks", M.cross_links]);
+      $(".stats").innerHTML = tiles.map(function (kv) {
+        return '<div class="stat" title="' + esc(T(kv[0] + ".t")) + '">' +
+          '<div class="v">' + esc(kv[1]) + '</div><div class="k">' +
+          esc(T(kv[0])) + "</div></div>";
+      }).join("");
+
+      // Calls per layer: how the forest fans out, and where it stops.
+      $(".profile").hidden = !flat.length;
+      if (flat.length) {
+        $(".profile").innerHTML = '<span class="ptitle">' + esc(T("profile.title")) + "</span>" +
+          perLayer.map(function (count, layer) {
+            var h = Math.max(Math.round((count / (tallest || 1)) * 42), 2);
+            return '<div class="pcol" title="' +
+              esc(T("profile.col", { layer: layer, count: count })) + '">' +
+              '<span class="pn">' + count + "</span>" +
+              '<span class="pbar ' + layClass(layer) + '" style="height:' + h + 'px"></span>' +
+              '<span class="pl">' + esc(T("profile.layer", { layer: layer })) + "</span></div>";
+          }).join("");
+      }
+
+      // identity is never colour-alone: every layer is also named
+      $(".legend").innerHTML = "<span>" + esc(T("legend.layer")) + '</span><div class="items">' +
+        Array.from({ length: maxLayer + 1 }, function (_, i) {
+          return '<span class="item"><span class="sw ' + layClass(i) + '"></span>' +
+            (i === 0 ? esc(T("legend.root")) : i) + "</span>";
+        }).join("") + "</div>" +
+        '<span style="margin-inline-start:auto">' + esc(T("legend.hint")) + "</span>";
+
+      // The depth control only reaches as deep as the forest goes.
+      var depth = $(".x-depth");
+      if (depth.options.length !== maxLayer + 2) {
+        depth.innerHTML = '<option value="-1">' + esc(T("btn.depth.all")) + "</option>" +
+          Array.from({ length: maxLayer + 1 }, function (_, i) {
+            return '<option value="' + i + '">' + i + "</option>";
+          }).join("");
+      }
     }
-
-    // identity is never colour-alone: every layer is also named
-    $(".legend").innerHTML = "<span>" + esc(T("legend.layer")) + '</span><div class="items">' +
-      Array.from({ length: maxLayer + 1 }, function (_, i) {
-        return '<span class="item"><span class="sw ' + layClass(i) + '"></span>' +
-          (i === 0 ? esc(T("legend.root")) : i) + "</span>";
-      }).join("") + "</div>" +
-      '<span style="margin-inline-start:auto">' + esc(T("legend.hint")) + "</span>";
 
     /* One party in a tooltip: its identification in full when there is one,
      * else its number. Each is isolated, and a bare number is pinned LTR --
@@ -1354,7 +2305,8 @@
         }).join(", ")]);
       }
       if (n.truncated) kv.push([T("tip.truncated"), esc(T("tip.truncated.v"))]);
-      tipEl.innerHTML = tipHead(n.caller, n.caller_name, n.receiver, n.receiver_name) +
+      tipEl.innerHTML = tipHead(n.caller, displayFor(n.caller, n.caller_name),
+                                n.receiver, displayFor(n.receiver, n.receiver_name)) +
         kv.map(function (kv) {
           return '<div class="r"><span>' + esc(kv[0]) + "</span><span>" + kv[1] + "</span></div>";
         }).join("");
@@ -1411,7 +2363,8 @@
         }
         kv.push([T("tip.layer"), rep.layer]);
         tipEl.innerHTML =
-          tipHead(bd.from, rep.caller_name, bd.to, rep.receiver_name) +
+          tipHead(bd.from, displayFor(bd.from, rep.caller_name),
+                  bd.to, displayFor(bd.to, rep.receiver_name)) +
           kv.map(function (x) {
             return '<div class="r"><span>' + esc(x[0]) + "</span><span>" + x[1] + "</span></div>";
           }).join("");
@@ -1419,10 +2372,23 @@
       });
       el.addEventListener("mouseleave", hideTip);
     }
+    /* What the filter box matches a call on. Deliberately wider than what any
+     * view prints: the identification is shortened on screen but searched in
+     * full, a card's display name and tags are searchable even where only the
+     * number is drawn, and the words spoken on a call find the call. Searching
+     * for less than is there would make the box lie about what it has. */
     function textKey(n) {
-      return (n.caller + " " + (n.caller_name || "") + " " +
-              n.receiver + " " + (n.receiver_name || "") + " " +
-              n.call_id).toLowerCase();
+      var parts = [n.caller, n.caller_name || "", n.receiver,
+                   n.receiver_name || "", n.call_id];
+      [n.caller, n.receiver].forEach(function (number) {
+        var card = cardOf(number);
+        if (card) {
+          parts.push(card.display || "", card.subtitle || "",
+                     (card.tags || []).join(" "));
+        }
+      });
+      parts.push(transcriptText(n.call_id));
+      return parts.join(" ").toLowerCase();
     }
 
     /* -- selection: two questions, two answers ----------------------------
@@ -1436,9 +2402,24 @@
      * every call between the same pair lights up, across every tree. That is
      * the run the ×N edge badge counts, and it reads in either direction:
      * A calling B and B calling A is one relationship, not two.
+     *
+     * Clicking a TREE asks "what is this one, and why is it ranked here?" --
+     * it lights nothing, because a whole tree lit is a tree with no shape
+     * left, and fills the inspector instead.
+     *
+     * Whichever it is, the answer also goes to the INSPECTOR and stays there.
+     * A tooltip is for the glance and is gone the moment you look away, which
+     * makes comparing two calls a matter of aiming twice and remembering the
+     * first one. Pinning it is what lets you read.
      */
 
-    var selection = null;  // {kind:"number", num, tree} | {kind:"pair", key, a, b}
+    // {kind:"number", num, tree} | {kind:"pair", key, a, b, call} | {kind:"tree", key}
+    //
+    // Everything a selection remembers is an ID -- a call id, a number, a tree
+    // key -- and never a position. A live build republishes the forest with
+    // `__vid`s reassigned by traversal order, so a remembered index would
+    // quietly come to mean a different call.
+    var selection = null;
 
     function pairKey(a, b) { return a < b ? a + " " + b : b + " " + a; }
 
@@ -1490,6 +2471,20 @@
       if (!selection) {
         fillStrip("<span>" + esc(T("lin.track")) + "</span>" +
           '<span class="sep">' + esc(T("lin.idle")) + "</span>", true);
+        return;
+      }
+
+      if (selection.kind === "tree") {
+        // A tree lights nothing -- a whole tree highlighted is a tree with no
+        // shape left to read -- so the strip only names what is in the panel.
+        var picked = treeByKey[selection.key];
+        fillStrip("<span>" + esc(T("insp.kind.tree")) + "</span>" +
+          '<span class="hop"><b>' +
+          esc(T("tcap.tree", { index: picked ? picked.__index : "?" })) +
+          "</b></span>" +
+          '<span class="sep">' + esc(picked ? T("seed.summary", {
+            trees: 1, calls: picked.calls
+          }) : "") + "</span>");
         return;
       }
 
@@ -1578,6 +2573,377 @@
       });
 
       renderSelection(chain);
+      renderInspector();
+    }
+
+    /* -- the inspector ----------------------------------------------------
+     *
+     * Everything the tooltips say, pinned. The tooltips stay -- they are the
+     * right thing for a glance while the pointer is already moving -- but they
+     * cannot be read from, compared, or copied out of, and they vanish at the
+     * exact moment you decide you want a second look. This panel is the same
+     * facts, held still, plus the two things a tooltip has no room for at all:
+     * the identity card behind a number, and the arithmetic behind a score.
+     */
+    var inspectorOn = true;
+
+    function inspectorSet(on) {
+      inspectorOn = on;
+      var button = $(".x-details");
+      button.setAttribute("aria-pressed", String(on));
+      $(".insp").classList.toggle("hidden", !on);
+      if (on) renderInspector();
+    }
+
+    function row(label, value) {
+      return '<div class="r"><span>' + esc(label) + "</span><span>" +
+        value + "</span></div>";
+    }
+
+    /* -- the identity ticket ----------------------------------------------
+     *
+     * A number is eleven digits nobody recognises; a card is a face and a
+     * name. Everything on it is optional and everything on it is data: the
+     * fields are whatever the directory sent, in the order it sent them, so a
+     * service that starts returning one more shows one more here with no
+     * change to this file. That is the whole point of the feature -- see
+     * identity/config.py.
+     */
+    function ticketHtml(number, ident, full) {
+      var card = cardOf(number);
+      var name = displayFor(number, ident);
+      var face = card && card.photo
+        ? '<img class="face" src="' + esc(card.photo) + '" alt="">'
+        : '<span class="face initials ' + layClass(0) + '">' +
+          esc(initialsOf(name, number)) + "</span>";
+      var head =
+        '<div class="ticket">' + face + '<div class="who">' +
+        '<div class="nm">' + (name ? "<bdi>" + esc(name) + "</bdi>"
+                                   : numberHtml(number)) + "</div>" +
+        (card && card.subtitle
+          ? '<div class="st"><bdi>' + esc(card.subtitle) + "</bdi></div>" : "") +
+        // The number always appears, even when it is also the headline: it is
+        // what everything else in the tool is keyed by, and it is what gets
+        // copied into the next query.
+        '<div class="no">' + numberHtml(number) + "</div>" +
+        (card && card.tags && card.tags.length
+          ? '<div class="tags">' + card.tags.map(function (tag) {
+              return '<span class="tag"><bdi>' + esc(tag) + "</bdi></span>";
+            }).join("") + "</div>"
+          : "") +
+        "</div></div>";
+
+      if (!full) return head;
+      var body = "";
+      if (card && card.fields && card.fields.length) {
+        body += card.fields.map(function (f) {
+          return row(f.label, "<bdi>" + esc(f.value) + "</bdi>");
+        }).join("");
+      }
+      if (card && card.note) {
+        body += '<div class="ticket-note"><bdi>' + esc(card.note) + "</bdi></div>";
+      }
+      if (!card) {
+        body += '<div class="nocard">' +
+          esc(T(CARDS ? "insp.noCard" : "insp.noCards")) + "</div>";
+      }
+      return head + (body ? '<div style="margin-top:8px">' + body + "</div>" : "");
+    }
+
+    /* -- why a score is what it is ----------------------------------------
+     *
+     * Two halves, and the first one is always available: the FOLD is
+     * arithmetic this tool performed over calls it can name, so it can be
+     * shown whatever the service does or does not explain. The second half is
+     * whatever the service said, marked as its words rather than ours.
+     */
+    function treeWhyHtml(score) {
+      if (!score) return "";
+      var shown = score.score === null || score.score === undefined
+        ? null : Math.round(score.score * 10) / 10;
+      var key = shown === null
+        ? (score.state === "error" ? "score.why.error" : "score.why.unscored")
+        : (SCORES.aggregate === "max" ? "score.why.max"
+          : SCORES.aggregate === "sum" ? "score.why.sum" : "score.why.mean");
+      return '<div class="why">' + esc(T(key, {
+        score: shown, scored: score.scored_calls, total: score.total_calls,
+        failed: score.failed_calls
+      })) + "</div>";
+    }
+
+    /* The calls a tree's number was folded from, highest first and clickable:
+     * "why is this tree at the top" is answered by the call that put it
+     * there, and the answer should take you to it. */
+    function contributorsHtml(score) {
+      var rows = (score && score.contributors) || [];
+      if (!rows.length) return "";
+      var shown = rows.slice(0, 8);
+      return "<h4>" + esc(T("insp.contrib")) + "</h4><div class=\"contribs\">" +
+        shown.map(function (c) {
+          var paint = scoreColor(c.score);
+          return '<button type="button" class="contrib" data-go-call="' +
+            esc(c.call_id) + '">' +
+            '<span class="dot" style="background:' + paint.bg + '"></span>' +
+            '<span class="cn" dir="ltr">#' + esc(c.call_id) + "</span>" +
+            '<span class="cv">' + esc(String(Math.round(c.score * 10) / 10)) +
+            "</span></button>";
+        }).join("") +
+        (rows.length > shown.length
+          ? '<div class="more">' +
+            esc(T("insp.contribMore", { count: rows.length - shown.length })) +
+            "</div>"
+          : "") + "</div>";
+    }
+
+    /* What the service itself said, when it says anything. Rendered from rows
+     * it chose the shape of, so a label with no value, a value with no weight
+     * and a bare sentence all lay out sensibly. */
+    function reasonsHtml(callId) {
+      var rows = REASONS[callId];
+      if (!rows || !rows.length) return "";
+      return "<h4>" + esc(T("insp.whyService")) + '</h4><div class="reasons">' +
+        rows.map(function (r) {
+          var label = r.label != null ? r.label : (r.name != null ? r.name : "");
+          var value = r.value != null ? r.value : "";
+          var detail = r.detail != null ? r.detail : "";
+          return '<div class="reason">' +
+            '<span class="rl"><bdi>' + esc(label) + "</bdi>" +
+            (detail ? '<div class="more"><bdi>' + esc(detail) + "</bdi></div>" : "") +
+            "</span>" +
+            (value !== "" ? '<span class="rv"><bdi>' + esc(value) + "</bdi></span>" : "") +
+            (r.weight != null ? '<span class="rw">' + esc(r.weight) + "</span>" : "") +
+            "</div>";
+        }).join("") + "</div>";
+    }
+
+    /* One call's score, its own explanation, and -- because a call's number is
+     * what tree numbers are folded from -- the tree it feeds. */
+    function callScoreSection(n) {
+      var state = scoreState(n.call_id);
+      if (state === "none") return "";
+      var value = callScore(n.call_id);
+      var badge;
+      if (state === "scored") {
+        var paint = scoreColor(value);
+        badge = '<span class="tscore big" style="background:' + paint.bg +
+          ";color:" + paint.fg + '">' +
+          esc(T("score.badge", { score: Math.round(value * 10) / 10 })) + "</span>";
+      } else {
+        badge = '<span class="tscore ' + (state === "error" ? "errored" : "unscored") +
+          '">' + esc(T(state === "error" ? "score.errored" : "score.unscored")) +
+          "</span>";
+      }
+      var why = state === "scored"
+        ? T("score.why.call", { score: Math.round(value * 10) / 10, max: SCALE_MAX })
+        : T(state === "error" ? "score.t.callError" : "score.why.callNone");
+      var said = reasonsHtml(n.call_id);
+      return "<section><h4>" + esc(T("insp.score")) + "</h4>" + badge +
+        '<div class="why" style="margin-top:7px">' + esc(why) + "</div>" +
+        (said || (state === "scored"
+          ? '<div class="more" style="padding:6px 0 0">' +
+            esc(T("score.why.noReasons")) + "</div>"
+          : "")) +
+        "</section>";
+    }
+
+    /* What was said on this call, as the conversation it was.
+     *
+     * It lives here, in the call's own details, rather than in a view of its
+     * own: a transcript is only ever *about* one call, and a tab that made you
+     * pick the call a second time was asking twice for the same answer.
+     *
+     * The layout is the one everybody already reads -- bubbles, sides, the
+     * time tucked under the last line. What it borrows is the shape, never the
+     * claim: the two sides are the ENGINE's speaker labels, and each run of
+     * turns says which label it is, because mapping a diarisation id onto the
+     * caller or the receiver would be a guess presented as a fact.
+     */
+    function transcriptSection(n) {
+      var found = transcriptOf(n.call_id);
+      var failed = speechErrors[n.call_id];
+      if (!hasSpeech() && !found && !canFetchSpeech()) return "";
+
+      var head = "<section><h4>" + esc(T("insp.transcript")) + "</h4>";
+      if (!found) {
+        return head +
+          '<div class="more">' +
+          esc(failed ? T("speech.failed", { reason: failed })
+                     : T("insp.noTranscript")) + "</div>" +
+          (canFetchSpeech()
+            ? '<button type="button" class="sp-load" data-load-speech="' +
+              esc(n.call_id) + '">' + esc(T("speech.load")) + "</button>"
+            : '<div class="more">' + esc(T("speech.offline")) + "</div>") +
+          "</section>";
+      }
+
+      var segments = found.segments || [];
+      var meta = [T("speech.segments", { count: segments.length })];
+      if (found.language) meta.push(T("speech.language", { language: found.language }));
+      if (found.engine) meta.push(T("speech.engine", { engine: found.engine }));
+
+      var sides = Object.create(null), next = 0, previous = null;
+      var bubbles = segments.map(function (s) {
+        var who = s.speaker || "";
+        if (!(who in sides)) sides[who] = next++;
+        // The label is written once per run, the way a group chat does it --
+        // repeating it on every consecutive turn is noise, dropping it
+        // entirely would leave the side making a claim on its own.
+        var opening = who !== previous;
+        previous = who;
+        return '<div class="bub side-' + (sides[who] % 2) + '">' +
+          (opening && who
+            ? '<div class="who" title="' +
+              esc(T("speech.speaker", { speaker: who })) + '"><bdi>' +
+              esc(who) + "</bdi></div>"
+            : "") +
+          '<span class="at">' + esc(offset(s.start)) + "</span>" +
+          '<span class="tx"><bdi>' + esc(s.text) + "</bdi></span></div>";
+      }).join("");
+
+      return head +
+        '<div class="chat-meta">' + esc(meta.join(" · ")) + "</div>" +
+        '<div class="chat">' + bubbles + "</div></section>";
+    }
+
+    function inspectCall(n) {
+      var parent = parentOf[n.__vid];
+      var gap = parent ? gapOf(parent, n, down) : null;
+      var tree = treeByKey[n.__tree];
+      var out =
+        "<section>" + ticketHtml(n.caller, n.caller_name, false) +
+        '<div style="text-align:center;color:var(--muted);font-size:15px;' +
+        'margin:3px 0">' + esc(T("arrow")) + "</div>" +
+        ticketHtml(n.receiver, n.receiver_name, false) + "</section>" +
+        "<section><h4>" + esc(T("insp.when")) + "</h4>" +
+        row(T("tip.start"), '<bdi dir="ltr">' + esc(day(n.start) + " " + clock(n.start)) + "</bdi>") +
+        row(T("tip.end"), '<bdi dir="ltr">' + esc(clock(n.end)) + "</bdi>") +
+        row(T("tip.duration"), esc(dur(n.duration_sec))) +
+        row(T("tip.layer"), esc(String(n.layer))) +
+        (gap === null ? "" : row(T("tip.gapToParent"),
+          esc(gap < 0 ? T("tip.overlapValue", { gap: dur(-gap) }) : dur(gap)))) +
+        (n.repeat_count > 1
+          ? row(T("tip.thisPair"), esc(T("tip.thisPair.v",
+              { index: n.repeat_index, count: n.repeat_count })))
+          : "") +
+        (n.truncated ? row(T("tip.truncated"), esc(T("tip.truncated.v"))) : "") +
+        row(T("tip.callId"), '<bdi dir="ltr">' + esc(n.call_id) + "</bdi>") +
+        (n.also_links_to && n.also_links_to.length
+          ? row(T("tip.alsoLinks"), n.also_links_to.map(function (id) {
+              return '<button type="button" class="xchip" data-go-call="' +
+                esc(id) + '">#' + esc(id) + "</button>";
+            }).join(" "))
+          : "") +
+        "</section>" +
+        callScoreSection(n) +
+        transcriptSection(n) +
+        (tree
+          ? "<section><h4>" + esc(T("insp.tree")) + "</h4>" +
+            '<button type="button" class="tact" data-go-tree="' + esc(tree.__key) +
+            '">' + esc(T("tcap.tree", { index: tree.__index })) + "</button> " +
+            '<button type="button" class="tact" data-focus-tree="' + esc(tree.__key) +
+            '">' + esc(T("tree.focus")) + "</button></section>"
+          : "");
+      return { kind: T("insp.kind.call"), body: out };
+    }
+
+    function inspectParty(num, treeKey) {
+      var placed = 0, received = 0, talk = 0, first = null, last = null;
+      var trees = Object.create(null), ident = "";
+      flat.forEach(function (n) {
+        var mine = n.caller === num || n.receiver === num;
+        if (!mine) return;
+        if (n.caller === num) { placed += 1; ident = ident || n.caller_name; }
+        if (n.receiver === num) { received += 1; ident = ident || n.receiver_name; }
+        talk += n.duration_sec || 0;
+        if (first === null || n.start < first) first = n.start;
+        if (last === null || n.end > last) last = n.end;
+        trees[n.__tree] = 1;
+      });
+      var out =
+        "<section>" + ticketHtml(num, ident, true) + "</section>" +
+        "<section><h4>" + esc(T("insp.activity")) + "</h4>" +
+        row(T("tip.placed"), String(placed)) +
+        row(T("tip.received"), String(received)) +
+        row(T("tip.totalTalk"), esc(dur(talk))) +
+        (first === null ? "" : row(T("tip.first"),
+          '<bdi dir="ltr">' + esc(day(first) + " " + clock(first)) + "</bdi>")) +
+        (last === null ? "" : row(T("tip.last"),
+          '<bdi dir="ltr">' + esc(clock(last)) + "</bdi>")) +
+        row(T("insp.inTrees"), String(Object.keys(trees).length)) +
+        "</section>" +
+        (treeKey && treeByKey[treeKey]
+          ? "<section><h4>" + esc(T("insp.tree")) + "</h4>" +
+            '<button type="button" class="tact" data-go-tree="' + esc(treeKey) +
+            '">' + esc(T("tcap.tree", { index: treeByKey[treeKey].__index })) +
+            "</button></section>"
+          : "");
+      return { kind: T("insp.kind.party"), body: out };
+    }
+
+    function inspectTree(t) {
+      if (!t) return { kind: T("insp.kind.tree"), body: "" };
+      var score = t.__score;
+      var out =
+        "<section><h4>" + esc(T("tcap.tree", { index: t.__index })) + "</h4>" +
+        row(T("insp.calls"), String(t.calls)) +
+        row(T("insp.tiers"), String(t.layers + 1)) +
+        row(T("insp.width"), String(t.width)) +
+        row(T("insp.roots"), String(t.root_count)) +
+        (t.cross_links ? row(T("stat.crossLinks"), String(t.cross_links)) : "") +
+        row(T("lin.pair"), '<bdi dir="ltr">' + esc(t.__seed || "") + "</bdi>") +
+        '<button type="button" class="tact" style="margin-top:8px" ' +
+        'data-focus-tree="' + esc(t.__key) + '">' +
+        esc(focus === t.__key ? T("tree.showAll") : T("insp.goTree")) +
+        "</button></section>" +
+        (SCORES
+          ? "<section><h4>" + esc(T("insp.why")) + "</h4>" +
+            scoreBadge(t) + treeWhyHtml(score) + contributorsHtml(score) +
+            "</section>"
+          : "");
+      return { kind: T("insp.kind.tree"), body: out };
+    }
+
+    function renderInspector() {
+      var box = $(".insp");
+      if (!inspectorOn) { box.classList.add("hidden"); return; }
+      var body = box.querySelector(".insp-b");
+      var what = box.querySelector(".what");
+
+      if (!selection) {
+        what.textContent = "";
+        delete body.dataset.kind;
+        delete body.dataset.subject;
+        body.innerHTML = '<p class="insp-idle">' + esc(T("insp.idle")) + "</p>";
+        return;
+      }
+      var shown;
+      // What the panel is about, in the DOM rather than only in the prose it
+      // renders: a host, a test or an assistive reader can ask what is being
+      // shown without parsing a translated label out of it.
+      body.dataset.kind = selection.kind;
+      body.dataset.subject =
+        selection.kind === "pair" ? selection.call
+        : selection.kind === "number" ? selection.num
+        : selection.key;
+
+      if (selection.kind === "pair") {
+        var n = byId[selection.call];
+        shown = n ? inspectCall(n) : null;
+      } else if (selection.kind === "number") {
+        shown = inspectParty(selection.num, selection.tree);
+      } else {
+        shown = inspectTree(treeByKey[selection.key]);
+      }
+      if (!shown) {
+        // The selection outlived the thing it pointed at, which happens when a
+        // live build republishes a forest. Say nothing rather than something
+        // wrong.
+        what.textContent = "";
+        body.innerHTML = '<p class="insp-idle">' + esc(T("insp.idle")) + "</p>";
+        return;
+      }
+      what.textContent = shown.kind;
+      body.innerHTML = shown.body;
     }
 
     /* Never leave a selection hidden inside a collapsed branch. */
@@ -1594,9 +2960,21 @@
 
     function pickPair(n) {
       var key = pairKey(n.caller, n.receiver);
-      var same = selection && selection.kind === "pair" && selection.key === key;
-      selection = same ? null : { kind: "pair", key: key, a: n.caller, b: n.receiver };
+      var same = selection && selection.kind === "pair" && selection.key === key &&
+                 selection.call === n.call_id;
+      selection = same
+        ? null
+        // The call id is kept as well as the pair: the highlight is about the
+        // relationship (every call between them), but the inspector is about
+        // the call you actually clicked -- its time, its gap, its transcript.
+        : { kind: "pair", key: key, a: n.caller, b: n.receiver, call: n.call_id };
       if (selection) revealInTree(n.__vid);
+      applyHighlight();
+    }
+
+    function pickTree(key) {
+      var same = selection && selection.kind === "tree" && selection.key === key;
+      selection = same ? null : { kind: "tree", key: key };
       applyHighlight();
     }
 
@@ -1639,7 +3017,7 @@
      * A drag must never read as a click, so 3px of movement is the line
      * between "I moved this" and "I picked this".
      */
-    function bindDrag(g, r, svg, w, h, treeKey, relayout) {
+    function bindDrag(g, r, svg, w, h, treeKey, relayout, layoutKey) {
       var pid = null, sx = 0, sy = 0, ox = 0, oy = 0, wasOn = false;
 
       // The SVG may be laid out narrower than its viewBox; pointer deltas are
@@ -1689,7 +3067,7 @@
         pid = null;
         g.classList.remove("dragging");
         if (g.__dragged) {
-          moved[treeKey + "|" + r.num] = { dx: r.dx, dy: r.dy };
+          moved[layoutKey + "|" + treeKey + "|" + r.num] = { dx: r.dx, dy: r.dy };
           $(".x-reset").hidden = false;
         } else if (wasOn) {
           pickNumber(r.num, treeKey);   // pressing the lit one again clears it
@@ -1777,9 +3155,16 @@
       bits.push(plural("tcap.tiers", t.layers + 1));
       bits.push(T("tcap.width", { count: t.width }));
       if (t.cross_links) bits.push(plural("tcap.crossLinks", t.cross_links));
-      el.innerHTML = "<b>" + esc(T("tcap.tree", { index: t.__index })) + "</b> · " +
-        esc(bits.join(" · ")) + scoreBadge(t);
-      el.title = t.root_count > 1
+      var shut = !!folded[t.__key];
+      el.innerHTML =
+        '<button class="fold" aria-expanded="' + String(!shut) + '" title="' +
+        esc(T(shut ? "tree.unfold" : "tree.fold")) + '">' + (shut ? "+" : "−") +
+        "</button>" +
+        '<span class="cap-text"><b>' + esc(T("tcap.tree", { index: t.__index })) +
+        "</b> · " + esc(bits.join(" · ")) + scoreBadge(t) + "</span>" +
+        '<button class="tact x-focus" title="' + esc(T("tree.focus.t")) + '">' +
+        esc(focus === t.__key ? T("tree.showAll") : T("tree.focus")) + "</button>";
+      el.querySelector(".cap-text").title = t.root_count > 1
         ? T("tcap.t.many", { count: t.root_count })
         : T("tcap.t.one");
       if (SCORES) {
@@ -1788,9 +3173,37 @@
         // The rail carries the colour the badge does, so a column of captions
         // reads as a ranking at a glance without reading any of the numbers.
         if (scored) el.style.borderInlineStartColor = scoreColor(s.score).bg;
-        else el.classList.add("unscored");
+        else el.classList.add(s && s.state === "error" ? "errored" : "unscored");
       }
       return el;
+    }
+
+    /* One tree, with its caption as the handle. The caption is three controls
+     * in one line -- fold, select, focus -- because a forest of forty trees is
+     * unreadable until you can put thirty-nine of them away, and the place a
+     * reader reaches for is the heading of the one they are looking at. */
+    function treeSection(t) {
+      var section = document.createElement("div");
+      section.className = "tsec" + (folded[t.__key] ? " folded" : "");
+      section.dataset.tree = t.__key;
+      var cap = treeCaption(t);
+      cap.querySelector(".fold").addEventListener("click", function (e) {
+        e.stopPropagation();
+        folded[t.__key] = !folded[t.__key];
+        section.classList.toggle("folded", !!folded[t.__key]);
+        this.textContent = folded[t.__key] ? "+" : "−";
+        this.setAttribute("aria-expanded", String(!folded[t.__key]));
+        this.title = T(folded[t.__key] ? "tree.unfold" : "tree.fold");
+      });
+      cap.querySelector(".x-focus").addEventListener("click", function (e) {
+        e.stopPropagation();
+        setFocus(t.__key);
+      });
+      cap.querySelector(".cap-text").addEventListener("click", function () {
+        pickTree(t.__key);
+      });
+      section.appendChild(cap);
+      return section;
     }
 
     /* Spelled out one branch per aggregate, rather than building the key by
@@ -1801,9 +3214,9 @@
      * so a half-translation would ship in silence. */
     function aggregateWord() {
       var how = SCORES && SCORES.aggregate;
-      if (how === "mean") return T("score.how.mean");
+      if (how === "max") return T("score.how.max");
       if (how === "sum") return T("score.how.sum");
-      return T("score.how.max");
+      return T("score.how.mean");
     }
 
     /* The score, as a pill. Empty string when this build has no scores at all,
@@ -1812,6 +3225,14 @@
       if (!SCORES) return "";
       var s = t.__score;
       if (!s || s.score === null || s.score === undefined) {
+        // "Nobody judged this" and "the lookup fell over" are different facts
+        // and get different badges. Reading an outage as a dull tree is the
+        // failure this distinction exists to prevent.
+        if (s && s.state === "error") {
+          return '<span class="tscore errored" title="' +
+            esc(T("score.t.treeError", { count: s.failed_calls })) + '">' +
+            esc(T("score.errored")) + "</span>";
+        }
         return '<span class="tscore unscored" title="' +
           esc(T("score.t.unscored")) + '">' + esc(T("score.unscored")) + "</span>";
       }
@@ -1836,23 +3257,41 @@
     function scoreLegend() {
       if (!SCORES) return null;
       var el = document.createElement("div");
-      var unscored = (SCORES.trees || []).filter(function (s) {
-        return s.score === null || s.score === undefined;
+      var trees = SCORES.trees || [];
+      var broke = trees.filter(function (s) { return s.state === "error"; }).length;
+      var unscored = trees.filter(function (s) {
+        return (s.score === null || s.score === undefined) && s.state !== "error";
       }).length;
       var notes = "";
       if (SCORES.error) {
         notes += '<div class="snote">' +
           esc(T("score.failed", { reason: SCORES.error })) + "</div>";
       }
+      if (broke) {
+        notes += '<div class="snote">' +
+          esc(T("score.brokeTrees", { count: broke })) + "</div>";
+      }
       if (unscored) {
         notes += '<div class="snote">' +
           esc(T("score.partial", { count: unscored })) + "</div>";
       }
+      // A gradient with no key is decoration, and the two off-ramp colours
+      // need naming most of all: they are the ones a reader has no way to
+      // guess at, and one of them means the tool failed rather than the tree.
       el.innerHTML =
         '<div class="slegend"><span>' + esc(T("score.legend")) + "</span>" +
         '<span class="lend">' + esc(String(SCALE_MIN)) + "</span>" +
         '<span class="sramp" style="background:' + rampCss() + '"></span>' +
-        '<span class="lend">' + esc(String(SCALE_MAX)) + "</span></div>" + notes;
+        '<span class="lend">' + esc(String(SCALE_MAX)) + "</span>" +
+        '<span class="item"><span class="sw" style="background:' +
+        esc(SCORE_COLORS.unscored) + '"></span>' +
+        esc(T("score.legend.unscored")) + "</span>" +
+        (broke
+          ? '<span class="item"><span class="sw" style="background:' +
+            esc(SCORE_COLORS.error) + '"></span>' +
+            esc(T("score.legend.errored")) + "</span>"
+          : "") +
+        "</div>" + notes;
       return el;
     }
 
@@ -1903,8 +3342,11 @@
         // The row is an inline-flex, so in RTL the caller sits on the right and
         // the arrow between them has to point the other way to still mean
         // "called". T("arrow") is that flip.
-        partyHtml(n.caller, n.caller_name) + '<span class="arr">' + T("arrow") + "</span>" +
-        partyHtml(n.receiver, n.receiver_name) +
+        // displayFor, not the raw identification: where a directory has a
+        // better name for this party, every view gets it at once.
+        partyHtml(n.caller, displayFor(n.caller, n.caller_name)) +
+        '<span class="arr">' + T("arrow") + "</span>" +
+        partyHtml(n.receiver, displayFor(n.receiver, n.receiver_name)) +
         '<span class="meta">' + clock(n.start) + " · " + dur(n.duration_sec) + "</span>" +
         (gap === null ? ""
           : '<span class="gap' + (gap < 0 ? " ov" : "") + '" title="' +
@@ -1947,14 +3389,16 @@
       data.forests.forEach(function (f) {
         var box = document.createElement("div");
         box.className = "tree";
-        if (!f.trees.length) {
+        var trees = visibleTrees(f);
+        if (!trees.length) {
           box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
         } else {
-          orderedTrees(f).forEach(function (t) {
-            box.appendChild(treeCaption(t));
+          trees.forEach(function (t) {
+            var section = treeSection(t);
             var ul = document.createElement("ul");
             t.roots.forEach(function (r) { ul.appendChild(treeLi(r)); });
-            box.appendChild(ul);
+            section.appendChild(ul);
+            box.appendChild(section);
           });
         }
         panel.appendChild(seedBlock(f, box));
@@ -1973,12 +3417,195 @@
     // NODE_W is set by what has to fit inside it: the first few words of an
     // identification, and the phone number under it. DX keeps the same gap
     // between columns for the edges to curve through.
+    //
+    // Not constants, because the same layout draws two sizes of node -- the
+    // chip and the identity ticket. `setGraphMetrics` picks the set before
+    // anything is measured, and everything downstream (the column pitch, the
+    // edge endpoints, the drag clamp) reads whichever is current. Rendering is
+    // synchronous and a view switch re-renders, so a drag handler bound in one
+    // mode never runs against the other's numbers.
     var NODE_W = 176, NODE_H = 30, DX = 262, DY = 38, PAD = 12;
+
+    function setGraphMetrics(big) {
+      NODE_W = big ? 268 : 176;
+      NODE_H = big ? 92 : 30;
+      DX = big ? 380 : 262;
+      DY = big ? 112 : 38;
+      PAD = big ? 16 : 12;
+    }
 
     function svgEl(name, attrs) {
       var el = document.createElementNS(SVGNS, name);
       for (var k in attrs) el.setAttribute(k, attrs[k]);
       return el;
+    }
+
+    /* -- a party, drawn two sizes ------------------------------------------
+     *
+     * The same node in the same layout, at the size the question needs. The
+     * chip is for reading a shape: a dot for the layer, a short name, a
+     * number, and enough of them on screen at once to see how the calls run.
+     * The ticket is for reading a person: the face big enough to recognise,
+     * the name at a size you do not lean in for, the context line, the tags,
+     * and how much they talked. Same graph, same edges, same drag -- the
+     * difference is only how much of the card is drawn.
+     *
+     * Both are SVG rather than HTML in a foreignObject, because the whole
+     * drawing is one coordinate system that pans, zooms and drags as a unit;
+     * a foreignObject would put half the node outside it.
+     */
+    function svgText(attrs, content) {
+      var el = svgEl("text", attrs);
+      el.textContent = content;
+      return el;
+    }
+
+    /* A photo, clipped round, or the initials on a disc of the layer's colour.
+     * The disc is what keeps the depth readable: the picture replaces the dot,
+     * and the dot was carrying the layer, so the layer moves to the ring
+     * around it rather than being dropped for a portrait. */
+    function drawFace(g, r, cx, cy, radius) {
+      g.appendChild(svgEl("circle", {
+        "class": "gdot " + layClass(r.depth), cx: cx, cy: cy, r: radius
+      }));
+      var card = cardOf(r.num);
+      if (card && card.photo) {
+        var side = radius * 2 - 3;
+        var face = svgEl("image", {
+          x: cx - side / 2, y: cy - side / 2, width: side, height: side,
+          preserveAspectRatio: "xMidYMid slice",
+          // Rounded where the browser can; a square portrait on a coloured
+          // disc where it cannot, which still reads as a face.
+          style: "clip-path:inset(0 round 50%)"
+        });
+        face.setAttribute("href", card.photo);
+        // Older renderers only know the xlink spelling, and an SVG in a
+        // sandboxed frame is exactly where an old renderer turns up.
+        face.setAttributeNS(
+          "http://www.w3.org/1999/xlink", "xlink:href", card.photo
+        );
+        g.appendChild(face);
+      } else if (radius >= 14) {
+        // Only the big node writes initials: at chip size the disc is 9px and
+        // two letters in it would be a smudge.
+        g.appendChild(svgText({
+          "class": "ginit", x: cx, y: cy + radius * 0.36,
+          "text-anchor": "middle"
+        }, initialsOf(displayFor(r.num, r.ident), r.num)));
+      }
+    }
+
+    function drawChip(g, r) {
+      var x = r.bx, y = r.by;
+      g.appendChild(svgEl("rect", {
+        "class": "gbox", x: x, y: y, width: NODE_W, height: NODE_H
+      }));
+      // Inside the box, the dot leads and the text follows it -- which means
+      // the right-hand edge when the page reads right to left.
+      var dotX = RTL ? x + NODE_W - 13 : x + 13;
+      var textX = RTL ? x + NODE_W - 24 : x + 24;
+      var card = cardOf(r.num);
+      drawFace(g, r, dotX, y + NODE_H / 2, card && card.photo ? 9.5 : 4.5);
+
+      /* The identification leads and the number rides below it. With no
+       * identification the number is the only line, so it takes the lead style
+       * and centres rather than sitting where a second line would.
+       *
+       * Both hang off textX, but they ask for it differently, because
+       * text-anchor is resolved in the TEXT's own direction and these two do
+       * not share one: the number is pinned LTR (digits and a "+"), while an
+       * identification is prose and follows the page. For the identification
+       * "start" IS the leading edge in either direction; for the number,
+       * reaching a right-hand edge is spelled "end".
+       *
+       * Getting this wrong does not nudge a label -- it anchors it by the far
+       * edge and runs it back out of the box. */
+      if (r.ident) {
+        var identRtl = isRtlText(r.ident);
+        g.appendChild(svgText({
+          "class": "glabel", x: textX, y: y + 12,
+          "text-anchor": anchorFor(identRtl),
+          direction: identRtl ? "rtl" : "ltr"
+        }, shortIdent(r.ident)));   // the node tip has it in full
+      }
+      g.appendChild(svgText({
+        "class": r.ident ? "gsub" : "glabel", x: textX,
+        y: y + (r.ident ? 24 : 20), "text-anchor": anchorFor(false)
+      }, r.num));
+    }
+
+    /* The same party as a card you could hand someone. Every line is optional
+     * except the number: a party a directory knew nothing about still gets a
+     * ticket, it just has less on it -- which is itself worth seeing next to
+     * one that has everything. */
+    function drawTicket(g, r) {
+      var x = r.bx, y = r.by;
+      var card = cardOf(r.num);
+      var name = displayFor(r.num, r.ident);
+      g.appendChild(svgEl("rect", {
+        "class": "gbox gticket", x: x, y: y, width: NODE_W, height: NODE_H
+      }));
+
+      var faceR = 27;
+      var faceX = RTL ? x + NODE_W - 16 - faceR : x + 16 + faceR;
+      drawFace(g, r, faceX, y + 34, faceR);
+
+      var textX = RTL ? x + NODE_W - 16 - faceR * 2 - 12
+                      : x + 16 + faceR * 2 + 12;
+      var line = y + 26;
+
+      if (name) {
+        var nameRtl = isRtlText(name);
+        g.appendChild(svgText({
+          "class": "gname", x: textX, y: line,
+          "text-anchor": anchorFor(nameRtl),
+          direction: nameRtl ? "rtl" : "ltr"
+        }, shortIdent(name)));
+        line += 17;
+      }
+      if (card && card.subtitle) {
+        var subRtl = isRtlText(card.subtitle);
+        g.appendChild(svgText({
+          "class": "grole", x: textX, y: line,
+          "text-anchor": anchorFor(subRtl),
+          direction: subRtl ? "rtl" : "ltr"
+        }, shortIdent(card.subtitle)));
+        line += 15;
+      }
+      // The number always appears, at the size it deserves: it is what
+      // everything else in the tool is keyed by, and what gets copied into the
+      // next query. Without a name it IS the headline.
+      g.appendChild(svgText({
+        "class": name ? "gsub" : "gname", x: textX, y: line,
+        "text-anchor": anchorFor(false)
+      }, r.num));
+      line += 16;
+
+      // How much this party talked, which is the one fact the graph itself
+      // cannot show from a distance.
+      g.appendChild(svgText({
+        "class": "gcount", x: textX, y: line, "text-anchor": anchorFor(RTL)
+      }, T("cards.traffic", { placed: r.out, received: r["in"] })));
+
+      // Tags along the foot, as many as fit -- they are the shortest true
+      // thing a directory says about somebody.
+      var tags = (card && card.tags) || [];
+      var tagX = RTL ? x + NODE_W - 16 : x + 16;
+      for (var i = 0; i < tags.length && i < 3; i++) {
+        var text = shortIdent(tags[i]);
+        var width = Math.min(text.length * 6.2 + 14, 96);
+        var left = RTL ? tagX - width : tagX;
+        g.appendChild(svgEl("rect", {
+          "class": "gtag", x: left, y: y + NODE_H - 22, width: width, height: 15
+        }));
+        var tagRtl = isRtlText(text);
+        g.appendChild(svgText({
+          "class": "gtagt", x: left + width / 2, y: y + NODE_H - 11,
+          "text-anchor": "middle", direction: tagRtl ? "rtl" : "ltr"
+        }, text));
+        tagX = RTL ? tagX - width - 5 : tagX + width + 5;
+        if ((RTL ? x + NODE_W - tagX : tagX - x) > NODE_W - 40) break;
+      }
     }
 
     /* " · score 90" appended to an SVG caption, painted with the tree's own
@@ -2051,12 +3678,16 @@
       box.addEventListener("pointercancel", done);
     }
 
-    function renderGraph() {
+    function renderGraph() { renderGraphView(false); }
+    function renderCards() { renderGraphView(true); }
+
+    function renderGraphView(big) {
+      setGraphMetrics(big);
       panel.innerHTML = "";
       data.forests.forEach(function (f) {
         var box = document.createElement("div");
         box.className = "gcanvas";
-        if (!f.trees.length) {
+        if (!visibleTrees(f).length) {
           box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
           bindCanvas(box);   // empty canvas, but still somewhere to put things down
           panel.appendChild(seedBlock(f, box));
@@ -2092,8 +3723,12 @@
             return rec;
           }
           treeNodes(t).forEach(function (n) {
-            touch(down ? n.caller : n.receiver, down ? n.caller_name : n.receiver_name, n.layer);
-            touch(pivotOf(n, down), down ? n.receiver_name : n.caller_name, n.layer + 1);
+            var near = down ? n.caller : n.receiver;
+            var far = pivotOf(n, down);
+            touch(near, displayFor(near, down ? n.caller_name : n.receiver_name),
+                  n.layer);
+            touch(far, displayFor(far, down ? n.receiver_name : n.caller_name),
+                  n.layer + 1);
             nodes[n.caller].out += 1;
             nodes[n.receiver]["in"] += 1;
             calls += 1;
@@ -2133,8 +3768,10 @@
         // it (how long that tree lasted) and a divider from the previous one.
         var CAP = 20, TGAP = 22;
         // Ranked, so the graph stacks its trees in the same order the indented
-        // view lists them -- switching tabs must not reshuffle the page.
-        var ranked = orderedTrees(f);
+        // view lists them -- switching tabs must not reshuffle the page. And
+        // filtered by the focus for the same reason: a focused tree is focused
+        // in every view or the tabs disagree about what you are looking at.
+        var ranked = visibleTrees(f);
         var built = ranked.map(buildTree);
         var maxDepth = 0, yCursor = PAD;
         built.forEach(function (b) {
@@ -2173,7 +3810,11 @@
               ? w - PAD - NODE_W - r.depth * DX
               : PAD + r.depth * DX;
             r.by = b.top + r.row * DY;
-            var at = moved[treeKey + "|" + r.num];
+            // Keyed by MODE as well as tree and number: the two node sizes
+            // have different geometry, so a position dragged into place around
+            // a 268px ticket is not the position that reads well around a
+            // 176px chip.
+            var at = moved[(big ? "cards|" : "graph|") + treeKey + "|" + r.num];
             r.dx = at ? at.dx : 0;
             r.dy = at ? at.dy : 0;
           });
@@ -2243,11 +3884,18 @@
             // folds its calls the way a tree folds its own.
             if (SCORES) {
               var edgeScore = bundleScore(bd.calls);
-              if (edgeScore === null) {
-                g.classList.add("unscored");
-              } else {
+              if (edgeScore !== null) {
                 g.classList.add("scored");
                 g.style.setProperty("--ec", scoreColor(edgeScore).bg);
+              } else if (bd.calls.some(function (c) {
+                return scoreState(c.call_id) === "error";
+              })) {
+                // Not one call in this bundle came back, and at least one of
+                // them was in a request that failed. That is a fault, not a
+                // finding, and it gets the fault's colour.
+                g.classList.add("errored");
+              } else {
+                g.classList.add("unscored");
               }
             }
             var hit = svgEl("path", { "class": "ehit" });   // fat invisible hit target
@@ -2316,7 +3964,7 @@
           // number / person nodes. Drawn after the edges so they sit on top --
           // which is also what makes them the thing you grab.
           Object.keys(b.nodes).forEach(function (k) {
-            var r = b.nodes[k], x = r.bx, y = r.by;
+            var r = b.nodes[k];
             var g = svgEl("g", {
               "class": "gnode", "data-node": r.num, "data-tree": treeKey,
               "data-text": (r.num + " " + r.ident).toLowerCase()
@@ -2326,52 +3974,32 @@
             if (r.dx || r.dy) {
               g.setAttribute("transform", "translate(" + r.dx + "," + r.dy + ")");
             }
-            g.appendChild(svgEl("rect", { "class": "gbox", x: x, y: y, width: NODE_W, height: NODE_H }));
-            // Inside the box, the dot leads and the text follows it -- which
-            // means the right-hand edge when the page reads right to left.
-            var dotX = RTL ? x + NODE_W - 13 : x + 13;
-            var textX = RTL ? x + NODE_W - 24 : x + 24;
-            g.appendChild(svgEl("circle", {
-              "class": "gdot " + layClass(r.depth), cx: dotX, cy: y + NODE_H / 2, r: 4.5
-            }));
-            // The identification leads and the number rides below it. With no
-            // identification the number is the only line, so it takes the lead
-            // style and centres rather than sitting where a second line would.
-            //
-            // Both hang off textX, but they ask for it differently, because
-            // text-anchor is resolved in the TEXT's own direction and these two
-            // do not share one: the number is pinned LTR (digits and a "+"),
-            // while an identification is prose and follows the page. For the
-            // identification "start" IS the leading edge in either direction;
-            // for the number, reaching a right-hand edge is spelled "end".
-            //
-            // Getting this wrong does not nudge a label -- it anchors it by the
-            // far edge and runs it back out of the box.
-            if (r.ident) {
-              // The identification reads in ITS OWN direction, not the page's
-              // -- see isRtlText. anchorFor turns that back into the right edge.
-              var identRtl = isRtlText(r.ident);
-              var lead = svgEl("text", {
-                "class": "glabel", x: textX, y: y + 12,
-                "text-anchor": anchorFor(identRtl),
-                direction: identRtl ? "rtl" : "ltr"
-              });
-              lead.textContent = shortIdent(r.ident);   // the node tip has it in full
-              g.appendChild(lead);
-            }
-            var num = svgEl("text", {
-              "class": r.ident ? "gsub" : "glabel", x: textX,
-              y: y + (r.ident ? 24 : 20), "text-anchor": anchorFor(false)
-            });
-            num.textContent = r.num;
-            g.appendChild(num);
+            (big ? drawTicket : drawChip)(g, r);
             bindNodeTip(g, r);
-            bindDrag(g, r, s, w, h, treeKey, relayout);   // selection lives there too
+            // selection lives in bindDrag too -- see the note there
+            bindDrag(g, r, s, w, h, treeKey, relayout, big ? "cards" : "graph");
             s.appendChild(g);
           });
         });
 
-        box.appendChild(s);
+        // Two nested boxes, because a transform does not change layout: the
+        // outer one carries the SCALED size so the scroller knows how far it
+        // can go, the inner one carries the transform at the drawing's own
+        // size. One without the other gives you either a clipped forest or a
+        // scrollbar that scrolls past the end of it.
+        var wrap = document.createElement("div");
+        wrap.className = "gwrap";
+        wrap.dataset.width = String(w);
+        wrap.style.width = Math.round(w * zoom) + "px";
+        wrap.style.height = Math.round(h * zoom) + "px";
+        var scaled = document.createElement("div");
+        scaled.className = "gscale";
+        scaled.style.width = w + "px";
+        scaled.style.height = h + "px";
+        if (zoom !== 1) scaled.style.transform = "scale(" + zoom + ")";
+        scaled.appendChild(s);
+        wrap.appendChild(scaled);
+        box.appendChild(wrap);
         bindCanvas(box);
         panel.appendChild(seedBlock(f, box));
       });
@@ -2385,7 +4013,7 @@
         // Identifications make the label column carry roughly twice the text,
         // so give it room -- but only when there are any to show.
         box.style.setProperty("--lw", hasIdents ? "330px" : "270px");
-        if (!f.trees.length) {
+        if (!visibleTrees(f).length) {
           box.innerHTML = '<div class="empty">' + esc(T("empty.noCalls")) + "</div>";
           panel.appendChild(seedBlock(f, box));
           return;
@@ -2408,7 +4036,7 @@
           grid.appendChild(gl);
         }
         rows.appendChild(grid);
-        orderedTrees(f).forEach(function (t) {
+        visibleTrees(f).forEach(function (t) {
           treeNodes(t).forEach(function (n) {
             var row = document.createElement("div");
             row.className = "trow";
@@ -2417,8 +4045,9 @@
             var label = document.createElement("div");
             label.className = "tlabel";
             label.style.paddingInlineStart = n.layer * 12 + "px";
-            label.innerHTML = pairHtml(n.caller, n.caller_name,
-                                       n.receiver, n.receiver_name);
+            label.innerHTML = pairHtml(
+              n.caller, displayFor(n.caller, n.caller_name),
+              n.receiver, displayFor(n.receiver, n.receiver_name));
             var track = document.createElement("div");
             track.className = "track";
             var bar = document.createElement("div");
@@ -2454,23 +4083,584 @@
      * opinion about show a dash rather than a zero. The column only exists on
      * a build that has scores, so the table is unchanged without them. */
     function callScoreCell(n) {
-      if (!SCORES) return "";
-      var value = (SCORES.calls || {})[n.call_id];
-      if (value === undefined || value === null) return '<td class="n">—</td>';
+      var state = scoreState(n.call_id);
+      if (state === "none") return "";
+      if (state === "error") {
+        return '<td class="n"><span class="tscore errored" title="' +
+          esc(T("score.t.callError")) + '">!</span></td>';
+      }
+      if (state === "unscored") return '<td class="n">—</td>';
+      var value = callScore(n.call_id);
       var paint = scoreColor(value);
       return '<td class="n"><span class="tscore" style="background:' + paint.bg +
         ";color:" + paint.fg + '">' + esc(String(Math.round(value * 10) / 10)) +
         "</span></td>";
     }
 
+    /* Offsets from the start of the call, as mm:ss -- the form a reader can
+     * check against an audio player. Never a wall clock: the engine measured
+     * from the beginning of the recording, and pretending otherwise would put
+     * a precise-looking timestamp on an assumption. */
+    function offset(seconds) {
+      var whole = Math.max(0, Math.round(seconds || 0));
+      return Math.floor(whole / 60) + ":" + pad(whole % 60);
+    }
+
+    /* -- analysis ----------------------------------------------------------
+     *
+     * The other views answer "what happened". This one answers "which part of
+     * it should I open first", which is a different question and needs
+     * different shapes: who carried the traffic, when it happened, how tightly
+     * the calls followed one another, which trees are worth the time.
+     *
+     * Five rules run through every chart here, and each of them is the fix for
+     * a specific way charts go wrong:
+     *
+     *   - **One hue unless the series ARE the subject.** Colouring bars by
+     *     their own value re-encodes the length as a hue and spends the only
+     *     free channel on something the bar already says. Exactly one chart
+     *     below has two colours, because exactly one has two series.
+     *   - **Thin marks, hairline baseline, air in every slot.** A bar never
+     *     fills its band; the leftover is the breathing room.
+     *   - **The gap is the separator, never a stroke.** 2px of surface between
+     *     touching segments -- a border would add ink that is not data.
+     *   - **Labels are selective.** A number on every mark goes unread; the
+     *     extreme is labelled, the rest is in the hover and in the table.
+     *   - **Text never wears the data's colour.** Identity comes from the
+     *     coloured mark beside the label, never from tinting the label.
+     */
+    function analysisCalls() {
+      // The filter box is a lens on this tab, not just a highlighter: the
+      // note under the heading says the numbers follow what is on screen, so
+      // they have to.
+      var query = ($(".q").value || "").trim().toLowerCase();
+      var calls = visibleCalls();
+      if (!query) return calls;
+      return calls.filter(function (n) { return textKey(n).indexOf(query) !== -1; });
+    }
+
+    function card(title, note, wide) {
+      var el = document.createElement("div");
+      el.className = "card" + (wide ? " wide" : "");
+      el.innerHTML = "<h3>" + esc(title) + "</h3>" +
+        (note ? '<div class="sub2">' + esc(note) + "</div>" : "");
+      return el;
+    }
+
+    function bindHtmlTip(el, html) {
+      el.addEventListener("mousemove", function (e) {
+        tipEl.innerHTML = html;
+        placeTip(e);
+      });
+      el.addEventListener("mouseleave", hideTip);
+    }
+
+    /* Horizontal bars. `parts` are the segments of one row, already coloured;
+     * the row is the hit target, so a one-call bar hovers as easily as a
+     * forty-call one. */
+    function hBars(rows, max) {
+      var box = document.createElement("div");
+      rows.forEach(function (row) {
+        var line = document.createElement("div");
+        line.className = "hrow";
+        var track = row.parts.map(function (part) {
+          var width = max > 0 ? (part.value / max) * 100 : 0;
+          return '<span class="hseg" style="width:' + width.toFixed(2) +
+            "%;background:" + part.color + '"></span>';
+        }).join("");
+        line.innerHTML =
+          '<span class="hlab">' + row.label +
+          (row.sub ? "<small>" + row.sub + "</small>" : "") + "</span>" +
+          '<span class="htrack">' + track + "</span>" +
+          // The value at the tip: the documented place for a bar's own label,
+          // and the reason the row needs no axis.
+          '<span class="hval">' + esc(String(row.total)) + "</span>";
+        if (row.tip) bindHtmlTip(line, row.tip);
+        if (row.pick) {
+          line.style.cursor = "pointer";
+          line.addEventListener("click", row.pick);
+        }
+        box.appendChild(line);
+      });
+      return box;
+    }
+
+    /* Columns on one baseline. Only the tallest is labelled -- a number on
+     * every column is chaos and goes unread; the rest are in the hover. */
+    function columnChart(rows, options) {
+      var opts = options || {};
+      var box = document.createElement("div");
+      box.className = "zeroline";
+      var top = rows.reduce(function (a, r) { return Math.max(a, r.value); }, 0);
+
+      var plot = document.createElement("div");
+      plot.className = "cols";
+      rows.forEach(function (row) {
+        var slot = document.createElement("div");
+        slot.className = "colslot";
+        var height = top > 0 ? Math.max((row.value / top) * 100, row.value ? 2 : 0) : 0;
+        slot.innerHTML =
+          (row.value === top && top > 0
+            ? '<span class="colcap">' + esc(String(row.value)) + "</span>" : "") +
+          '<span class="colbar" style="height:' + height.toFixed(2) + '%"></span>';
+        if (row.tip) bindHtmlTip(slot, row.tip);
+        plot.appendChild(slot);
+      });
+      box.appendChild(plot);
+
+      // The axis band lives inside the card, so the labels never push the
+      // plot into a nested scrollbar of its own.
+      var axis = document.createElement("div");
+      axis.className = "colx";
+      rows.forEach(function (row, i) {
+        var cell = document.createElement("div");
+        cell.className = "colxl";
+        cell.textContent = row.tick != null ? row.tick
+          : (i % Math.ceil(rows.length / 6) === 0 ? row.label : "");
+        axis.appendChild(cell);
+      });
+      box.appendChild(axis);
+
+      if (opts.zeroAt != null && rows.length) {
+        // A real zero, marked with a solid hairline. Dashing it would read as
+        // a threshold; this is a boundary in the data.
+        var mark = document.createElement("span");
+        mark.className = "zeromark";
+        mark.style[startEdge()] = ((opts.zeroAt / rows.length) * 100).toFixed(2) + "%";
+        mark.style.bottom = "22px";
+        box.appendChild(mark);
+        var tag = document.createElement("div");
+        tag.className = "zerotag";
+        tag.textContent = opts.zeroNote || "";
+        box.appendChild(tag);
+      }
+      return box;
+    }
+
+    function median(values) {
+      if (!values.length) return null;
+      var sorted = values.slice().sort(function (a, b) { return a - b; });
+      var middle = Math.floor(sorted.length / 2);
+      return sorted.length % 2
+        ? sorted[middle]
+        : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
+    /* Equal-width bins across the range of `values`. Returns the bins plus
+     * where zero falls, so a chart that has a meaningful zero can mark it. */
+    function bins(values, count) {
+      if (!values.length) return { rows: [], zeroAt: null };
+      var low = Math.min.apply(null, values), high = Math.max.apply(null, values);
+      if (high === low) high = low + 1;
+      var width = (high - low) / count;
+      var counts = new Array(count).fill(0);
+      values.forEach(function (value) {
+        var index = Math.min(Math.floor((value - low) / width), count - 1);
+        counts[index] += 1;
+      });
+      return {
+        rows: counts.map(function (n, i) {
+          return { from: low + i * width, to: low + (i + 1) * width, count: n };
+        }),
+        zeroAt: low < 0 && high > 0 ? (0 - low) / width : null,
+      };
+    }
+
+    function pct(part, whole) {
+      return whole > 0 ? Math.round((part / whole) * 100) + "%" : "—";
+    }
+
+    function tiles(items) {
+      var box = document.createElement("div");
+      box.className = "stats";
+      box.style.marginBottom = "0";
+      box.innerHTML = items.map(function (item) {
+        return '<div class="stat" title="' + esc(item.hint || "") + '">' +
+          '<div class="v">' + esc(item.value) + '</div><div class="k">' +
+          esc(item.label) + "</div></div>";
+      }).join("");
+      return box;
+    }
+
+    function renderAnalysis() {
+      panel.innerHTML = "";
+      var calls = analysisCalls();
+
+      var intro = card(T("an.title"), T("an.note"), true);
+      panel.appendChild(intro);
+
+      if (!calls.length) {
+        intro.appendChild(Object.assign(document.createElement("div"), {
+          className: "empty", textContent: T("an.empty"),
+        }));
+        return;
+      }
+
+      var grid = document.createElement("div");
+      grid.className = "an";
+      panel.appendChild(grid);
+
+      // -- the headline numbers ---------------------------------------------
+      var pairs = Object.create(null), runs = Object.create(null);
+      var hours = new Array(24).fill(0);
+      calls.forEach(function (n) {
+        pairs[pairKey(n.caller, n.receiver)] = 1;
+        hours[new Date(n.start * 1000).getUTCHours()] += 1;
+        if (n.repeat_count > 1) {
+          runs[n.__tree + "|" + pairKey(n.caller, n.receiver)] = 1;
+        }
+      });
+      var busiest = hours.indexOf(Math.max.apply(null, hours));
+      var scored = SCORES
+        ? calls.filter(function (n) { return callScore(n.call_id) !== null; }).length
+        : null;
+      var spoken = hasSpeech()
+        ? calls.filter(function (n) { return !!transcriptOf(n.call_id); }).length
+        : null;
+
+      var headline = [
+        { label: T("an.kpi.pairs"), hint: T("an.kpi.pairs.t"),
+          value: String(Object.keys(pairs).length) },
+        { label: T("an.kpi.median"), hint: T("an.kpi.median.t"),
+          value: dur(median(calls.map(function (n) { return n.duration_sec; }))) },
+        { label: T("an.kpi.busiest"), hint: T("an.kpi.busiest.t"),
+          value: pad(busiest) + ":00" },
+        { label: T("an.kpi.repeats"), hint: T("an.kpi.repeats.t"),
+          value: String(Object.keys(runs).length) },
+      ];
+      if (scored !== null) {
+        headline.push({ label: T("an.kpi.scored"), hint: T("an.kpi.scored.t"),
+                        value: pct(scored, calls.length) });
+      }
+      if (spoken !== null) {
+        headline.push({ label: T("an.kpi.spoken"), hint: T("an.kpi.spoken.t"),
+                        value: pct(spoken, calls.length) });
+      }
+      intro.appendChild(tiles(headline));
+
+      // -- who carried the traffic ------------------------------------------
+      // The one chart here whose series ARE the subject, so the one chart with
+      // two colours -- and a legend, because colour-matching alone is never
+      // the identity channel.
+      var per = Object.create(null);
+      calls.forEach(function (n) {
+        (per[n.caller] || (per[n.caller] = { out: 0, "in": 0 })).out += 1;
+        (per[n.receiver] || (per[n.receiver] = { out: 0, "in": 0 }))["in"] += 1;
+      });
+      var ranked = Object.keys(per).map(function (number) {
+        return { number: number, out: per[number].out, "in": per[number]["in"],
+                 total: per[number].out + per[number]["in"] };
+      }).sort(function (a, b) {
+        return b.total - a.total || (a.number < b.number ? -1 : 1);
+      }).slice(0, 10);
+
+      var partiesCard = card(T("an.parties"), T("an.parties.note"));
+      var keys = document.createElement("div");
+      keys.className = "keys";
+      keys.innerHTML =
+        '<span class="key"><i style="background:var(--series-1)"></i>' +
+        esc(T("an.placed")) + "</span>" +
+        '<span class="key"><i style="background:var(--series-2)"></i>' +
+        esc(T("an.received")) + "</span>";
+      partiesCard.appendChild(keys);
+      var busiestCall = ranked.length ? ranked[0].total : 0;
+      partiesCard.appendChild(hBars(ranked.map(function (row) {
+        var name = displayFor(row.number, "");
+        return {
+          label: name ? "<bdi>" + esc(shortIdent(name)) + "</bdi>"
+                      : numberHtml(row.number),
+          sub: name ? numberHtml(row.number) : "",
+          total: row.total,
+          parts: [
+            { value: row.out, color: "var(--series-1)" },
+            { value: row["in"], color: "var(--series-2)" },
+          ],
+          tip: "<b>" + (name ? "<bdi>" + esc(name) + "</bdi>"
+                             : numberHtml(row.number)) + "</b>" +
+               '<div class="r"><span>' + esc(T("an.placed")) + "</span><span>" +
+               row.out + "</span></div>" +
+               '<div class="r"><span>' + esc(T("an.received")) + "</span><span>" +
+               row["in"] + "</span></div>",
+          pick: function () { pickNumber(row.number, null); },
+        };
+      }), busiestCall));
+      grid.appendChild(partiesCard);
+
+      // -- when it happened --------------------------------------------------
+      var lo = Math.min.apply(null, calls.map(function (n) { return n.start; }));
+      var hi = Math.max.apply(null, calls.map(function (n) { return n.end; }));
+      var buckets = 20;
+      var width = Math.max((hi - lo) / buckets, 1);
+      var byBucket = new Array(buckets).fill(0);
+      calls.forEach(function (n) {
+        byBucket[Math.min(Math.floor((n.start - lo) / width), buckets - 1)] += 1;
+      });
+      var overDays = hi - lo > 2 * 86400;
+      var whenCard = card(T("an.when"), T("an.when.note", { bucket: dur(width) }));
+      whenCard.appendChild(columnChart(byBucket.map(function (count, i) {
+        var at = lo + i * width;
+        return {
+          value: count,
+          label: overDays ? day(at).slice(5) : clock(at).slice(0, 5),
+          tip: "<b>" + esc(day(at) + " " + clock(at)) + "</b>" +
+               '<div class="r"><span>' + esc(T("stat.calls")) + "</span><span>" +
+               count + "</span></div>",
+        };
+      })));
+      grid.appendChild(whenCard);
+
+      // -- how closely calls followed one another ---------------------------
+      var gaps = [];
+      calls.forEach(function (n) {
+        var parent = parentOf[n.__vid];
+        if (parent) gaps.push(gapOf(parent, n, down));
+      });
+      if (gaps.length) {
+        var gapBins = bins(gaps, 14);
+        var gapCard = card(T("an.gaps"), T("an.gaps.note"));
+        gapCard.appendChild(columnChart(gapBins.rows.map(function (b) {
+          var label = (b.from < 0 ? "−" : "") + dur(Math.abs(b.from));
+          return {
+            value: b.count,
+            label: label,
+            tip: "<b>" + esc(T(b.from < 0 ? "an.gaps.overlap" : "an.gaps.after")) +
+                 " " + esc(gapText(b.from)) + " – " + esc(gapText(b.to)) + "</b>" +
+                 '<div class="r"><span>' + esc(T("stat.calls")) + "</span><span>" +
+                 b.count + "</span></div>",
+          };
+        }), { zeroAt: gapBins.zeroAt, zeroNote: T("an.gaps.overlap") }));
+        grid.appendChild(gapCard);
+      }
+
+      // -- how long they were ------------------------------------------------
+      var lengths = calls.map(function (n) { return n.duration_sec; });
+      var lengthBins = bins(lengths, 14);
+      var durationCard = card(T("an.durations"), T("an.durations.note"));
+      durationCard.appendChild(columnChart(lengthBins.rows.map(function (b) {
+        return {
+          value: b.count,
+          label: dur(b.from),
+          tip: "<b>" + esc(dur(b.from) + " – " + dur(b.to)) + "</b>" +
+               '<div class="r"><span>' + esc(T("stat.calls")) + "</span><span>" +
+               b.count + "</span></div>",
+        };
+      })));
+      grid.appendChild(durationCard);
+
+      // -- who called whom, as a grid ---------------------------------------
+      // The one view here that is not a variant of the others. A matrix reads
+      // reciprocity and one-sidedness immediately: A calling B twenty times
+      // with nothing coming back is a shape you have to work out from a tree
+      // and can simply see in a grid. Capped at the busiest eight parties --
+      // past that the cells are too small to compare, which is the point of a
+      // cap rather than a scrollbar.
+      var axis = ranked.slice(0, 8).map(function (row) { return row.number; });
+      if (axis.length > 1) {
+        var between = Object.create(null), heaviest = 0;
+        calls.forEach(function (n) {
+          var key = n.caller + " " + n.receiver;
+          between[key] = (between[key] || 0) + 1;
+          if (between[key] > heaviest) heaviest = between[key];
+        });
+        var matrixCard = card(T("an.matrix"), T("an.matrix.note"), true);
+        var grid2 = document.createElement("div");
+        grid2.className = "mx";
+        grid2.style.gridTemplateColumns =
+          "minmax(64px, 132px) repeat(" + axis.length + ", minmax(18px, 1fr))";
+
+        var shortOf = function (number) {
+          var name = displayFor(number, "");
+          return name ? shortIdent(name) : number.slice(-4);
+        };
+
+        grid2.appendChild(document.createElement("div"));   // corner
+        axis.forEach(function (number) {
+          var head = document.createElement("div");
+          head.className = "mx-h";
+          head.textContent = shortOf(number);
+          head.title = number;
+          grid2.appendChild(head);
+        });
+
+        axis.forEach(function (from) {
+          var rowHead = document.createElement("div");
+          rowHead.className = "mx-r";
+          rowHead.textContent = shortOf(from);
+          rowHead.title = from;
+          grid2.appendChild(rowHead);
+
+          axis.forEach(function (to) {
+            var cell = document.createElement("div");
+            var count = between[from + " " + to] || 0;
+            if (from === to) {
+              cell.className = "mx-c self";
+              cell.title = T("an.matrix.self");
+              grid2.appendChild(cell);
+              return;
+            }
+            cell.className = "mx-c" + (count ? " on" : "");
+            if (count) {
+              // One hue, light to dark, over the ordinal depth ramp this page
+              // already uses -- so "darker is more" means the same thing here
+              // as everywhere else in it.
+              var step = Math.min(
+                MAXL, Math.round((1 - (count - 1) / Math.max(heaviest - 1, 1)) * MAXL)
+              );
+              cell.classList.add(layClass(step));
+              cell.addEventListener("click", function () {
+                var found = calls.filter(function (n) {
+                  return n.caller === from && n.receiver === to;
+                })[0];
+                if (found) pickPair(found);
+              });
+            }
+            bindHtmlTip(cell, count
+              ? "<b>" + esc(T("an.matrix.tip", {
+                  from: shortOf(from), to: shortOf(to), count: count })) + "</b>"
+              : esc(T("an.matrix.none", {
+                  from: shortOf(from), to: shortOf(to) })));
+            grid2.appendChild(cell);
+          });
+        });
+        matrixCard.appendChild(grid2);
+
+        var mkey = document.createElement("div");
+        mkey.className = "mxkey";
+        mkey.innerHTML = "<span>" + esc(T("an.matrix.least")) + "</span>" +
+          '<span class="mxramp" style="background:linear-gradient(to ' +
+          (RTL ? "left" : "right") +
+          ", var(--L4), var(--L3), var(--L2), var(--L1), var(--L0))\"></span>" +
+          "<span>" + esc(T("an.matrix.most", { count: heaviest })) + "</span>";
+        matrixCard.appendChild(mkey);
+        grid.appendChild(matrixCard);
+      }
+
+      // -- which trees to open ----------------------------------------------
+      // A table, not a chart: past about seven rows that all carry meaning, a
+      // chart stops being the clearer form -- and this is also the table view
+      // every chart above is allowed to lean on.
+      var rows = [];
+      data.forests.forEach(function (f) {
+        visibleTrees(f).forEach(function (t) { rows.push(t); });
+      });
+      if (rows.length) {
+        var treesCard = card(T("an.trees"), T("an.trees.note"), true);
+        var biggest = rows.reduce(function (a, t) { return Math.max(a, t.calls); }, 0);
+        var table = document.createElement("table");
+        table.className = "atable";
+        table.innerHTML = "<thead><tr>" +
+          "<th>" + esc(T("an.th.tree")) + "</th>" +
+          "<th>" + esc(T("an.th.seed")) + "</th>" +
+          '<th class="barcell">' + esc(T("an.th.calls")) + "</th>" +
+          "<th>" + esc(T("an.th.tiers")) + "</th>" +
+          "<th>" + esc(T("an.th.width")) + "</th>" +
+          (SCORES ? "<th>" + esc(T("an.th.score")) + "</th>" +
+                    "<th>" + esc(T("an.th.coverage")) + "</th>" : "") +
+          "</tr></thead><tbody>" +
+          rows.map(function (t) {
+            var s = t.__score;
+            var scoredCell = "", coverCell = "";
+            if (SCORES) {
+              if (s && s.score !== null && s.score !== undefined) {
+                var paint = scoreColor(s.score);
+                scoredCell = '<td class="n"><span class="tscore" style="background:' +
+                  paint.bg + ";color:" + paint.fg + '">' +
+                  esc(String(Math.round(s.score * 10) / 10)) + "</span></td>";
+                coverCell = '<td class="n">' + esc(T("an.coverage", {
+                  scored: s.scored_calls, total: s.total_calls })) + "</td>";
+              } else {
+                var broken = s && s.state === "error";
+                scoredCell = '<td class="n"><span class="tscore ' +
+                  (broken ? "errored" : "unscored") + '">' +
+                  esc(T(broken ? "score.errored" : "score.unscored")) +
+                  "</span></td>";
+                coverCell = '<td class="n">—</td>';
+              }
+            }
+            return '<tr data-tree="' + esc(t.__key) + '">' +
+              "<td>" + esc(T("tcap.tree", { index: t.__index })) + "</td>" +
+              '<td class="n">' + numberHtml(t.__seed || "") + "</td>" +
+              '<td class="barcell"><span class="minibar" style="display:block;width:' +
+              (biggest ? (t.calls / biggest) * 100 : 0).toFixed(1) + '%"></span>' +
+              '<span class="n" style="font-size:11px;color:var(--text-secondary)">' +
+              t.calls + "</span></td>" +
+              '<td class="n">' + (t.layers + 1) + "</td>" +
+              '<td class="n">' + t.width + "</td>" +
+              scoredCell + coverCell + "</tr>";
+          }).join("") + "</tbody>";
+        table.querySelectorAll("tbody tr").forEach(function (tr) {
+          tr.addEventListener("click", function () { setFocus(tr.dataset.tree); });
+        });
+        treesCard.appendChild(table);
+        grid.appendChild(treesCard);
+      }
+    }
+
+    /* -- asking the host for a transcript ---------------------------------
+     *
+     * The standalone page carries what it was built with and can fetch
+     * nothing: it makes no external requests, ever, and that is not a
+     * limitation to work around but the reason it is usable at all where it
+     * runs. Inside the app there IS a host -- the frame around this page --
+     * and it can ask the API. So the two talk, and this side works either way:
+     * with a host, a button; without one, a sentence saying so.
+     */
+    var speechHost = false;
+    var fetching = Object.create(null);
+    // Why a fetch failed, kept per call so the details panel can say it. The
+    // panel is redrawn on every selection, so an error has to outlive the DOM
+    // it was reported into.
+    var speechErrors = Object.create(null);
+
+    function canFetchSpeech() { return speechHost; }
+
+    function askForSpeech(callId, button) {
+      if (!speechHost || fetching[callId]) return;
+      fetching[callId] = 1;
+      delete speechErrors[callId];
+      if (button) {
+        button.disabled = true;
+        button.textContent = T("speech.loading");
+      }
+      post({ type: "calltrees:transcript", call_id: callId });
+    }
+
+    function takeSpeech(callId, transcript, error) {
+      delete fetching[callId];
+      if (transcript) {
+        if (!TRANSCRIPTS) {
+          TRANSCRIPTS = Object.create(null);
+          if (!TRANSCRIPT_META) TRANSCRIPT_META = { items: TRANSCRIPTS };
+          data.transcripts = data.transcripts || TRANSCRIPT_META;
+          data.transcripts.items = TRANSCRIPTS;
+        }
+        TRANSCRIPTS[callId] = transcript;
+        // The analysis tab counts transcripts, and the details panel is about
+        // to show one, so both are redrawn rather than just the panel.
+        render();
+        return;
+      }
+      speechErrors[callId] = error || "";
+      renderInspector();
+    }
+
+    function post(message) {
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(message, "*");
+        }
+      } catch (e) { /* no host, or a host that will not listen */ }
+    }
+
     function renderTable() {
-      var rows = flat.map(function (n) {
+      var rows = visibleCalls().map(function (n) {
         var parent = parentOf[n.__vid];
         var gap = parent ? gapOf(parent, n, down) : null;
         return '<tr data-text="' + textKey(n) + '" data-vid="' + n.__vid + '">' +
           '<td><span class="sw ' + layClass(n.layer) + '"></span> ' + n.layer + "</td>" +
-          "<td>" + partyCell(n.caller, n.caller_name) + "</td>" +
-          "<td>" + partyCell(n.receiver, n.receiver_name) + "</td>" +
+          "<td>" + partyCell(n.caller, displayFor(n.caller, n.caller_name)) + "</td>" +
+          "<td>" + partyCell(n.receiver, displayFor(n.receiver, n.receiver_name)) +
+          "</td>" +
           '<td class="n"><bdi dir="ltr">' + day(n.start) + " " + clock(n.start) + "</bdi></td>" +
           '<td class="n">' + clock(n.end) + "</td>" +
           '<td class="n">' + dur(n.duration_sec) + "</td>" +
@@ -2503,7 +4693,8 @@
 
     var view = "graph";
     var renderers = {
-      graph: renderGraph, tree: renderTree, timeline: renderTimeline, table: renderTable
+      graph: renderGraph, cards: renderCards, tree: renderTree,
+      timeline: renderTimeline, table: renderTable, analysis: renderAnalysis
     };
 
     function applyFilter() {
@@ -2531,13 +4722,56 @@
       });
     }
 
+    /* Open every tree down to `layer` and fold everything below it. -1 is "all
+     * of it", which is what the view does without being asked.
+     *
+     * This is the answer to a forest that is technically all on screen and
+     * practically unreadable: the top two layers of forty trees is a shape you
+     * can take in, and the twelfth layer of one of them is not something you
+     * were looking for yet. */
+    function setDepth(layer) {
+      if (layer < 0) { setAll(false); return; }
+      root.querySelectorAll(".tree li").forEach(function (li) {
+        if (!li.querySelector("ul")) return;
+        var node = li.querySelector(".node");
+        var vid = node && node.dataset.vid;
+        var at = vid == null ? 0 : (flat[Number(vid)] || {}).layer || 0;
+        var shut = at >= layer;
+        li.classList.toggle("collapsed", shut);
+        var b = li.querySelector(".tw");
+        if (b) {
+          b.textContent = shut ? "+" : "−";
+          b.setAttribute("aria-expanded", String(!shut));
+        }
+      });
+    }
+
     function render() {
       renderers[view]();
       applyFilter();
       applyHighlight();   // a selection survives switching views
+      var focusable = view !== "table";
+      var drawn = view === "graph" || view === "cards";   // the two SVG views
       $(".x-expand").hidden = view !== "tree";
       $(".x-collapse").hidden = view !== "tree";
-      $(".x-reset").hidden = view !== "graph" || !Object.keys(moved).length;
+      $(".x-depthwrap").hidden = view !== "tree";
+      $(".x-reset").hidden = !drawn || !Object.keys(moved).length;
+      $(".x-zoom").hidden = !drawn;
+      $(".x-zoom .zlevel").textContent = Math.round(zoom * 100) + "%";
+
+      var chip = $(".focused");
+      var one = focus ? treeByKey[focus] : null;
+      chip.hidden = !one || !focusable;
+      if (one) {
+        chip.innerHTML = "<span>" + esc(T("tree.focused")) + "</span>" +
+          "<b>" + esc(T("tcap.tree", { index: one.__index })) + "</b>" +
+          '<button class="ghost x-unfocus" style="margin-inline-start:auto">' +
+          esc(T("tree.showAll")) + "</button>";
+        chip.querySelector(".x-unfocus").addEventListener("click", function () {
+          focus = null;
+          render();
+        });
+      }
     }
 
     /* Enlarge: whichever view is showing, filling the screen.
@@ -2606,22 +4840,80 @@
       }
     }
 
-    root.querySelectorAll(".tabs button").forEach(function (b) {
-      b.addEventListener("click", function () {
-        root.querySelectorAll(".tabs button").forEach(function (x) {
-          x.setAttribute("aria-selected", String(x === b));
-        });
-        view = b.dataset.view;
-        hideTip();
-        render();
+    function showView(name) {
+      view = name;
+      root.querySelectorAll(".tabs button").forEach(function (x) {
+        x.setAttribute("aria-selected", String(x.dataset.view === name));
       });
+      hideTip();
+      render();
+    }
+
+    root.querySelectorAll(".tabs button").forEach(function (b) {
+      b.addEventListener("click", function () { showView(b.dataset.view); });
     });
-    $(".q").addEventListener("input", applyFilter);
-    $(".x-expand").addEventListener("click", function () { setAll(false); });
-    $(".x-collapse").addEventListener("click", function () { setAll(true); });
+    $(".q").addEventListener("input", function () {
+      applyFilter();
+      // The analysis tab is a lens rather than a highlighter: its numbers are
+      // computed from the calls the filter leaves, so it has to be redrawn
+      // rather than dimmed.
+      if (view === "analysis") renderAnalysis();
+    });
+    $(".x-expand").addEventListener("click", function () {
+      Object.keys(folded).forEach(function (k) { delete folded[k]; });
+      $(".x-depth").value = "-1";
+      render();
+      setAll(false);
+    });
+    $(".x-collapse").addEventListener("click", function () {
+      // Collapse means collapse: the branches inside each tree AND the trees
+      // themselves. Folding only the branches leaves forty captions and forty
+      // root rows, which is the same wall of text one notch quieter.
+      data.forests.forEach(function (f) {
+        f.trees.forEach(function (t) { folded[t.__key] = 1; });
+      });
+      render();
+      setAll(true);
+    });
+    $(".x-depth").addEventListener("change", function () {
+      setDepth(Number(this.value));
+    });
+    $(".x-details").addEventListener("click", function () {
+      inspectorSet(this.getAttribute("aria-pressed") !== "true");
+    });
     $(".x-reset").addEventListener("click", function () {
       Object.keys(moved).forEach(function (k) { delete moved[k]; });
       render();
+    });
+    $(".x-zin").addEventListener("click", function () { setZoom(zoom * 1.25); });
+    $(".x-zout").addEventListener("click", function () { setZoom(zoom / 1.25); });
+    $(".x-zfit").addEventListener("click", fitZoom);
+    // The gesture people already use for zooming a canvas. Only with a
+    // modifier, so an ordinary scroll still scrolls -- hijacking the wheel is
+    // how a page stops being scrollable.
+    panel.addEventListener("wheel", function (e) {
+      if ((view !== "graph" && view !== "cards") || !(e.ctrlKey || e.metaKey)) return;
+      if (!e.target.closest(".gcanvas")) return;
+      e.preventDefault();
+      setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+    }, { passive: false });
+
+    /* The inspector's own buttons, by delegation: its contents are rewritten
+     * on every selection, and rebinding a handful of listeners each time is
+     * work for nothing. */
+    $(".insp").addEventListener("click", function (e) {
+      var go = e.target.closest("[data-go-call]");
+      if (go) {
+        var found = byId[go.dataset.goCall];
+        if (found) { revealInTree(found.__vid); pickPair(found); }
+        return;
+      }
+      var toTree = e.target.closest("[data-go-tree]");
+      if (toTree) { pickTree(toTree.dataset.goTree); return; }
+      var onlyTree = e.target.closest("[data-focus-tree]");
+      if (onlyTree) { setFocus(onlyTree.dataset.focusTree); return; }
+      var load = e.target.closest("[data-load-speech]");
+      if (load) askForSpeech(load.dataset.loadSpeech, load);
     });
     $(".x-big").addEventListener("click", toggleBig);
     // Leaving fullscreen by Esc or the browser's own control must not leave the
@@ -2636,6 +4928,66 @@
       if (e.key === "Escape" && big && !nativeFull()) setBig(false, false);
     });
 
+    /* -- taking new data without losing the reader's place -----------------
+     *
+     * A build publishes its forest layer by layer, and the app pushes each one
+     * in here. Replacing the page instead would work and would cost the
+     * reader, every time a layer landed, the tab they were on, the numbers
+     * they had dragged, the call they had selected, the filter they had typed
+     * and where they had scrolled to -- which is precisely the moment they are
+     * paying attention.
+     *
+     * So: the payload is swapped, everything derived from it is rebuilt, and
+     * the view state (`view`, `moved`, `selection`, `focus`, `folded`, the
+     * filter box) is deliberately NOT touched. A selection that no longer
+     * points at anything is handled where it is read, not by clearing it here
+     * -- a call that vanishes for one layer and comes back should not cost you
+     * the thing you were looking at.
+     */
+    function update(next) {
+      var scroller = panel.querySelector(".gcanvas");
+      var at = scroller ? { x: scroller.scrollLeft, y: scroller.scrollTop } : null;
+      ingest(next);
+      renderHeader();
+      render();
+      if (at) {
+        var again = panel.querySelector(".gcanvas");
+        if (again) { again.scrollLeft = at.x; again.scrollTop = at.y; }
+      }
+    }
+
+    /* The host frame's side of the conversation. Everything here is optional:
+     * the standalone page never receives any of it and works exactly as it
+     * always did, which is the whole point of the page being self-contained.
+     *
+     *   calltrees:host        the host announcing what it can do for us
+     *   calltrees:data        a newer payload -- a layer landed, or the build
+     *                         finished
+     *   calltrees:transcript  the answer to something we asked for
+     */
+    window.addEventListener("message", function (e) {
+      var message = e && e.data;
+      if (!message || typeof message !== "object") return;
+      if (message.type === "calltrees:data" && message.data) {
+        update(message.data);
+      } else if (message.type === "calltrees:host") {
+        speechHost = !!message.transcripts;
+        render();
+      } else if (message.type === "calltrees:transcript") {
+        takeSpeech(message.call_id, message.transcript, message.error);
+      }
+    });
+
+    // The same two entry points a host can call directly, when it holds a
+    // reference to the frame's window rather than talking through messages.
+    window.updateViewer = update;
+    root.updateViewer = update;
+
+    ingest(data);
+    renderHeader();
+    inspectorSet(true);
     render();
+    // Say hello, in case the host was listening before this page loaded.
+    post({ type: "calltrees:ready" });
   };
 })();

@@ -32,11 +32,11 @@ from __future__ import annotations
 
 import json
 import logging
-import urllib.error
-import urllib.request
 from typing import Any
+from urllib.parse import quote
 
-from .config import ScoringConfig
+from ..httpjson import post_json
+from .config import PACKAGE_PLACEHOLDER, ScoringConfig
 
 __all__ = ["CallScorer", "ScoreFetch"]
 
@@ -55,13 +55,22 @@ class ScoreFetch:
     were never sent because the build had more than `max_calls` of them. Both
     are reported rather than hidden: a partial scoring that looks complete is
     worse than one that says what it is missing.
+
+    `failed` names the calls that were IN a request that failed, which is a
+    different thing from a call the service answered about and had no opinion
+    on -- see engine/scores.py. `reasons` carries whatever the service said
+    about how it arrived at a score, when it says anything at all.
     """
 
     def __init__(self, scores: dict[str, float] | None = None,
-                 error: str = "", truncated: int = 0):
+                 error: str = "", truncated: int = 0,
+                 failed: list[str] | None = None,
+                 reasons: dict[str, list[dict[str, Any]]] | None = None):
         self.scores = scores or {}
         self.error = error
         self.truncated = truncated
+        self.failed = failed or []
+        self.reasons = reasons or {}
 
 
 class CallScorer:
@@ -83,13 +92,22 @@ class CallScorer:
         """
         return bool(self._config.enabled and self._config.url)
 
-    def score(self, call_ids: list[str]) -> ScoreFetch:
+    def score(self, call_ids: list[str], package_id: str = "") -> ScoreFetch:
         if not call_ids:
             return ScoreFetch()
         if not self.available():
             return ScoreFetch(error="scoring is not configured on this server")
 
         config = self._config
+        package_id = (package_id or "").strip()
+        if config.wants_package_id and not package_id:
+            # Sending the literal placeholder to a real service would come back
+            # as a 404 about a package called "{{package_id}}", which is a
+            # worse way to learn this than being told.
+            return ScoreFetch(
+                error="this scoring service is configured with "
+                      f"{PACKAGE_PLACEHOLDER}, so the build needs a package id"
+            )
         truncated = max(len(call_ids) - config.max_calls, 0)
         if truncated:
             logger.info(
@@ -101,81 +119,88 @@ class CallScorer:
         asked = set(wanted)
 
         scores: dict[str, float] = {}
+        reasons: dict[str, list[dict[str, Any]]] = {}
         failures: list[str] = []
+        unjudged: list[str] = []
         for start in range(0, len(wanted), config.batch_size):
             batch = wanted[start : start + config.batch_size]
             try:
-                scores.update(self._one_batch(batch, asked))
+                found, why = self._one_batch(batch, asked, package_id)
             except Exception as exc:  # noqa: BLE001 -- see the module docstring
                 logger.warning(
                     "score batch failed: %s", exc,
                     extra={"event": "scoring.batch_error", "calls": len(batch)},
                 )
                 failures.append(str(exc))
+                # Every call in this batch is unjudged for a REASON, not by the
+                # service's choice. Naming them is what lets a view paint them
+                # apart from the ones nobody had an opinion about.
+                unjudged.extend(batch)
+            else:
+                scores.update(found)
+                reasons.update(why)
 
         error = ""
         if failures and not scores:
             error = failures[0]
         elif failures:
             error = f"{len(failures)} batch(es) failed: {failures[0]}"
-        return ScoreFetch(scores=scores, error=error, truncated=truncated)
+        return ScoreFetch(scores=scores, error=error, truncated=truncated,
+                          failed=unjudged, reasons=reasons)
 
     # -- internals ---------------------------------------------------------
 
-    def _one_batch(self, batch: list[str], asked: set[str]) -> dict[str, float]:
-        body = self._post(self._body(batch))
-        return self._usable(self._parse(body), asked)
+    def _one_batch(
+        self, batch: list[str], asked: set[str], package_id: str = ""
+    ) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]]]:
+        body = self._post(self._body(batch, package_id), package_id)
+        scores, reasons = self._parse(body)
+        usable = self._usable(scores, asked)
+        return usable, {key: rows for key, rows in reasons.items() if key in usable}
 
-    def _body(self, batch: list[str]) -> dict[str, Any]:
+    def _body(self, batch: list[str], package_id: str = "") -> dict[str, Any]:
         shape = self._config.request
         if shape.body_template is not None:
-            return _fill(shape.body_template, batch)
+            return _fill(_package(shape.body_template, package_id), batch)
         return {shape.ids_key: list(batch)}
 
-    def _post(self, payload: dict[str, Any]) -> Any:
+    def _post(self, payload: dict[str, Any], package_id: str = "") -> Any:
         config = self._config
-        sent = json.dumps(payload)
-        headers = {"Content-Type": "application/json", **config.headers}
-        if config.auth_token:
-            headers.setdefault("Authorization", f"Bearer {config.auth_token}")
-
-        request = urllib.request.Request(
-            config.url, data=sent.encode("utf-8"), headers=headers, method="POST"
+        return post_json(
+            self._url(package_id), payload,
+            # The package id reaches a header raw: a header value is not a URL
+            # and percent-encoding one would send the wrong string.
+            headers=_package(config.headers, package_id),
+            auth_token=config.auth_token,
+            timeout=config.timeout_seconds,
+            logger=logger,
+            event="scoring",
         )
-        try:
-            with urllib.request.urlopen(
-                request, timeout=config.timeout_seconds
-            ) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            # The body is where the service says WHY it refused; it belongs in
-            # the message, not only in a log nobody is reading yet.
-            answer = _error_body(exc)
-            logger.error(
-                "scoring service %s %s from %s: %s",
-                exc.code, exc.reason, config.url, answer or "(no response body)",
-                extra={"event": "scoring.http_error", "http_status": exc.code,
-                       "request_body": sent, "response_body": answer},
-            )
-            message = f"{exc.code} from {config.url}: {exc.reason}"
-            raise RuntimeError(
-                f"{message} -- service says: {answer}" if answer else message
-            ) from None
-        except urllib.error.URLError as exc:
-            logger.error(
-                "cannot reach the scoring service at %s: %s", config.url, exc.reason,
-                extra={"event": "scoring.unreachable", "error": str(exc.reason)},
-            )
-            raise RuntimeError(
-                f"cannot reach {config.url}: {exc.reason}"
-            ) from None
 
-    def _parse(self, body: Any) -> dict[str, float]:
+    def _url(self, package_id: str) -> str:
+        """The endpoint, with the package id percent-encoded into it.
+
+        Quoted with `safe=""` so a package id containing a slash lands as one
+        path segment rather than silently becoming two -- an id is a name, not
+        a path, and a service that received half of it would answer about
+        something else entirely.
+        """
+        url = self._config.url
+        if PACKAGE_PLACEHOLDER not in url:
+            return url
+        return url.replace(PACKAGE_PLACEHOLDER, quote(package_id, safe=""))
+
+    def _parse(
+        self, body: Any
+    ) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]]]:
         """The response, in whatever shape this service answers in.
 
         Two shapes, because internal services split roughly evenly between
         them: a list of objects carrying an id and a score, or a bare object
         mapping id to score (`list_key: ""`).
+
+        The second shape has nowhere to put a reason, so only the first can
+        carry one -- and only when `response.reasons_key` says where.
         """
         shape = self._config.response
         if not shape.list_key:
@@ -184,7 +209,7 @@ class CallScorer:
                     "expected an object mapping call id to score, got "
                     f"{type(body).__name__}"
                 )
-            return _numbers(body.items())
+            return _numbers(body.items()), {}
 
         found: Any = body
         for step in shape.list_key.split("."):
@@ -197,16 +222,23 @@ class CallScorer:
 
         if isinstance(found, dict):
             # A service that nests the id -> score object under a key.
-            return _numbers(found.items())
+            return _numbers(found.items()), {}
         if not isinstance(found, list):
             raise RuntimeError(
                 f"{shape.list_key!r} holds {type(found).__name__}, not a list"
             )
-        return _numbers(
-            (row.get(shape.id_key), row.get(shape.score_key))
-            for row in found
-            if isinstance(row, dict)
+        rows = [row for row in found if isinstance(row, dict)]
+        scores = _numbers(
+            (row.get(shape.id_key), row.get(shape.score_key)) for row in rows
         )
+        reasons: dict[str, list[dict[str, Any]]] = {}
+        if shape.reasons_key:
+            for row in rows:
+                call_id = row.get(shape.id_key)
+                said = _reasons(row.get(shape.reasons_key))
+                if call_id is not None and said:
+                    reasons[str(call_id)] = said
+        return scores, reasons
 
     def _usable(self, scores: dict[str, float], asked: set[str]) -> dict[str, float]:
         """Keep only ids this batch asked about -- see the module docstring."""
@@ -233,6 +265,76 @@ def _numbers(pairs: Any) -> dict[str, float]:
     return out
 
 
+# A view can show a handful of reasons well and a hundred not at all, and a
+# service that returns a hundred is describing its own internals rather than
+# answering the question. Extra rows are dropped, not truncated silently into
+# something that looks complete -- the count is what a reader would compare.
+_MAX_REASONS = 12
+
+
+def _reasons(value: Any) -> list[dict[str, Any]]:
+    """Whatever the service calls a reason, as rows a view can lay out.
+
+    Four shapes are accepted because four are what services actually send, and
+    the point of this key is that a deployment does not have to reshape its
+    scorer to be understood:
+
+        "spoke to a flagged number"        -> one row, label only
+        ["flagged number", "odd hour"]     -> a row each
+        {"flagged": true, "hour": "03:12"} -> label/value rows
+        [{"label": ..., "weight": 0.4}]    -> passed through
+
+    Nothing is interpreted. Values that are not scalars are stringified rather
+    than dropped, because a reason nobody can read still says one exists.
+    """
+    if value is None or value == "" or value == [] or value == {}:
+        return []
+    if isinstance(value, str):
+        return [{"label": value}]
+    if isinstance(value, dict):
+        rows = [_reason_row({"label": key, "value": item})
+                for key, item in value.items()]
+        return rows[:_MAX_REASONS]
+    if isinstance(value, list):
+        rows = []
+        for item in value:
+            if isinstance(item, dict):
+                rows.append(_reason_row(item))
+            elif item is not None:
+                rows.append({"label": _scalar(item)})
+        return rows[:_MAX_REASONS]
+    return [{"label": _scalar(value)}]
+
+
+def _reason_row(row: dict[str, Any]) -> dict[str, Any]:
+    """One reason object, flattened to scalars a renderer can put in a cell."""
+    return {str(key): _scalar(item) for key, item in row.items() if item is not None}
+
+
+def _scalar(value: Any) -> Any:
+    if isinstance(value, bool | int | float | str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _package(template: Any, package_id: str) -> Any:
+    """Substitute {{package_id}} INSIDE strings, wherever they appear.
+
+    Unlike `{{call_ids}}`, which replaces a whole value with an array, this one
+    is a text substitution: a package id is a piece of a string, so
+    `"/v2/{{package_id}}/score"` and `"pkg-{{package_id}}"` both work.
+    """
+    if not package_id:
+        return template
+    if isinstance(template, str):
+        return template.replace(PACKAGE_PLACEHOLDER, package_id)
+    if isinstance(template, dict):
+        return {key: _package(value, package_id) for key, value in template.items()}
+    if isinstance(template, list):
+        return [_package(item, package_id) for item in template]
+    return template
+
+
 def _fill(template: Any, batch: list[str]) -> Any:
     """Substitute {{call_ids}} wherever it appears, at any depth."""
     if isinstance(template, str):
@@ -242,12 +344,3 @@ def _fill(template: Any, batch: list[str]) -> Any:
     if isinstance(template, list):
         return [_fill(item, batch) for item in template]
     return template
-
-
-def _error_body(exc: urllib.error.HTTPError, limit: int = 500) -> str:
-    """The response body of a failed request, truncated to stay one log line."""
-    try:
-        text = exc.read().decode("utf-8", "replace").strip()
-    except Exception:  # noqa: BLE001 - diagnostics must never mask the real error
-        return ""
-    return text[:limit] + ("..." if len(text) > limit else "")

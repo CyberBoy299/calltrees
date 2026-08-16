@@ -40,6 +40,10 @@ class Settings:
     # Path to the scoring-service config that drives per-tree scores. A missing
     # file means the feature is off -- see scoring/config.py.
     scoring_config_path: str = "config/scoring.json"
+    # Path to the identity-service config that puts a card to a number, and to
+    # the speech-to-text config. Missing file, feature off -- same rule again.
+    identity_config_path: str = "config/identity.json"
+    transcripts_config_path: str = "config/transcripts.json"
     # Built frontend to serve at "/". Ignored when the directory does not
     # exist (dev mode: vite serves the UI itself and proxies /api here).
     frontend_dir: str = "frontend/dist"
@@ -63,6 +67,10 @@ class Settings:
             registry_path=_env("REGISTRY", "config/providers.json"),
             llm_config_path=_env("LLM_CONFIG", "config/llm.json"),
             scoring_config_path=_env("SCORING_CONFIG", "config/scoring.json"),
+            identity_config_path=_env("IDENTITY_CONFIG", "config/identity.json"),
+            transcripts_config_path=_env(
+                "TRANSCRIPTS_CONFIG", "config/transcripts.json"
+            ),
             frontend_dir=_env("FRONTEND", "frontend/dist"),
             api_key=_env("API_KEY") or None,
             cors_origins=_split(_env("CORS_ORIGINS", "*")) or ["*"],

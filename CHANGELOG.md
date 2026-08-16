@@ -6,6 +6,231 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **An Analysis view.** The other five views answer "what happened"; this one
+  answers "which part of it should I open first". Busiest numbers, split by
+  which side of the call they were on; when the calls happened across the
+  range; how closely calls followed one another (the gap the linking rule
+  actually tests, with the overlap side marked); how long they were; and every
+  tree ranked in a table you can click to focus. Six headline figures above
+  them — distinct pairs, median call, busiest hour, repeat pairs, and the share
+  of calls scored and transcribed.
+
+  The filter box is a **lens** on this tab rather than a highlighter: the
+  numbers are computed from the calls it leaves, so typing in it re-renders
+  the charts. Every chart follows the same small set of rules — one hue unless
+  the series *are* the subject, thin marks with air in every slot, a 2px
+  surface gap as the separator rather than a stroke, the extreme labelled and
+  the rest in the hover, and text that never wears the data's colour. Exactly
+  one chart has two colours, because exactly one has two series; both are
+  documented categorical slots, validated in light and dark.
+
+- **A package id, injected into the scoring request.** A build can now carry
+  `package_id`, and `{{package_id}}` is substituted wherever
+  `config/scoring.json` writes it — in the url, in a header, or anywhere in a
+  body template — so a scoring service that scopes its answers by case, batch
+  or dataset can be told which one. In the url it is percent-encoded, so an id
+  containing a slash stays one path segment instead of quietly becoming two.
+
+  Using the placeholder makes the field **required**: a build without one is
+  refused with a sentence in its progress rather than a real service being
+  asked about a package literally named `{{package_id}}`. Services that have no
+  notion of a package never see the field.
+
+- **Zoom on the graph.** "Enlarge" fills the screen with whichever view is
+  showing; this is the other axis of the same problem — a forty-number subgraph
+  is unreadable at 100% and a two-number one is unreadable at 60%. In, out, and
+  **Fit**, which scales the whole forest to the panel; ctrl/⌘-scroll does it
+  too. It scales the *drawing*, not the container, so dragging a number stays
+  exact at every level.
+
+### Added
+- **A Cards view: the same graph, at a size that shows a person.** The graph
+  answers "how did the calls run"; at 176px a node can only be a dot, a short
+  name and a number. This is the same layout, same edges, same dragging and
+  zooming, with every number drawn as its identity card instead — the face big
+  enough to recognise, the name at a size nobody leans in for, the role under
+  it, the tags, and how much that party talked. A number no directory knew
+  still gets a ticket, with its initials on the disc; that it has less on it
+  than the one beside it is itself worth seeing.
+
+- **A transcript mock you can actually read.** `mocks/transcripts.json` was
+  five short samples; it is now 35 transcripts and 164 turns, with six of the
+  ten scenario days carrying a story across their calls — the depot gate
+  jamming while a fare waits, a shift handover with no rota, a bag walking six
+  hops up the chain, a ten-minute argument where a third person is handed the
+  phone mid-call. The right people are on the right calls at offsets inside
+  each call's real duration, so opening one call after another reads as a
+  sequence rather than as disconnected samples. About half the calls are still
+  deliberately untranscribed, which is what the on-demand fetch is for.
+
+### Changed
+- **The transcript moved into the call's details, and the Speech tab is gone.**
+  A transcript is only ever *about* one call, so a tab of them asked you to
+  pick the call a second time to read what a click had already selected. Open a
+  call and the words are there, drawn as the conversation they were: bubbles,
+  one side per speaker, the offset into the call tucked under each turn.
+
+  What the layout borrows is the shape, never the claim. The two sides are the
+  **engine's** speaker labels, each run of turns is tagged with the label it
+  belongs to, and nothing maps a diarisation id onto the caller or the
+  receiver — a guess about who said what is the worst kind to make quietly. The
+  **Fetch transcript** button for a call the build's capped sweep did not cover
+  is in the same place, beside where its words will appear.
+
+- **A tree's score is now the average of its calls, not the highest.** A tree
+  is a body of evidence and its number should describe the body rather than its
+  loudest member. `max` is still there in `aggregate` for when a score is a
+  *flag* rather than a character — one notable call then cannot be diluted by
+  the ordinary ones around it — along with `sum`. The choice is a real one:
+  `mean` ranks a small hot tree below a large warm one and `max` does the
+  opposite, which is why the coverage (`from 3 of 40`) sits beside the number
+  either way. Graph edges fold their bundled calls the same way, so an edge
+  never tells a different story from the trees around it.
+
+- **One palette across the iframe seam.** The app shell and the viewer inside
+  it were drawing from two different palettes — blue-grey `#f6f7f9` / `#ffffff`
+  / `#2f6feb` outside, warm off-white `#f9f9f7` / `#fcfcfb` / `#2a78d6` inside
+  — with a font-size step at the boundary for good measure. Side by side that
+  reads as two products glued together, and no amount of spacing fixes it. The
+  shell now takes the same documented values, value for value, so the seam has
+  nothing left to show. Along the way: focus rings that ring rather than
+  outline, controls on one radius scale, the package id nested inside the
+  scoring switch it belongs to, and the result frame painted the page's own
+  colour instead of white (which flashed on every load in dark mode).
+
+### Added (previously)
+- **A build you can watch, instead of one you wait for.** The forest is
+  published after every expansion step, and the app draws it as it grows — the
+  first layer appears as soon as it exists, and the rest arrive on top of it.
+  A build against a rate-limited provider used to be minutes of a progress log
+  followed by everything at once, which reads as a hang.
+
+  `build_trees(..., on_layer=...)` hands the caller the forest as it stands,
+  grouped and marked as if the build had stopped there, so what a view draws is
+  a *real* forest — just not the final one. It says so: the payload carries
+  `partial: true` and the page shows a standing banner, because a half-built
+  tree must never be read as a finding. `GET /builds/{id}/result?live=true`
+  serves it (html and json only; a CSV of half a forest looks like a whole
+  one), and `partial_seq` on the job view tells "new layer" from "polled
+  again".
+
+  The part that matters most is how it grows in the browser. The page is
+  loaded **once** and every later layer is pushed into it as data, so a landing
+  layer no longer costs you the tab you were on, the numbers you had dragged,
+  the call you had selected, the filter you had typed or where you had
+  scrolled to — which is exactly what you lose to a reload, at exactly the
+  moment you are paying attention. Publishing cannot change the build: a
+  watched build and an unwatched one produce byte-identical results, pinned by
+  a test.
+
+- **Re-run on the calls a build already fetched.** `{"from_build": "<job id>"}`
+  is a fourth way to supply calls, beside a provider, an ad-hoc source and
+  inline records. Most of what happens after a build is not a new question —
+  a wider window, a shape filter, the other direction, scores this time — and
+  every one of those used to mean fetching the same rows from the provider
+  again. Now it costs **no provider traffic** and lands in milliseconds.
+
+  It is a `SourceStrategy` and nothing else: the calls become a
+  `LocalCallSource` and the same builder runs the same pipeline, so there is no
+  second path to keep correct. What it cannot do, it says plainly — only the
+  calls that build *kept* are there, so widening the range or raising
+  `max_layers` finds **less**, not more, and a genuinely new question is still a
+  new build. The UI offers it as a second, quieter button under Run, once there
+  is a build to run it on.
+
+- **A colour for scoring that failed, apart from scoring that had no
+  opinion.** A call with no number against it was grey either way, which
+  quietly turned an outage into a finding. There are now three states:
+  *scored*, *unscored* (the service answered and had nothing to say) and
+  *error* (the request carrying that call failed, so nobody has judged it).
+  The client names the ids in a failed batch, the fold marks the trees they
+  belong to, and the views paint them in their own colour — off the
+  blue→amber→red ramp on purpose, so it cannot be misread as a position on the
+  scale. Both colours are configuration (`colors` in `scoring.json`, validated
+  as hex), because what a deployment reads as "we could not tell you" is a
+  decision about its palette. The legend names them; the build's progress says
+  how many trees were affected.
+
+- **Why a tree scored what it did.** Selecting a tree shows the fold in
+  words — "88 is the highest of the 12 scored calls in this tree, of 40" — and
+  then the calls it was folded from, highest first and clickable, so "why is
+  this at the top" takes you to the call that put it there. That half is
+  always available, because the fold is arithmetic this tool performed.
+
+  The other half is whatever the scoring service says: name
+  `response.reasons_key` and each row's reasons travel through to the panel,
+  marked as the service's words rather than ours. Nothing interprets them — a
+  sentence, a list of sentences, an object of label→value, or rows of
+  `{label, value, weight, detail}` all arrive intact, because what counts as a
+  reason belongs to whatever computed one.
+
+- **Identity cards: a face and a name instead of eleven digits.** A new
+  optional service (`config/identity.json`) is asked who each number belongs
+  to and answers with a **card** — a picture, a display name, a line of
+  context, tags, and however many labelled fields it wants to send. The card's
+  name is then used as the party's name in *every* view, and the whole card is
+  laid out in the details panel.
+
+  **Every key the service sends shows up.** Only the keys named in the config
+  get a place of their own; every other key becomes a labelled field, in the
+  order it arrived — so adding a field to what a directory returns needs no
+  change to the config, the fetcher or the viewer. **Pictures are carried, not
+  linked**: the HTML output makes no external requests, so a remote photo URL
+  is fetched once at build time and written into the page as a `data:` URI,
+  capped by `max_photo_bytes`. A photo that is too big, unreachable or not an
+  image is simply left off — it is a picture, and no picture is worth failing a
+  build for.
+
+  Split like the scores: `engine/identity.py` is pure and `identity/` is the
+  service package. Three switches, `GET /api/health` reports
+  `features.identities`, and a failed lookup costs the faces, not the trees.
+
+- **A Speech tab: what was said, beside who said it to whom.** A second new
+  optional service (`config/transcripts.json`) returns per-call segments — a
+  stretch of speech, when it happened, and who was speaking — laid out as the
+  conversation it was. Segment times are **offsets from the start of the call,
+  in seconds** (`time_scale` handles an engine that answers in milliseconds),
+  because that is what engines emit and the only form that survives a CDR clock
+  disagreeing with the audio's. Speaker labels are the **engine's**, coloured
+  consistently and never mapped onto the call's two parties: a mapping the
+  engine did not make is a guess, and a guess about who said what is the worst
+  kind to make quietly.
+
+  Transcripts also **load on demand**. A build's sweep is capped, because
+  transcribing a 400-call forest up front is a long wait for text nobody has
+  opened; a reader who opens a call the sweep missed gets it from
+  `GET /builds/{id}/transcript/{call_id}`, which ignores the cap — the call
+  somebody asked for is never the one that gets dropped. In the app the page
+  asks its host and the host asks the API; the downloaded file carries what it
+  was built with and stays a file that works offline. The filter box searches
+  transcript text too, so a call can be found by something said on it.
+
+- **A details panel that stays put.** Everything the tooltips say, pinned:
+  click a call, a number or a tree caption and it stays until you pick
+  something else. A tooltip is right for a glance and cannot be read from,
+  compared or copied out of, and it vanishes at the moment you decide you want
+  a second look. The panel carries what a tooltip has no room for at all — the
+  identity card behind a number, the arithmetic behind a score, the first turns
+  of a transcript — and every cross-reference in it is a link: a contributing
+  call, the tree a call sits in, the transcript in full.
+
+- **A way to actually test the viewer.** `node --check` proved the largest file
+  in the repo parses and nothing whatever about a click.
+  `tools/viewer_smoke.mjs` loads it into jsdom with payloads the library itself
+  built (`tools/viewer_payloads.py`) and then *uses* it — every view, a
+  selection of each kind, folding, focusing, the depth control, the filter, the
+  details toggle, and a payload replaced mid-build, in both languages and once
+  with none of the optional data. Not in CI, since it needs `npm install` in
+  `frontend/`; the commands are in `CLAUDE.md`.
+
+- **Folding and focusing trees.** A forest of forty trees in one scroll is
+  unreadable however good each tree is. A tree's caption is now three controls:
+  fold it away, select it, or **focus** it — one tree on its own, in every
+  view, so switching tabs keeps you on what you were looking at. A depth
+  control opens every tree down to a chosen layer and folds the rest, and
+  "Collapse all" now folds the trees themselves rather than leaving forty
+  captions and forty root rows.
+
 - **Tree scores, off by default.** A build can ask an external scoring service
   for a score per call, which is folded into one score per tree; the HTML view
   then **ranks the trees highest first and colours each one** on a fixed
@@ -97,6 +322,18 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   hover, not by reading a style.
 
 ### Changed
+- **One reader for the optional config files, and one JSON POST.** Four
+  features are now configured by a file of their own — summaries, scores,
+  identity cards, transcripts — and all four want the same five things from it:
+  a missing file means off, `${ENV_VAR}` is substituted, `_comment` keys are
+  stripped at every depth, an unknown key is a typo and is reported, and a
+  broken file costs its feature and nothing else. That was four copies of the
+  same code; it is now `configfile.py`, and the registry stays out of it
+  because it is not optional and its failure *is* fatal. Likewise `httpjson.py`
+  holds the one JSON POST all three HTTP-speaking service packages make,
+  including the care around a failure — the response body of a rejected request
+  is where the service says why, so it belongs in the message a user sees.
+
 - **Routes are painted by score, not just labelled with it.** A graph edge *is*
   a call, so it is drawn in that call's colour and drawn heavier — on a dark
   canvas a hue change alone reads as a rendering artefact, while a thick hot

@@ -48,7 +48,7 @@ there is one renderer, not two that can drift.
 **That page is the only view here.** The other formats (`tree`, `unicode`,
 `json`, `csv`, `dot`) are still served by `?format=` for scripts and pipelines,
 but showing them as panes of text was a worse way to read a forest than the page
-that has all four views in it. The frame is tall on purpose: the viewer scrolls
+that has all six views in it. The frame is tall on purpose: the viewer scrolls
 inside itself and its own toolbar sticks to the top of that scroll.
 
 **Results are fetched, not linked.** The API key travels in a header, which a

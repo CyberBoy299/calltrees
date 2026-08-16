@@ -34,7 +34,7 @@ from calltrees.scoring import (
     ScoringConfigLoader,
     load_scoring_config_or_disable,
 )
-from calltrees.scoring.client import _fill, _numbers
+from calltrees.scoring.client import _fill, _numbers, _reasons
 
 from .fixtures import SINK, number, source_for, up_params
 
@@ -80,21 +80,32 @@ class TestApplyScores(unittest.TestCase):
         self.result = _built()
         self.calls = plan_scoring(self.result)
 
-    def test_a_tree_takes_the_max_of_its_calls_by_default(self):
+    def test_a_tree_takes_the_average_of_its_calls_by_default(self):
+        """A tree is a body of evidence, and its number describes the body.
+        One high call lifts the average without becoming it."""
         scores = dict.fromkeys(self.calls, 10.0)
         scores[self.calls[0]] = 90.0
         report = apply_scores(self.result, scores)
-        top = next(t for t in report.trees if t.score == 90.0)
-        self.assertEqual(top.score, 90.0)
+        scored = [t for t in report.trees if t.score is not None]
+        self.assertTrue(scored)
+        for tree in scored:
+            expected = sum(
+                scores[call_id] for call_id, _ in tree.contributors
+            ) / tree.scored_calls
+            self.assertAlmostEqual(tree.score, expected, places=9)
+        # And the one holding the 90 is lifted above 10 without reaching it.
+        top = max(scored, key=lambda t: t.score)
+        self.assertGreater(top.score, 10.0)
+        self.assertLess(top.score, 90.0)
 
-    def test_mean_and_sum_are_available(self):
+    def test_max_and_sum_are_available(self):
         self.assertEqual(aggregate_scores([10.0, 20.0, 30.0], "mean"), 20.0)
         self.assertEqual(aggregate_scores([10.0, 20.0, 30.0], "sum"), 60.0)
         self.assertEqual(aggregate_scores([10.0, 20.0, 30.0], "max"), 30.0)
 
     def test_an_unknown_aggregate_falls_back_rather_than_raising(self):
         report = apply_scores(self.result, {}, aggregate="median")
-        self.assertEqual(report.aggregate, "max")
+        self.assertEqual(report.aggregate, "mean")
 
     def test_a_tree_with_no_scored_call_is_none_not_zero(self):
         """Unscored is a question the service did not answer. Zero is an
@@ -157,6 +168,253 @@ class TestApplyScores(unittest.TestCase):
         self.assertEqual(keys[0], tree_key(0, 1))
 
 
+class TestThreeStatesNotTwo(unittest.TestCase):
+    """A call with no number against it is in one of two quite different
+    situations, and merging them loses the more urgent one: a service with no
+    opinion is a fact about the call, a request that failed is a fault in the
+    plumbing. A grey that covered both would turn an outage into a finding."""
+
+    def setUp(self):
+        self.result = _built()
+        self.calls = plan_scoring(self.result)
+
+    def test_unanswered_is_unscored(self):
+        report = apply_scores(self.result, {})
+        self.assertTrue(all(tree.state == "unscored" for tree in report.trees))
+        self.assertEqual(report.failed_trees, 0)
+        self.assertEqual(report.as_dict().get("failed"), None)
+
+    def test_a_failed_request_marks_its_trees_as_errors(self):
+        report = apply_scores(self.result, {}, failed=set(self.calls))
+        self.assertTrue(all(tree.state == "error" for tree in report.trees))
+        self.assertEqual(report.failed_trees, len(report.trees))
+        self.assertEqual(sorted(report.as_dict()["failed"]), sorted(self.calls))
+
+    def test_a_tree_with_a_number_is_scored_even_if_part_of_it_failed(self):
+        """The number is real. Coverage is what says how much is behind it."""
+        report = apply_scores(
+            self.result, {self.calls[0]: 40.0}, failed={self.calls[1]}
+        )
+        scored = next(t for t in report.trees if t.score is not None)
+        self.assertEqual(scored.state, "scored")
+        self.assertEqual(scored.failed_calls, 1)
+
+    def test_failed_ids_this_forest_does_not_hold_are_not_reported(self):
+        report = apply_scores(self.result, {}, failed={"somewhere-else"})
+        self.assertEqual(report.failed, [])
+
+    def test_colours_default_and_are_overridable(self):
+        self.assertEqual(apply_scores(self.result, {}).colors["error"], "#8e6bb1")
+        report = apply_scores(self.result, {}, colors={"error": "#123456"})
+        self.assertEqual(report.colors["error"], "#123456")
+        # An override of one must not drop the other.
+        self.assertIn("unscored", report.colors)
+
+    def test_the_colours_reach_the_payload(self):
+        report = apply_scores(self.result, {}, colors={"unscored": "#abcdef"})
+        self.assertEqual(report.as_dict()["colors"]["unscored"], "#abcdef")
+
+
+class TestReasons(unittest.TestCase):
+    """Why a call scored what it did, when the service says."""
+
+    def setUp(self):
+        self.result = _built()
+        self.calls = plan_scoring(self.result)
+
+    def test_reasons_follow_their_scores(self):
+        report = apply_scores(
+            self.result, {self.calls[0]: 40.0},
+            reasons={self.calls[0]: [{"label": "flagged number"}]},
+        )
+        self.assertEqual(report.reasons[self.calls[0]][0]["label"], "flagged number")
+
+    def test_a_reason_for_a_call_with_no_score_is_dropped(self):
+        """An explanation of a number that does not exist explains nothing."""
+        report = apply_scores(
+            self.result, {}, reasons={self.calls[0]: [{"label": "why"}]}
+        )
+        self.assertEqual(report.reasons, {})
+
+    def test_a_reason_for_a_call_outside_the_forest_is_dropped(self):
+        report = apply_scores(
+            self.result, {self.calls[0]: 1.0},
+            reasons={
+                self.calls[0]: [{"label": "mine"}],
+                "not-in-this-forest": [{"label": "somebody else's"}],
+            },
+        )
+        self.assertEqual(list(report.reasons), [self.calls[0]])
+
+    def test_absent_from_the_payload_when_there_are_none(self):
+        self.assertNotIn("reasons", apply_scores(self.result, {}).as_dict())
+
+
+class TestReasonShapes(unittest.TestCase):
+    """Four shapes, because four are what services actually send."""
+
+    def test_a_bare_sentence(self):
+        self.assertEqual(_reasons("spoke to a flagged number"),
+                         [{"label": "spoke to a flagged number"}])
+
+    def test_a_list_of_sentences(self):
+        self.assertEqual(_reasons(["a", "b"]), [{"label": "a"}, {"label": "b"}])
+
+    def test_an_object_of_label_to_value(self):
+        self.assertEqual(_reasons({"hour": "03:12"}),
+                         [{"label": "hour", "value": "03:12"}])
+
+    def test_rows_pass_through(self):
+        rows = _reasons([{"label": "odd hour", "weight": 0.4, "detail": "03:12"}])
+        self.assertEqual(rows[0]["weight"], 0.4)
+        self.assertEqual(rows[0]["detail"], "03:12")
+
+    def test_nothing_is_nothing(self):
+        for empty in (None, "", [], {}):
+            self.assertEqual(_reasons(empty), [])
+
+    def test_a_nested_value_is_readable_rather_than_dropped(self):
+        rows = _reasons([{"label": "peers", "value": {"a": 1}}])
+        self.assertIn("a", rows[0]["value"])
+
+
+class TestReasonsOnTheWire(unittest.TestCase):
+    def test_reasons_are_read_when_the_config_names_them(self):
+        config = ScoringConfig(
+            enabled=True, url="http://x",
+            response=ResponseShape(reasons_key="why"),
+        )
+        scorer = CallScorer(config)
+        scorer._post = lambda payload, package_id="": {"results": [
+            {"call_id": "c001", "score": 9.0, "why": ["flagged", "night"]},
+        ]}
+        fetched = scorer.score(["c001"])
+        self.assertEqual(fetched.scores, {"c001": 9.0})
+        self.assertEqual(len(fetched.reasons["c001"]), 2)
+
+    def test_no_reasons_key_means_no_reasons(self):
+        scorer = CallScorer(ScoringConfig(enabled=True, url="http://x"))
+        scorer._post = lambda payload, package_id="": {"results": [
+            {"call_id": "c001", "score": 9.0, "why": ["flagged"]},
+        ]}
+        self.assertEqual(scorer.score(["c001"]).reasons, {})
+
+    def test_a_failed_batch_names_the_calls_it_was_carrying(self):
+        """Which is what lets a view paint them apart from the unanswered."""
+        scorer = CallScorer(ScoringConfig(enabled=True, url="http://x",
+                                          batch_size=1))
+        answers = [{"results": [{"call_id": "a", "score": 1.0}]},
+                   RuntimeError("boom")]
+
+        def post(payload, package_id=""):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        scorer._post = post
+        fetched = scorer.score(["a", "b"])
+        self.assertEqual(fetched.failed, ["b"])
+        self.assertEqual(fetched.scores, {"a": 1.0})
+
+
+class TestPackageId(unittest.TestCase):
+    """A build can be scoped to a package, case or batch, and the scoring
+    service can want that anywhere in its request."""
+
+    def test_a_service_that_does_not_use_it_never_sees_it(self):
+        config = ScoringConfig(enabled=True, url="http://x/score")
+        self.assertFalse(config.wants_package_id)
+        scorer, transport = _scorer({"results": []})
+        scorer.score(["a"], package_id="p-1")
+        self.assertEqual(transport.sent[0], {"call_ids": ["a"]})
+
+    def test_it_is_substituted_into_the_url(self):
+        scorer, _ = _scorer({"results": [{"call_id": "a", "score": 1}]},
+                            url="http://x/api/{{package_id}}/score")
+        seen = []
+        scorer._post = lambda payload, package_id="": (
+            seen.append(scorer._url(package_id)) or
+            {"results": [{"call_id": "a", "score": 1}]}
+        )
+        scorer.score(["a"], package_id="case-42")
+        self.assertEqual(seen, ["http://x/api/case-42/score"])
+
+    def test_a_slash_in_the_id_stays_one_path_segment(self):
+        """An id is a name, not a path. A service handed half of it would
+        answer about something else entirely."""
+        scorer = CallScorer(ScoringConfig(
+            enabled=True, url="http://x/api/{{package_id}}/score"))
+        self.assertEqual(
+            scorer._url("a/b"), "http://x/api/a%2Fb/score"
+        )
+
+    def test_it_is_substituted_into_a_header_and_a_body(self):
+        scorer, transport = _scorer(
+            {"results": []},
+            headers={"X-Package": "{{package_id}}"},
+            request=RequestShape(body_template={
+                "package": "pkg-{{package_id}}", "ids": "{{call_ids}}",
+            }),
+        )
+        captured = {}
+
+        def post(payload, package_id=""):
+            captured["body"] = payload
+            return {"results": []}
+
+        scorer._post = post
+        scorer.score(["a"], package_id="42")
+        self.assertEqual(captured["body"],
+                         {"package": "pkg-42", "ids": ["a"]})
+
+    def test_the_placeholder_makes_it_required(self):
+        """Sending the literal placeholder to a real service would come back as
+        a 404 about a package called '{{package_id}}'."""
+        config = ScoringConfig(enabled=True,
+                               url="http://x/api/{{package_id}}/score")
+        self.assertTrue(config.wants_package_id)
+        fetched = CallScorer(config).score(["a"])
+        self.assertEqual(fetched.scores, {})
+        self.assertIn("package id", fetched.error)
+
+    def test_it_is_wanted_when_only_a_header_uses_it(self):
+        config = ScoringConfig(enabled=True, url="http://x",
+                               headers={"X-Package": "{{package_id}}"})
+        self.assertTrue(config.wants_package_id)
+
+    def test_it_is_wanted_when_only_the_body_uses_it(self):
+        config = ScoringConfig(
+            enabled=True, url="http://x",
+            request=RequestShape(body_template={"p": "{{package_id}}"}),
+        )
+        self.assertTrue(config.wants_package_id)
+
+
+class TestScoringColorsConfig(unittest.TestCase):
+    def test_a_colour_must_look_like_one(self):
+        with self.assertRaises(ConfigError):
+            ScoringConfig(colors={"error": "purple"}).validate()
+
+    def test_an_unknown_colour_name_is_a_typo(self):
+        with self.assertRaises(ConfigError):
+            ScoringConfig(colors={"errror": "#123456"}).validate()
+
+    def test_short_hex_is_fine(self):
+        ScoringConfig(colors={"error": "#abc"}).validate()
+
+    def test_the_file_carries_them_through(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "scoring.json"
+            path.write_text(json.dumps({
+                "enabled": True, "url": "http://x",
+                "colors": {"error": "#123456"},
+            }), encoding="utf-8")
+            config = ScoringConfigLoader().load(path)
+        self.assertEqual(config.colors["error"], "#123456")
+        self.assertIn("unscored", config.colors)
+
+
 class TestBuildResultCarriesScores(unittest.TestCase):
     def setUp(self):
         self.result = _built()
@@ -168,7 +426,7 @@ class TestBuildResultCarriesScores(unittest.TestCase):
     def test_present_once_attached(self):
         self.result.scores = apply_scores(self.result, {})
         payload = self.result.as_dict()["scores"]
-        self.assertEqual(payload["aggregate"], "max")
+        self.assertEqual(payload["aggregate"], "mean")
         self.assertEqual(payload["scale"], {"min": 0.0, "max": 100.0})
         self.assertEqual(len(payload["trees"]), self.result.tree_count())
 
@@ -181,7 +439,7 @@ class TestScoringConfig(unittest.TestCase):
     def test_the_shipped_example_is_valid(self):
         config = ScoringConfigLoader().load("config/scoring.example.json")
         self.assertTrue(config.enabled)
-        self.assertEqual(config.aggregate, "max")
+        self.assertEqual(config.aggregate, "mean")
         self.assertEqual(config.response.list_key, "results")
 
     def test_the_shipped_example_needs_no_environment(self):
@@ -241,9 +499,11 @@ class StubTransport:
         self.answer = answer
         self.fail = fail
         self.sent: list[dict] = []
+        self.packages: list[str] = []
 
-    def __call__(self, payload):
+    def __call__(self, payload, package_id=""):
         self.sent.append(payload)
+        self.packages.append(package_id)
         if self.fail is not None:
             raise self.fail
         return self.answer
@@ -371,7 +631,7 @@ class TestScorerIsolatesFailure(unittest.TestCase):
             {"results": [{"call_id": "c", "score": 3}]},
         ])
 
-        def transport(payload):
+        def transport(payload, package_id=""):
             answer = next(calls)
             if isinstance(answer, Exception):
                 raise answer
@@ -399,8 +659,9 @@ class TestEndToEndFold(unittest.TestCase):
     def test_a_forest_comes_out_ranked(self):
         result = _built()
         planned = plan_scoring(result)
-        # Score the first call high and everything else low, so exactly one
-        # tree should come out on top under "max".
+        # Score the first call high and everything else low, so the tree
+        # holding it comes out on top -- lifted by it under the default
+        # average, rather than taking its number outright.
         answer = {"results": [
             {"call_id": call_id, "score": 90 if index == 0 else 10}
             for index, call_id in enumerate(planned)
@@ -413,7 +674,9 @@ class TestEndToEndFold(unittest.TestCase):
             (t for t in report.trees if t.score is not None),
             key=lambda t: t.score, reverse=True,
         )
-        self.assertEqual(ranked[0].score, 90.0)
+        self.assertGreater(ranked[0].score, 10.0)
+        self.assertLessEqual(ranked[0].score, 90.0)
+        self.assertIn(planned[0], [call_id for call_id, _ in ranked[0].contributors])
         self.assertEqual(report.unknown_ids, 0)
         self.assertEqual(report.missing_ids, 0)
         self.assertIsInstance(report, ScoreReport)

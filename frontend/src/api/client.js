@@ -74,14 +74,30 @@ export function getBuild(id) {
  *
  * `lang` reaches the HTML renderer, which writes the page's own labels and its
  * <html lang/dir>. The other formats ignore it -- they carry data, not prose.
+ *
+ * `live` asks for the forest as it stands rather than waiting for the build to
+ * finish. The server answers with the last layer it published, marked
+ * `partial: true`; a finished job ignores the flag and gives its real result.
  */
-export async function fetchResult(id, format, lang = 'en') {
+export async function fetchResult(id, format, lang = 'en', live = false) {
   const query = new URLSearchParams({ format, lang })
+  if (live) query.set('live', 'true')
   const response = await fetch(`${BASE}/builds/${id}/result?${query}`, {
     headers: headers(),
   })
   if (!response.ok) throw await failure(response)
   return response.text()
+}
+
+/**
+ * What was said on one call, fetched now.
+ *
+ * The on-demand half of the speech feature: a build transcribes up to a cap,
+ * and a reader who opens a call the sweep did not cover gets it from here. The
+ * viewer asks for this through the frame; see ResultView.
+ */
+export function fetchTranscript(id, callId) {
+  return getJSON(`/builds/${id}/transcript/${encodeURIComponent(callId)}`)
 }
 
 export async function forgetBuild(id) {

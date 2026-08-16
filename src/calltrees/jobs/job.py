@@ -42,6 +42,14 @@ class Job:
     metrics: ForestMetrics | None = None
     # Fetch counters from RemoteCallSource, when the source kept any.
     source_stats: dict[str, Any] | None = None
+    # The forest as it stood after the last expansion step, already rendered to
+    # a payload. A dict rather than a BuildResult on purpose: the builder keeps
+    # growing the object it handed us, so anything held onto has to be a copy
+    # taken there and then, and `as_dict()` is the copy every renderer wants.
+    partial: dict[str, Any] | None = None
+    # Bumped with each one, so a client can tell "new layer" from "same layer,
+    # polled again" without comparing payloads.
+    partial_seq: int = 0
 
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -77,6 +85,17 @@ class Job:
         with self._lock:
             self.source_stats = stats
 
+    def record_partial(self, payload: dict[str, Any]) -> None:
+        """Publish the forest as it stands, so a long build can be watched.
+
+        Kept even after the job finishes rather than cleared: a client that
+        polls once more after `done` should get the finished result, and the
+        one place that decides which to serve is `BuildService.render`.
+        """
+        with self._lock:
+            self.partial = payload
+            self.partial_seq += 1
+
     # -- reading -------------------------------------------------------------
 
     def snapshot(self) -> dict[str, Any]:
@@ -106,7 +125,13 @@ class Job:
                 "metrics": self.metrics.as_dict() if self.metrics else None,
                 "summary": summary,
                 "source_stats": self.source_stats,
+                "partial_seq": self.partial_seq,
             }
+
+    def partial_payload(self) -> dict[str, Any] | None:
+        """The last published forest, under the lock that wrote it."""
+        with self._lock:
+            return self.partial
 
     @property
     def finished(self) -> bool:

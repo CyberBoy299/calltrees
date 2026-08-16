@@ -1,0 +1,166 @@
+"""TranscriptConfig: config/transcripts.json on disk -> what the fetcher needs.
+
+Same file-of-its-own reasoning as `scoring.json` and `identity.json`, and the
+same shared reader for comments, `${ENV_VAR}` and the missing-file rule (see
+`configfile.py`). What is particular to this one is the shape of a transcript,
+so `response` names rather more keys than the others: a speech service answers
+with segments, and every engine calls their parts something slightly different.
+
+Two decisions worth stating, because they are not the obvious ones:
+
+**Segment times are offsets, in seconds, from the start of the call.** That is
+what engines emit and it is the only form that survives a CDR clock that
+disagrees with the audio's. `time_scale` is there for the engines that answer
+in milliseconds -- set it to 0.001 and everything below is read in seconds
+regardless.
+
+**On demand is a first-class case.** Transcribing a 400-call forest up front is
+minutes of waiting for text nobody has asked to read yet, so the per-build
+fetch is capped (`max_calls`) and a viewer can ask for ONE call's transcript
+whenever a reader opens it. Both paths use the same request shape; the only
+difference is how many ids are in it.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from calltrees import ConfigError
+
+from ..configfile import load_or_disable, read_config_object
+
+__all__ = [
+    "RequestShape",
+    "ResponseShape",
+    "TranscriptConfig",
+    "TranscriptConfigLoader",
+    "load_transcript_config",
+    "load_transcript_config_or_disable",
+]
+
+logger = logging.getLogger("calltrees.transcripts")
+
+LABEL = "transcripts config"
+
+
+@dataclass(frozen=True)
+class RequestShape:
+    """How to ask. A flat body with one renamed key, or a template.
+
+    `body_template` takes `{{call_ids}}` wherever the batch belongs, the same
+    placeholder the scorer uses -- one convention across every config file.
+    """
+
+    ids_key: str = "call_ids"
+    body_template: dict[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class ResponseShape:
+    """Where each part of a transcript is in the answer.
+
+    `list_key` is a dotted path to the array of transcripts. `segments_key`
+    names the array of turns inside one transcript; when a service returns only
+    whole text, leave it and set `text_key` -- the transcript then has one
+    segment holding everything, which reads perfectly well.
+    """
+
+    list_key: str = "results"
+    id_key: str = "call_id"
+    segments_key: str = "segments"
+    text_key: str = "text"
+    language_key: str = "language"
+    engine_key: str = "engine"
+    confidence_key: str = "confidence"
+    # Inside one segment.
+    segment_start_key: str = "start"
+    segment_end_key: str = "end"
+    segment_speaker_key: str = "speaker"
+    segment_text_key: str = "text"
+    segment_confidence_key: str = "confidence"
+
+
+@dataclass(frozen=True)
+class TranscriptConfig:
+    """Everything the fetcher needs, and nothing it does not."""
+
+    enabled: bool = False
+    url: str = ""
+    auth_token: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
+    timeout_seconds: float = 60.0
+    # Call ids per request. Smaller than the scorer's by default: a transcript
+    # is orders of magnitude more text than a number, and a batch that takes a
+    # minute holds the whole build open on one request.
+    batch_size: int = 25
+    # A whole build's worth of calls, capped. Past this the rest go without
+    # transcripts and are reported as such -- and can still be fetched one at a
+    # time by a reader who opens them.
+    max_calls: int = 200
+    # Multiply every segment time by this to get seconds. 1 for an engine that
+    # answers in seconds, 0.001 for one that answers in milliseconds.
+    time_scale: float = 1.0
+    request: RequestShape = field(default_factory=RequestShape)
+    response: ResponseShape = field(default_factory=ResponseShape)
+
+    def validate(self) -> None:
+        if self.batch_size < 1:
+            raise ConfigError("transcripts config: 'batch_size' must be at least 1")
+        if self.max_calls < 1:
+            raise ConfigError("transcripts config: 'max_calls' must be at least 1")
+        if self.time_scale <= 0:
+            raise ConfigError("transcripts config: 'time_scale' must be positive")
+        if not self.response.id_key:
+            raise ConfigError(
+                "transcripts config: 'response.id_key' must name the key holding "
+                "the call id -- a transcript with no call id cannot be filed"
+            )
+        if self.enabled and not self.url:
+            raise ConfigError("transcripts config: 'url' is required when enabled")
+
+
+class TranscriptConfigLoader:
+    """Reads and validates config/transcripts.json."""
+
+    ALLOWED_KEYS = frozenset({
+        "enabled", "url", "auth_token", "headers", "timeout_seconds",
+        "batch_size", "max_calls", "time_scale", "request", "response",
+        "_comment",
+    })
+
+    def load(self, path: str | Path) -> TranscriptConfig:
+        """A missing file yields a disabled config -- the feature is opt-in."""
+        location = Path(path)
+        raw = read_config_object(path, label=LABEL, allowed=self.ALLOWED_KEYS)
+        if raw is None:
+            return TranscriptConfig(enabled=False)
+
+        try:
+            config = TranscriptConfig(
+                request=RequestShape(**(raw.pop("request", None) or {})),
+                response=ResponseShape(**(raw.pop("response", None) or {})),
+                **raw,
+            )
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"{location}: {exc}") from None
+        config.validate()
+        return config
+
+
+def load_transcript_config(path: str | Path) -> TranscriptConfig:
+    """Convenience wrapper for the common case."""
+    return TranscriptConfigLoader().load(path)
+
+
+def load_transcript_config_or_disable(path: str | Path) -> TranscriptConfig:
+    """Load the config, or complain and turn the feature off."""
+    return load_or_disable(
+        lambda: TranscriptConfigLoader().load(path),
+        disabled=lambda: TranscriptConfig(enabled=False),
+        feature="transcripts",
+        path=path,
+        logger=logger,
+        event="transcripts.config_error",
+    )

@@ -29,6 +29,9 @@ const STRINGS = {
     'app.apiUnreachable': 'Cannot reach the API: {detail}',
     'app.run': 'Build trees',
     'app.running': 'Building…',
+    'app.rerun': 'Re-run on these calls',
+    'app.rerunHint':
+      'Runs everything again over the calls the last build already fetched — a different window, filters, direction or commentary, with no provider traffic and no waiting. It cannot reach calls that were never fetched, so a wider range will find less, not more.',
 
     'lang.label': 'Language',
 
@@ -59,6 +62,16 @@ const STRINGS = {
     'params.scoreHint':
       'Ask the scoring service for a score per call, then rank and colour the ' +
       'trees by it. Scoring that fails never fails the build.',
+    'params.packageId': 'Package id',
+    'params.packageIdPlaceholder': 'e.g. case-4821',
+    'params.packageIdHint':
+      'Which case, batch or dataset to score against. Sent only to the scoring service, wherever config/scoring.json writes {{package_id}} — in the url, a header, or the body. A service configured to expect one is not asked without it.',
+    'params.identify': 'Identify numbers',
+    'params.identifyHint':
+      'Ask the directory who each number belongs to — a picture, a name, a line of context and whatever fields it sends. Shown on the card in the details panel, and used as the name in every view. A lookup that fails never fails the build.',
+    'params.transcribe': 'Fetch transcripts',
+    'params.transcribeHint':
+      'Ask the speech service what was said on each call, read in the Speech tab. Capped per build; any call it did not cover can be fetched on its own when you open it.',
     'params.window': 'Window (min)',
     'params.windowHint': 'Max gap between chained calls, in minutes. Independent of the range above.',
     'params.maxLayers': 'Max layers',
@@ -113,6 +126,8 @@ const STRINGS = {
     'perf.rowsHint': 'Records the source returned across all fetches.',
 
     'result.hint': 'Interactive, self-contained — the download is one file that works offline.',
+    'result.live':
+      'Still building — this is the forest as it stands, and it grows as each layer lands.',
     'result.download': 'Download',
     'result.rendering': 'Rendering…',
     'result.frameTitle': 'Call trees',
@@ -124,6 +139,9 @@ const STRINGS = {
     'app.apiUnreachable': 'אין גישה ל‑API: {detail}',
     'app.run': 'בניית עצים',
     'app.running': 'בונה…',
+    'app.rerun': 'הרצה חוזרת על השיחות האלה',
+    'app.rerunHint':
+      'מריץ הכול מחדש על השיחות שהבנייה האחרונה כבר שלפה — חלון אחר, מסננים, כיוון או פרשנות, בלי תעבורה אל הספק ובלי המתנה. אי אפשר להגיע לשיחות שמעולם לא נשלפו, ולכן טווח רחב יותר ימצא פחות, לא יותר.',
 
     'lang.label': 'שפה',
 
@@ -154,6 +172,16 @@ const STRINGS = {
     'params.scoreHint':
       'בקשת ציון לכל שיחה משירות הדירוג, ולאחר מכן מיון וצביעה של העצים לפיו. ' +
       'כישלון בדירוג לעולם אינו מכשיל את הבנייה.',
+    'params.packageId': 'מזהה חבילה',
+    'params.packageIdPlaceholder': 'לדוגמה case-4821',
+    'params.packageIdHint':
+      'מול איזה תיק, מקבץ או מאגר לדרג. נשלח רק לשירות הדירוג, בכל מקום שבו config/scoring.json כותב ‎{{package_id}}‎ — בכתובת, בכותרת או בגוף הבקשה. שירות שמוגדר לצפות למזהה כזה לא נשאל בלעדיו.',
+    'params.identify': 'זיהוי מספרים',
+    'params.identifyHint':
+      'בקשה מהמדריך לדעת למי שייך כל מספר — תמונה, שם, שורת הקשר וכל שדה שהוא שולח. מוצג בכרטיס שבחלונית הפרטים, ומשמש כשם בכל התצוגות. כישלון בשליפה לעולם אינו מכשיל את הבנייה.',
+    'params.transcribe': 'שליפת תמלולים',
+    'params.transcribeHint':
+      'בקשה משירות התמלול לדעת מה נאמר בכל שיחה, לקריאה בלשונית התמלול. יש תקרה לכל בנייה; כל שיחה שלא נכללה ניתנת לשליפה בנפרד כשפותחים אותה.',
     'params.window': 'חלון (דק׳)',
     'params.windowHint': 'הפער המרבי בין שיחות בשרשרת, בדקות. בלתי תלוי בטווח שלמעלה.',
     'params.maxLayers': 'מקסימום שכבות',
@@ -208,6 +236,8 @@ const STRINGS = {
     'perf.rowsHint': 'הרשומות שהמקור החזיר בכל השליפות.',
 
     'result.hint': 'אינטראקטיבי ועצמאי — הקובץ שיורד הוא קובץ אחד שעובד גם בלי אינטרנט.',
+    'result.live':
+      'עדיין בבנייה — זהו היער כפי שהוא כרגע, והוא גדל עם כל שכבה שנוחתת.',
     'result.download': 'הורדה',
     'result.rendering': 'מרנדר…',
     'result.frameTitle': 'עצי שיחות',

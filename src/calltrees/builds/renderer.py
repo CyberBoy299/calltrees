@@ -7,10 +7,12 @@ the content type -- so routes never carry a format table of their own.
 
 from __future__ import annotations
 
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from calltrees import BuildResult
-from calltrees.render import DEFAULT_LANGUAGE, FORMATS
+from calltrees.render import DEFAULT_LANGUAGE, FORMATS, LIVE_FORMATS
+
+from ..exceptions import ResultNotReadyError
 
 __all__ = ["RenderedResult", "ResultRenderer"]
 
@@ -36,5 +38,26 @@ class ResultRenderer:
     ) -> RenderedResult:
         return RenderedResult(
             body=FORMATS[format_name](result, lang),
+            media_type=self.CONTENT_TYPES[format_name],
+        )
+
+    def render_live(
+        self, payload: dict[str, Any], format_name: str,
+        lang: str = DEFAULT_LANGUAGE,
+    ) -> RenderedResult:
+        """A forest that is still growing, from the snapshot taken of it.
+
+        Only html and json: the rest would need a result to walk, and asking
+        for one of them mid-build is a 409 rather than a surprise, because the
+        answer would otherwise look like a finished CSV of half a forest.
+        """
+        render = LIVE_FORMATS.get(format_name)
+        if render is None:
+            raise ResultNotReadyError(
+                f"a build in progress can only be rendered as "
+                f"{' or '.join(sorted(LIVE_FORMATS))}, not {format_name}"
+            )
+        return RenderedResult(
+            body=render(payload, lang),
             media_type=self.CONTENT_TYPES[format_name],
         )

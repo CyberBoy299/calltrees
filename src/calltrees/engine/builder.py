@@ -25,6 +25,18 @@ thing rather than several. See _group_into_trees.
 
 Expansion never walks UP to find a call's other parents; it only ever links
 calls already reached from a seed. Hunting parents would have no natural stop.
+
+Layer by layer, out loud
+------------------------
+`on_layer` is handed the forest as it stands after every expansion step. A
+build against a slow provider is minutes of nothing followed by everything at
+once, which reads as a hang; the layers are already the natural unit of
+progress, so publishing one per layer costs a regrouping and turns a wait into
+a forest that grows while you watch it. What it hands over is the SAME result
+object, grouped and marked as if the build had stopped there -- so a caller
+that renders it gets a legitimate, if unfinished, forest. Callers that want to
+keep a snapshot must copy what they need before returning (`as_dict()` does);
+the next layer writes over it.
 """
 
 from __future__ import annotations
@@ -38,12 +50,17 @@ from .linking import is_root_call, links, pivot, search_bounds
 from .parsing import normalize_number, to_epoch
 from .sources.protocol import CallSource
 
-if TYPE_CHECKING:  # scores.py imports BuildResult; the arrow only points one way
+if TYPE_CHECKING:  # these import BuildResult; the arrow only points one way
+    from .identity import IdentityBook
     from .scores import ScoreReport
+    from .transcripts import TranscriptBook
 
 __all__ = ["Forest", "BuildResult", "build_trees"]
 
 Progress = Callable[[str], None]
+# Called with the forest as it stands after each expansion step -- see the
+# module docstring. The result is live, not a copy.
+LayerCallback = Callable[["BuildResult"], None]
 
 
 @dataclass
@@ -100,6 +117,19 @@ class BuildResult:
     # configured. None rather than an empty report, because "not asked" and
     # "asked, nothing came back" are different things a view must not conflate.
     scores: ScoreReport | None = None
+    # Optional identity cards, keyed by phone number -- see engine/identity.py
+    # for the fold and identity/ for what fetches them. Attached after the
+    # build like the two above, and None for the same reason.
+    identities: IdentityBook | None = None
+    # Optional speech-to-text per call, keyed by call id -- see
+    # engine/transcripts.py and transcripts/. Attached after the build, and the
+    # only one of the three that may still GROW afterwards: a viewer can ask
+    # for one call's transcript long after the build finished.
+    transcripts: TranscriptBook | None = None
+    # True while the forest is still growing. What `on_layer` publishes is a
+    # real forest, just not the final one, and a view that draws it says so --
+    # a half-built tree must never be read as a finished finding.
+    partial: bool = False
 
     def walk(self) -> Iterator[TreeNode]:
         for forest in self.forests:
@@ -140,6 +170,9 @@ class BuildResult:
             # of this payload sees exactly the shape it saw before.
             **({"summaries": self.summaries} if self.summaries else {}),
             **({"scores": self.scores.as_dict()} if self.scores else {}),
+            **({"identities": self.identities.as_dict()} if self.identities else {}),
+            **({"transcripts": self.transcripts.as_dict()} if self.transcripts else {}),
+            **({"partial": True} if self.partial else {}),
         }
 
 
@@ -147,6 +180,7 @@ def build_trees(
     source: CallSource,
     params: TreeParams,
     progress: Progress | None = None,
+    on_layer: LayerCallback | None = None,
 ) -> BuildResult:
     """Grow one forest per seed, one layer at a time.
 
@@ -156,6 +190,9 @@ def build_trees(
     surfaces several roots per seed, which become several trees only where
     they are genuinely separate -- roots within the window of each other, or
     whose branches meet, are one tree.
+
+    `on_layer`, when given, is called with the forest as it stands after the
+    roots and after every expansion step -- see the module docstring.
     """
     params.validate()
     say = progress or (lambda message: None)
@@ -227,6 +264,16 @@ def build_trees(
 
     say(f"layer 0: {len(frontier)} root call(s)")
 
+    def publish() -> None:
+        """Hand the caller a legitimate forest of what exists so far."""
+        if on_layer is None:
+            return
+        _regroup(result, roots_by_seed, registries, window)
+        result.partial = True
+        on_layer(result)
+
+    publish()
+
     for layer in range(params.max_layers):
         if not frontier:
             break
@@ -275,16 +322,14 @@ def build_trees(
         if next_frontier:  # a barren step is not a layer of the tree
             result.layers_expanded = layer + 1
         say(f"layer {layer + 1}: {len(frontier)} call(s) from {len(pivots)} number(s)")
+        publish()
 
     if result.truncated_nodes:
         say(f"note: {result.truncated_nodes} node(s) hit fan_out_limit"
             f"={params.fan_out_limit} and were truncated")
 
-    for forest, roots, registry in zip(
-        result.forests, roots_by_seed, registries, strict=True
-    ):
-        forest.trees = _group_into_trees(roots, registry.values(), window)
-        result.roots_merged += len(roots) - len(forest.trees)
+    _regroup(result, roots_by_seed, registries, window)
+    result.partial = False
 
     if result.cross_links:
         say(f"note: {result.cross_links} call(s) link from more than one parent; "
@@ -293,9 +338,31 @@ def build_trees(
         say(f"merged {result.roots_merged} root call(s) into trees already growing")
 
     _filter_by_shape(result, params, say)
-    for tree in (t for f in result.forests for t in f.trees):
-        _mark_repeats(tree)
     return result
+
+
+def _regroup(
+    result: BuildResult,
+    roots_by_seed: list[list[TreeNode]],
+    registries: list[dict[str, TreeNode]],
+    window: float,
+) -> None:
+    """Re-derive every forest's trees from the nodes built so far.
+
+    Run once at the end of a build, and once more per layer when someone is
+    watching -- so `roots_merged` is ASSIGNED rather than accumulated. A
+    counter that added up would multiply itself by the number of times anyone
+    looked, which is the kind of number nobody would think to distrust.
+    """
+    merged = 0
+    for forest, roots, registry in zip(
+        result.forests, roots_by_seed, registries, strict=True
+    ):
+        forest.trees = _group_into_trees(roots, registry.values(), window)
+        merged += len(roots) - len(forest.trees)
+        for tree in forest.trees:
+            _mark_repeats(tree)
+    result.roots_merged = merged
 
 
 def _group_into_trees(

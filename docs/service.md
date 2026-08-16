@@ -241,6 +241,10 @@ All environment variables, prefix `CALLTREES_`:
 | `CALLTREES_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` in docker) |
 | `CALLTREES_PORT` | `8000` | Bind port |
 | `CALLTREES_REGISTRY` | `config/providers.json` | Path to the provider catalog |
+| `CALLTREES_LLM_CONFIG` | `config/llm.json` | Layer summaries. Missing file = feature off |
+| `CALLTREES_SCORING_CONFIG` | `config/scoring.json` | Tree scores. Missing file = feature off |
+| `CALLTREES_IDENTITY_CONFIG` | `config/identity.json` | Identity cards. Missing file = feature off |
+| `CALLTREES_TRANSCRIPTS_CONFIG` | `config/transcripts.json` | Speech to text. Missing file = feature off |
 | `CALLTREES_LOG_LEVEL` | `info` | `debug` logs every outgoing provider request body |
 | `CALLTREES_LOG_FORMAT` | `text` | `json` for one object per line (Filebeat → Elastic) |
 | `CALLTREES_API_KEY` | unset | When set, every `/api` call needs `X-API-Key` (except `/api/health`) |
@@ -257,15 +261,16 @@ come back from the `POST` itself as a 4xx, not as a job that fails later.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/health` | Liveness; never requires the API key. `features` reports optional capabilities (`summaries`) so a client can hide a control it cannot use |
+| `GET /api/health` | Liveness; never requires the API key. `features` reports optional capabilities (`summaries`, `scores`, `identities`, `transcripts`) so a client can hide a control it cannot use |
 | `GET /api/providers` | Configured providers and their field mappings (no secrets) |
-| `POST /api/builds` | Start a build → `202 {id, status}`. `"summarize": true` adds experimental per-hop LLM summaries when the server has `config/llm.json`; ignored otherwise, and a failure never fails the build |
-| `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats |
-| `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html`; `&lang=en\|he` translates the `html` page and sets its direction |
+| `POST /api/builds` | Start a build → `202 {id, status}`. The four commentary flags — `summarize`, `score`, `identify`, `transcribe` — are ignored when the server has no service for them, and none of them can fail a build |
+| `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats, `partial_seq` |
+| `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html`; `&lang=en\|he` translates the `html` page and sets its direction; `&live=true` renders the forest as it stands rather than 409-ing while the build runs (`html` and `json` only) |
+| `GET /api/builds/{id}/transcript/{call_id}` | What was said on one call, fetched now if the build's capped sweep did not cover it |
 | `GET /api/builds/{id}/stream` | SSE progress |
 | `DELETE /api/builds/{id}` | Forget a job |
 
-A build names its data in exactly one of three ways:
+A build names its data in exactly one of four ways:
 
 ```jsonc
 // a configured service (the normal path)
@@ -276,7 +281,35 @@ A build names its data in exactly one of three ways:
 
 // rows supplied inline, for exploring a dataset
 { "records": [ { "call_id": "c1", ... } ], "params": { ... } }
+
+// the calls an earlier build already fetched -- no provider traffic at all
+{ "from_build": "9f2c1ab34de5f678", "params": { ... } }
 ```
+
+Alongside the four commentary flags, a build may carry **`package_id`** — the
+case, batch or dataset a scoring service should answer about. It is
+substituted wherever `config/scoring.json` writes `{{package_id}}` (url,
+header, or body template), percent-encoded in the url only, and reaches no
+other service. A scoring config that uses the placeholder will not be asked at
+all without it, and says so in the build's progress.
+
+`from_build` is the short loop: a wider window, a shape filter, the other
+direction or a commentary you did not ask for the first time, run over the
+calls you already have. Only the calls that build **kept** are there, so
+widening the range or raising `max_layers` finds *less*, not more — a genuinely
+new question is still a new build. The job must be finished; an unknown or
+unfinished id is a `400` on the `POST`, because the id is an input to this
+request.
+
+### Watching a build
+
+A build publishes its forest after every expansion step. `partial_seq` on the
+job view counts them, and `?live=true` renders the latest — as HTML, or as JSON
+for a client that already has the page on screen and only wants the data. The
+payload carries `"partial": true` and every view says so, because an unfinished
+forest must never be read as a finished one. A finished job ignores the flag
+and serves its real result, so `live` only ever adds an answer where there
+would have been a `409`.
 
 `params` mirrors the library's `TreeParams` exactly — `start_time`, `end_time`,
 `time_difference_between_calls`, `phone_numbers_expansion`,
@@ -349,6 +382,8 @@ src/calltrees/
     settings.py       environment -> Settings
     log.py            structured logging (text/json) + contextvar correlation ids
     exceptions.py     service errors (JobNotFoundError, ResultNotReadyError)
+    configfile.py     one reader for the four optional-feature config files
+    httpjson.py       one JSON POST, and the care around its failure
     api/              everything FastAPI
         schemas/        request/response models (names match the engine's)
         routes/         thin controllers: health, providers, builds
@@ -366,13 +401,21 @@ src/calltrees/
         store.py        JobStore -- remembers jobs, bounds memory (TTL + cap)
         executor.py     JobExecutor -- thread pool, queued -> running -> done/error
     builds/           what a build is
-        strategies.py   one class per data source: preset / ad-hoc / inline records
+        strategies.py   one class per data source: preset / ad-hoc / inline / earlier build
         resolver.py     BuildResolver -- picks the strategy a request calls for
         renderer.py     ResultRenderer -- BuildResult + format -> body + content type
         build_service.py  BuildService -- the facade the routes call
+    llm/              layer summaries (optional; the only one with an SDK)
+    scoring/          tree scores (optional)
+    identity/         identity cards (optional)
+    transcripts/      speech to text (optional)
     engine/           the analysis itself (stdlib only; imports nothing above)
     render/           output formats + the inlined viewer assets
 ```
+
+The four optional packages are the same shape on purpose: a config dataclass
+and loader, an HTTP client, and a pure half in `engine/` that plans what to ask
+and folds what comes back. The engine never imports any of them.
 
 To support a new way of supplying calls, add a `SourceStrategy` in
 `builds/strategies.py` and register it in `BuildResolver.default()`; routes,

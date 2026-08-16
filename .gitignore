@@ -45,6 +45,9 @@ config/providers.json
 config/llm.json
 # And the scoring service: an internal host and its token.
 config/scoring.json
+# The identity directory and the speech service, for the same reason.
+config/identity.json
+config/transcripts.json
 
 # --- editors / os ------------------------------------------------------
 .vscode/

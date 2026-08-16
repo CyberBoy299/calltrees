@@ -1,39 +1,68 @@
 /* One stylesheet, plain CSS, custom properties for theming.
-   Light and dark both handled; the app follows the OS setting.
+
+   ---------------------------------------------------------------------------
+   One palette, not two
+   ---------------------------------------------------------------------------
+   The forest itself is rendered by the backend's viewer and shown in an iframe
+   in the middle of this page. That viewer has its own stylesheet -- it has to,
+   because the same page is downloaded and opened on its own -- and for a while
+   the two disagreed: this shell was blue-grey (#f6f7f9 / #ffffff / #2f6feb)
+   and the viewer was warm off-white (#f9f9f7 / #fcfcfb / #2a78d6). Side by
+   side that reads as two products glued together, and no amount of spacing
+   fixes it.
+
+   So both now draw from the same documented palette, value for value: page
+   plane, chart surface, the four ink steps, gridline, baseline, hairline
+   border, and one accent. The seam at the edge of the iframe disappears
+   because there is nothing left to see there.
 
    Direction is handled the same way -- once, and not per-rule. Every offset
    that used to be left/right is written as a LOGICAL property (inline-start /
    inline-end), so setting `dir="rtl"` on <html> mirrors the whole interface
-   without a second stylesheet or an `[dir="rtl"]` override anywhere. Anything
-   that is genuinely physical (a spinner's rotation, a bar chart's growth) is
-   left alone on purpose. */
+   without a second stylesheet or a `[dir="rtl"]` override anywhere. Anything
+   genuinely physical (a spinner's rotation) is left alone on purpose. */
 
 :root {
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --ink: #1a1d21;
-  --muted: #5c6470;
-  --line: #dfe3e8;
-  --accent: #2f6feb;
+  color-scheme: light;
+
+  --plane: #f9f9f7;          /* the page */
+  --panel: #fcfcfb;          /* a card on it */
+  --sunken: #f2f1ed;         /* inputs, logs -- one step INTO the surface */
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --line: #e1e0d9;           /* hairline gridline */
+  --edge: rgba(11, 11, 11, 0.1); /* hairline border */
+  --accent: #2a78d6;
   --accent-ink: #ffffff;
-  --danger: #b3261e;
-  --warn: #8a5a00;
-  --code-bg: #f2f4f7;
-  --radius: 8px;
+  --accent-wash: rgba(42, 120, 214, 0.12);
+  --danger: #d03b3b;
+  --warn: #8a5a00;           /* warning as TEXT needs a readable step */
+  --warn-mark: #fab219;      /* warning as a MARK is the status step */
+  --good: #006300;
+
+  --radius: 10px;
+  --radius-sm: 8px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14171a;
-    --panel: #1c2024;
-    --ink: #e6e9ed;
-    --muted: #9aa4b2;
-    --line: #2c3238;
-    --accent: #4c8dff;
-    --accent-ink: #0c1116;
-    --danger: #ff6b6b;
+    color-scheme: dark;
+    --plane: #0d0d0d;
+    --panel: #1a1a19;
+    --sunken: #131312;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --line: #2c2c2a;
+    --edge: rgba(255, 255, 255, 0.1);
+    --accent: #3987e5;
+    --accent-ink: #0b0b0b;
+    --accent-wash: rgba(57, 135, 229, 0.2);
+    --danger: #e66767;
     --warn: #e0a63d;
-    --code-bg: #12161a;
+    --warn-mark: #fab219;
+    --good: #0ca30c;
   }
 }
 
@@ -41,80 +70,96 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--plane);
   color: var(--ink);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* 14px, matching the viewer inside the frame: a size step at the iframe
+     boundary is the other half of the two-products problem. */
+  font: 14px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
-.app { max-width: 1400px; margin: 0 auto; padding: 24px; }
+.app { max-width: 1500px; margin: 0 auto; padding: 22px 24px 40px; }
+
+/* masthead */
 
 .masthead {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
 }
 .masthead .brand { min-width: 0; }
-.masthead h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
-.masthead p { margin: 4px 0 0; color: var(--muted); }
+.masthead h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.masthead p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 
-/* language switch: a two-up segmented control, each label in its own script */
+/* language switch: a two-up segmented control, each label in its own script.
+   Same shape as the viewer's view tabs, so the two toolbars rhyme. */
 .langs {
   display: flex;
   gap: 2px;
   flex: none;
   padding: 2px;
-  background: var(--code-bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
 }
 
 .langs button {
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink-2);
   font-size: 13px;
-  padding: 5px 12px;
+  padding: 5px 13px;
   border-radius: 6px;
 }
 
 .langs button[aria-pressed="true"] {
-  background: var(--panel);
+  background: var(--plane);
   color: var(--ink);
   font-weight: 600;
 }
 
+/* layout */
+
 .layout {
   display: grid;
-  grid-template-columns: minmax(300px, 380px) 1fr;
+  grid-template-columns: minmax(300px, 360px) 1fr;
   gap: 20px;
   align-items: start;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .layout { grid-template-columns: 1fr; }
 }
 
-.controls { display: flex; flex-direction: column; gap: 16px; }
-.results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.controls { display: flex; flex-direction: column; gap: 14px; }
+.results { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
 .panel {
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: 16px 18px;
 }
 
 .panel h2 {
-  margin: 0 0 12px;
-  font-size: 13px;
+  margin: 0 0 14px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
+  font-weight: 600;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -122,20 +167,21 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 /* form fields */
 
-.field { display: block; margin-bottom: 12px; }
-.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
-.field small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.field { display: block; margin-bottom: 14px; }
+.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+.field small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; line-height: 1.45; }
 
 input[type="text"], input[type="number"], input[type="datetime-local"],
 select, textarea {
   width: 100%;
   min-width: 0; /* let grid/flex items shrink instead of overflowing the panel */
-  padding: 7px 9px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
   color: var(--ink);
   font: inherit;
+  transition: border-color 0.12s, box-shadow 0.12s;
 }
 
 /* the fixed-width datetime control still has an intrinsic min; keep it boxed */
@@ -151,63 +197,97 @@ input[type="datetime-local"] { box-sizing: border-box; max-width: 100%; }
 
 textarea { resize: vertical; }
 
-input:focus, select:focus, textarea:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+/* A ring rather than a hard outline: it reads as focus without moving
+   anything, and it never clips against a neighbouring control. */
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+button:focus-visible, summary:focus-visible {
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
 }
 
-input:disabled, select:disabled, textarea:disabled { opacity: 0.6; }
+input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
 
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
-.direction { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px 12px; }
+.direction {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px 12px;
+  margin: 0 0 14px;
+}
 .direction legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
-.direction label { display: block; font-size: 14px; margin-top: 4px; cursor: pointer; }
-.direction input { margin-inline-end: 6px; }
+.direction label { display: block; font-size: 13.5px; margin-top: 5px; cursor: pointer; }
+.direction input { margin-inline-end: 7px; accent-color: var(--accent); }
 
 /* an opt-in switch with its own explanation, e.g. the experimental summaries */
-.check { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin-bottom: 12px; }
-.check input { margin: 3px 0 0; }
-.check > span { font-size: 13px; font-weight: 600; }
-.check small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 9px;
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+}
+.check input { margin: 2px 0 0; accent-color: var(--accent); }
+/* The switch's own caption, whether it is the <span> of a wrapping label or
+   the <label for> of a group that also holds a field of its own. */
+.check > span,
+.check > label:not(.check-field) { font-size: 13px; font-weight: 600; cursor: pointer; }
+.check small { grid-column: 2; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .check .beta {
   font-style: normal;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--warn);
   border: 1px solid var(--warn);
   border-radius: 999px;
-  padding: 0 6px;
-  margin-inline-start: 4px;
+  padding: 0 7px;
+  margin-inline-start: 5px;
 }
+/* A field that belongs to the switch above it -- under it in the same box, so
+   the grouping is visible without a second border around both. */
+.check-field { grid-column: 2; margin: 8px 0 0; }
+.check-field > span { font-weight: 600; font-size: 12.5px; }
 
 .mapping { margin-top: 8px; }
 .mapping summary { cursor: pointer; font-size: 13px; font-weight: 600; }
-.mapping .field { margin-top: 8px; }
+.mapping .field { margin-top: 10px; }
 
 /* buttons */
 
 button {
   font: inherit;
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
   background: var(--panel);
   color: var(--ink);
   cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
 }
 
-button:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:hover:not(:disabled) { background: var(--accent-wash); border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .run {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
   font-weight: 600;
-  padding: 10px;
+  padding: 11px;
+  font-size: 14px;
 }
+.run:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+
+/* Asking the same question differently. Deliberately quieter than Run and
+   below it: it is the cheap follow-up, not the thing you came here to do, and
+   it only appears once there is a build to run it on. */
+.rerun { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rerun button { width: 100%; }
+.rerun small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.45; }
 
 /* status */
 
@@ -215,37 +295,41 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .status.error h2 { color: var(--danger); }
 .error-text { color: var(--danger); }
 .message { margin: 0 0 12px; }
-.warn { color: var(--warn); margin: 8px 0 0; font-size: 14px; }
-.hint { color: var(--muted); font-size: 14px; margin: 0; }
+.warn { color: var(--warn); margin: 8px 0 0; font-size: 13px; }
+.hint { color: var(--muted); font-size: 13px; margin: 0; }
 
 .tag {
   display: inline-block;
-  background: var(--code-bg);
-  border-radius: 4px;
-  padding: 1px 6px;
+  background: var(--sunken);
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 1px 8px;
   margin-inline-end: 6px;
   font-size: 12px;
 }
 
-.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 
 .tile {
-  flex: 1 1 90px;
-  background: var(--code-bg);
-  border-radius: 6px;
-  padding: 10px 12px;
+  flex: 1 1 92px;
+  background: var(--sunken);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
 }
 
-.tile strong { display: block; font-size: 22px; line-height: 1.1; }
-.tile span { font-size: 12px; color: var(--muted); }
+/* Proportional figures on a big standalone number: tabular-nums gives every
+   digit the width of a zero, which makes a value like 121 look loose. */
+.tile strong { display: block; font-size: 21px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; }
+.tile span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 
 /* Runtime + query counts for performance testing. Clearly labelled and easy to
  * read, but kept a step below the headline tiles: smaller values, a muted
- * caption, and a dashed rule marking it as secondary. */
+ * caption, and a rule marking it as secondary. */
 .perf {
   margin: 4px 0 0;
-  padding-top: 12px;
-  border-top: 1px dashed var(--line);
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
 }
 .perf-h {
   display: block;
@@ -253,34 +337,37 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin-bottom: 9px;
 }
-.perf-items { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+.perf-items { display: flex; flex-wrap: wrap; gap: 12px 22px; }
 .perf-item { display: flex; flex-direction: column; cursor: default; }
 .perf-item strong {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 .perf-item span { font-size: 11px; color: var(--muted); }
 
-details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 8px; }
+details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 10px; }
 
 .log {
-  background: var(--code-bg);
-  border-radius: 6px;
-  padding: 10px;
-  margin: 8px 0 0;
-  font-size: 12.5px;
+  background: var(--sunken);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  padding: 11px 12px;
+  margin: 9px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
   white-space: pre;
   overflow-x: auto;
-  max-height: 340px;
+  max-height: 320px;
+  color: var(--ink-2);
 }
 
 .spinner {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border: 2px solid var(--line);
   border-top-color: var(--accent);
   border-radius: 50%;
@@ -291,6 +378,7 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top
 
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
+  * { transition: none !important; }
 }
 
 /* result */
@@ -305,13 +393,19 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top
 }
 
 /* Tall, because the viewer scrolls inside itself and its own toolbar sticks
-   to the top of that scroll -- a short frame would leave nothing to scroll. */
+   to the top of that scroll -- a short frame would leave nothing to scroll.
+   The background is the PAGE PLANE, not white: the viewer paints its own
+   surfaces, and a white box behind a dark-mode page flashes on every load. */
 .viewer {
   width: 100%;
-  height: 78vh;
-  min-height: 520px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
+  height: 80vh;
+  min-height: 560px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--plane);
+  display: block;
 }
 
+/* The result panel is the page's main event: let it sit flush with the frame
+   rather than padding a box around a box. */
+.panel.result { padding: 14px; }

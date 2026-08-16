@@ -130,16 +130,26 @@ class InlineSource(BaseModel):
 class BuildRequest(BaseModel):
     """Where to get calls, and what to build from them.
 
-    Exactly one of `service`, `source` or `records` identifies the data:
-      provider -- a name from the catalog (the normal path)
-      source   -- an ad-hoc source, same shape as a registry entry's source
-      records  -- rows supplied inline, for exploring a dataset
+    Exactly one of these four identifies the data:
+      provider   -- a name from the catalog (the normal path)
+      source     -- an ad-hoc source, same shape as a registry entry's source
+      records    -- rows supplied inline, for exploring a dataset
+      from_build -- the calls an earlier build already fetched
     """
 
     params: BuildParams
     provider: str | None = None
     source: InlineSource | None = None
     records: list[dict[str, Any]] | None = None
+    from_build: str | None = Field(
+        None,
+        description="Job id of a finished build. Its calls are reused instead of "
+                    "being fetched again, so changing the window, the filters, "
+                    "the direction or any of the commentaries costs no provider "
+                    "traffic at all. Only the calls that build KEPT are "
+                    "available -- widening the time range or the layer count "
+                    "cannot reach data that was never fetched.",
+    )
     summarize: bool = Field(
         False,
         description="Experimental: have an LLM write one short sentence per hop "
@@ -155,6 +165,32 @@ class BuildRequest(BaseModel):
                     "scoring service configured. Scoring that fails never fails "
                     "the build.",
     )
+    package_id: str | None = Field(
+        None,
+        max_length=200,
+        description="Identifies the case, batch or dataset this build belongs to, "
+                    "for a scoring service that scopes its answers by one. It is "
+                    "substituted wherever config/scoring.json writes "
+                    "{{package_id}} -- in the url (percent-encoded), in a header, "
+                    "or in the request body. A service configured with the "
+                    "placeholder will not be asked at all without it.",
+    )
+    identify: bool = Field(
+        False,
+        description="Ask the configured identity service for a card per number -- "
+                    "a picture, a display name, tags, and whatever fields it "
+                    "sends -- which the views show instead of eleven digits. Off "
+                    "by default; ignored when the server has none configured. A "
+                    "lookup that fails never fails the build.",
+    )
+    transcribe: bool = Field(
+        False,
+        description="Ask the configured speech-to-text service for what was said "
+                    "on each call. Capped per build (see config/transcripts.json); "
+                    "whatever the cap left out can still be fetched one call at a "
+                    "time from /builds/{id}/transcript/{call_id}. Off by default; "
+                    "a fetch that fails never fails the build.",
+    )
     fields: FieldMapModel | None = Field(
         None, description="Field-mapping overrides applied on top of the service's own"
     )
@@ -167,13 +203,14 @@ class BuildRequest(BaseModel):
                 ("provider", self.provider),
                 ("source", self.source),
                 ("records", self.records),
+                ("from_build", self.from_build),
             )
             if value is not None
         ]
         if len(chosen) != 1:
             raise ValueError(
-                "supply exactly one of 'provider', 'source' or 'records' "
-                f"(got: {', '.join(chosen) or 'none'})"
+                "supply exactly one of 'provider', 'source', 'records' or "
+                f"'from_build' (got: {', '.join(chosen) or 'none'})"
             )
         if self.source is not None:
             if self.source.type == "http" and not self.source.url:
@@ -188,6 +225,8 @@ class BuildRequest(BaseModel):
             return f"provider:{self.provider}"
         if self.source is not None:
             return f"source:{self.source.type}"
+        if self.from_build is not None:
+            return f"build:{self.from_build}"
         return "records:inline"
 
     def direction_label(self) -> str:
@@ -210,3 +249,7 @@ class JobView(BaseModel):
     metrics: dict[str, Any] | None = None
     summary: dict[str, Any] | None = None
     source_stats: dict[str, Any] | None = None
+    # How many times the growing forest has been published. A client watching a
+    # build re-fetches `/result?live=true` when this changes and does nothing
+    # when it does not, so polling costs one small response rather than a page.
+    partial_seq: int = 0

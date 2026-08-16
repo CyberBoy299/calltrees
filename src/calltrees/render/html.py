@@ -16,11 +16,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from ..engine.builder import BuildResult
 from ..engine.metrics import measure
 
-__all__ = ["render_html", "ASSETS", "LANGUAGES", "DEFAULT_LANGUAGE"]
+__all__ = [
+    "render_html", "render_html_payload", "ASSETS", "LANGUAGES", "DEFAULT_LANGUAGE",
+]
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 TEMPLATE = ASSETS / "template.html"
@@ -42,6 +45,21 @@ LANGUAGES: dict[str, dict[str, str]] = {
 def render_html(result: BuildResult, title: str | None = None,
                 with_metrics: bool = True, lang: str = DEFAULT_LANGUAGE) -> str:
     """One self-contained page. `title` overrides the language's default."""
+    payload = result.as_dict()
+    if with_metrics:
+        payload["metrics"] = measure(result).as_dict()
+    return render_html_payload(payload, title=title, lang=lang)
+
+
+def render_html_payload(payload: dict[str, Any], title: str | None = None,
+                        lang: str = DEFAULT_LANGUAGE) -> str:
+    """The same page, from a payload someone already built.
+
+    The seam a *live* build needs: while a forest is still growing, what exists
+    is a snapshot taken layer by layer (`BuildResult.as_dict()` at that moment)
+    rather than a result to walk again. Both paths meet here, so there is one
+    page and one viewer, however the data was arrived at.
+    """
     locale = LANGUAGES.get(lang) or LANGUAGES[DEFAULT_LANGUAGE]
     if lang not in LANGUAGES:
         lang = DEFAULT_LANGUAGE
@@ -50,10 +68,6 @@ def render_html(result: BuildResult, title: str | None = None,
     for mark in (DATA_MARK, VIEWER_MARK):
         if mark not in template:
             raise ValueError(f"{TEMPLATE.name} is missing the {mark!r} marker")
-
-    payload = result.as_dict()
-    if with_metrics:
-        payload["metrics"] = measure(result).as_dict()
 
     encoded = json.dumps(payload, ensure_ascii=False)
     # A literal </script> inside the data would close the tag early.

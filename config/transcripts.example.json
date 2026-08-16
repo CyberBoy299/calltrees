@@ -1,0 +1,95 @@
+{
+  "_comment": [
+    "The speech-to-text service this deployment reads calls from. It takes",
+    "call ids and returns what was said on each, as segments: a stretch of",
+    "speech, when it happened, and who was speaking.",
+    "",
+    "Copy to transcripts.json and edit. A missing file means the feature is",
+    "off, and so does \"enabled\": false. A BROKEN file also only turns the",
+    "feature off -- it never stops the service.",
+    "",
+    "${ENV_VAR} anywhere in a string is substituted at startup:",
+    "",
+    "  \"auth_token\": \"${SPEECH_TOKEN}\"",
+    "",
+    "TWO SIZES OF REQUEST, ONE SHAPE. A build sweeps its calls in batches, up",
+    "to max_calls. A reader who opens a call the sweep did not cover asks for",
+    "that ONE call, from /api/builds/{id}/transcript/{call_id} -- same body,",
+    "one id in it. Nothing is positional: every transcript arrives labelled",
+    "with its own call id, so shuffled, deduplicated or short answers all",
+    "behave the same.",
+    "",
+    "SEGMENT TIMES ARE OFFSETS FROM THE START OF THE CALL, IN SECONDS. That is",
+    "what engines emit, and the only form that survives a CDR clock that",
+    "disagrees with the audio's. If your engine answers in milliseconds, set",
+    "time_scale to 0.001 and everything below is read in seconds regardless.",
+    "",
+    "SPEAKER IS WHATEVER THE ENGINE SAID. \"A\"/\"B\", \"caller\", a diarisation",
+    "id, a name -- it is never assumed to be one of two (a conference bridge",
+    "is not) and never mapped onto the call's parties, because a mapping the",
+    "engine did not make is a guess, and a guess about who said what is the",
+    "worst kind to make quietly. The view colours by it; it does not claim it."
+  ],
+
+  "enabled": true,
+  "url": "http://speech.internal/api/transcripts",
+  "auth_token": "",
+  "headers": {},
+  "timeout_seconds": 60,
+
+  "_comment_limits": [
+    "batch_size is smaller than the scorer's on purpose: a transcript is",
+    "orders of magnitude more text than a number, and a batch that takes a",
+    "minute holds the whole build open on one request.",
+    "",
+    "max_calls caps the per-build sweep, because transcribing a 400-call",
+    "forest up front is a long wait for text nobody has opened yet. Whatever",
+    "the cap leaves out is reported in the build progress and can still be",
+    "fetched one call at a time, by whoever opens it."
+  ],
+  "batch_size": 25,
+  "max_calls": 200,
+  "time_scale": 1,
+
+  "request": {
+    "_comment_ids_key": [
+      "Flat body: {\"call_ids\": [...]}. Rename the key here, or use",
+      "body_template with \"{{call_ids}}\" wherever the batch belongs -- the",
+      "same placeholder scoring.json uses."
+    ],
+    "ids_key": "call_ids"
+  },
+
+  "response": {
+    "_comment": [
+      "Where each part of a transcript is. A row like:",
+      "",
+      "  { \"call_id\": \"d0-c4\", \"language\": \"he\", \"engine\": \"whisper-lg\",",
+      "    \"confidence\": 0.91,",
+      "    \"segments\": [",
+      "      { \"start\": 0.0, \"end\": 3.4, \"speaker\": \"A\",",
+      "        \"text\": \"...\", \"confidence\": 0.95 }",
+      "    ] }",
+      "",
+      "A service that returns only whole text needs no segments at all: leave",
+      "segments_key unmatched and set text_key. The transcript then has one",
+      "segment holding everything, which reads the same and needs no special",
+      "case anywhere.",
+      "",
+      "list_key walks a dotted path, or set it to \"\" for a bare object",
+      "mapping call id to transcript."
+    ],
+    "list_key": "results",
+    "id_key": "call_id",
+    "segments_key": "segments",
+    "text_key": "text",
+    "language_key": "language",
+    "engine_key": "engine",
+    "confidence_key": "confidence",
+    "segment_start_key": "start",
+    "segment_end_key": "end",
+    "segment_speaker_key": "speaker",
+    "segment_text_key": "text",
+    "segment_confidence_key": "confidence"
+  }
+}

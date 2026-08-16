@@ -25,11 +25,13 @@ from .api.middleware import RequestLogMiddleware
 from .api.routes import builds, health, providers
 from .api.security import ApiKeyMiddleware
 from .builds import BuildResolver, BuildService, ResultRenderer
+from .identity import IdentityFetcher, load_identity_config_or_disable
 from .jobs import JobExecutor, JobStore
 from .llm import HopSummarizer, load_llm_config_or_disable
 from .registry import CatalogLoader
 from .scoring import CallScorer, load_scoring_config_or_disable
 from .settings import Settings, get_settings
+from .transcripts import TranscriptFetcher, load_transcript_config_or_disable
 
 __all__ = ["create_app", "app"]
 
@@ -49,22 +51,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # only costs the experimental summaries, so it is logged and the
         # feature switches itself off rather than taking the service down.
         llm = load_llm_config_or_disable(settings.llm_config_path)
-        # Same rule again: a broken scoring.json costs the scores, not the
-        # service. Anything that can only stop an optional feature must only
-        # stop that feature.
+        # Same rule again, and for the same reason, three more times: a broken
+        # scoring.json costs the scores, a broken identity.json the cards, a
+        # broken transcripts.json the words. Anything that can only stop an
+        # optional feature must only stop that feature.
         scoring = load_scoring_config_or_disable(settings.scoring_config_path)
+        identity = load_identity_config_or_disable(settings.identity_config_path)
+        speech = load_transcript_config_or_disable(settings.transcripts_config_path)
         store = JobStore(max_jobs=settings.max_jobs, ttl_seconds=settings.job_ttl_seconds)
         executor = JobExecutor(max_workers=settings.max_workers)
 
         application.state.settings = settings
         application.state.catalog = catalog
         application.state.builds = BuildService(
-            resolver=BuildResolver.default(catalog),
+            # The store goes to the resolver as well as to the service: a
+            # re-run reads an earlier build's calls out of it, which is what
+            # makes "ask that again, differently" cost no provider traffic.
+            resolver=BuildResolver.default(catalog, store),
             store=store,
             executor=executor,
             renderer=ResultRenderer(),
             summarizer=HopSummarizer(llm),
             scorer=CallScorer(scoring),
+            identifier=IdentityFetcher(identity),
+            transcriber=TranscriptFetcher(speech),
         )
         try:
             yield

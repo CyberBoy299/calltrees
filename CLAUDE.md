@@ -21,9 +21,17 @@ PYTHONPATH=src pytest tests -k linking    # subset
 
 node --check src/calltrees/render/assets/viewer.js   # syntax-check the viewer
 
+# Drive the viewer in a real DOM -- every view, a selection of each kind,
+# folding, focusing, the filter, and a payload replaced mid-build. Needs
+# `cd frontend && npm install` for jsdom.
+PYTHONPATH=src python tools/viewer_payloads.py build/viewer-fixtures
+node tools/viewer_smoke.mjs build/viewer-fixtures
+
 # Backend -- the one entry point (config via CALLTREES_* env vars)
-cp config/providers.example.json config/providers.json   # then edit
-cp config/scoring.example.json   config/scoring.json     # optional: tree scores
+cp config/providers.example.json   config/providers.json     # then edit
+cp config/scoring.example.json     config/scoring.json       # optional: tree scores
+cp config/identity.example.json    config/identity.json      # optional: identity cards
+cp config/transcripts.example.json config/transcripts.json   # optional: speech to text
 python src/main.py                        # UI + API on :8000, /docs for API docs
 CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
@@ -83,9 +91,42 @@ A **routed provider** (`routes` in the catalog instead of a single `source`) par
 
 Builds are **async jobs**: `POST /api/builds` resolves config synchronously (so bad input is a 4xx immediately) then returns a job id; the client polls `GET /api/builds/{id}` and fetches `?format=` from `/result`. The library's existing `progress` callback feeds the job's progress buffer and the SSE stream.
 
+### Live builds (a forest you watch, not a wait)
+
+`build_trees(..., on_layer=...)` publishes the forest after every expansion step — regrouped and repeat-marked, so what a caller gets is a legitimate forest that merely stopped early. `BuildService` turns each into a payload (`as_dict()` + metrics) on the job (`Job.record_partial`, `partial_seq`), and `GET /result?live=true` renders it (`LIVE_FORMATS` — html and json only; the rest would need a `BuildResult` to walk, and a CSV of half a forest looks like a whole one). A finished job ignores `live` and serves its real result, so the flag only ever *adds* an answer where there was a 409.
+
+Three rules hold this together:
+
+- **The payload says it is partial.** `BuildResult.partial` → `"partial": true` → a standing banner in the viewer. A half-built tree read as a finding is the failure mode this feature could introduce, and the only defence is saying so everywhere.
+- **Publishing must not change the build.** `_regroup` **assigns** `roots_merged` rather than accumulating it — a counter that added up would multiply itself by the number of times anyone looked. `tests/test_live.py` compares a watched build against an unwatched one, byte for byte.
+- **The page loads once.** The React app sets `srcdoc` for the first snapshot and pushes every later one as `postMessage({type: "calltrees:data"})`; `viewer.js:ingest()` swaps the payload and rebuilds everything derived from it while leaving view state (tab, dragged nodes, selection, focus, folds, filter) alone. Re-setting `srcDoc` per layer would reload the frame and cost the reader all of that, at exactly the moment they are watching. **Nothing in the viewer may capture `data` in a closure** — read the variables `ingest` maintains.
+
+### Re-running on calls already fetched
+
+`{"from_build": "<job id>"}` is the fourth `SourceStrategy` (`PreviousBuildStrategy`), which is the whole trick: the calls become a `LocalCallSource` and the same builder runs the same pipeline, so nothing downstream knows. A re-run costs no provider traffic, which is what makes "the same question, differently" a millisecond loop instead of a rate-limited minute.
+
+Only the calls that build **kept** are available, so widening the range or raising `max_layers` finds *less*, not more. That is the honest trade and it is documented in the request schema and the UI hint — a re-run must never look like it reached data it cannot. The job must be finished (a re-run against a moving dataset is reproducible by nobody), and a bad `from_build` is a `ConfigError` → 400 on the POST, not a failed job: the id is an *input* to this request.
+
+### Identity cards, and transcripts
+
+Two more optional services, split exactly like the scores — `engine/identity.py` and `engine/transcripts.py` are pure (plan what to ask, fold what comes back, stdlib only); `identity/` and `transcripts/` hold the config and an HTTP client; the engine never imports them. Both attach to `BuildResult` after the build and both `as_dict()` only when non-empty.
+
+- **A card is open on purpose.** Only the keys named in `config/identity.json` get a place of their own (photo, display, subtitle, tags, note); **every other key in the row becomes a labelled field**, in arrival order. Adding a field to what a directory returns must not require a release here — that is the feature.
+- **Pictures are carried, never linked.** The HTML output makes no external requests, so `inline_photos` fetches a remote photo once at build time and writes it in as a `data:` URI, capped by `max_photo_bytes`. Unreachable, oversized or non-image: left off. It is a picture.
+- **Segment times are offsets from the start of the call, in seconds** — never epochs. That is what engines emit and the only form that survives a CDR clock disagreeing with the audio's; `time_scale` converts an engine that answers in milliseconds.
+- **Speaker labels are the engine's.** Never mapped onto the call's two parties: a mapping the engine did not make is a guess, and a guess about who said what is the worst kind to make quietly. The view colours by the label and claims nothing.
+- **An empty transcript is not a silent call.** A call the service said nothing about gets no entry at all — "nothing was said" and "nobody listened" are different, and only the second is true.
+- **Transcripts alone may grow after the build.** `GET /builds/{id}/transcript/{call_id}` fetches one on demand (`cap=False`: the cap bounds a *speculative* sweep, and a call somebody opened is the opposite of speculative) and caches it back onto the result. In the app the viewer asks its host by `postMessage` and `ResultView` calls the API; the standalone page has no host, so it says so rather than offering a button that does nothing. The button lives in the call's details, beside where the words will appear.
+
+### One reader for the optional config files
+
+`configfile.py` holds what all four optional-feature configs need — missing file means off, `${ENV_VAR}` substitution, `_comment` stripped at every depth, unknown keys reported, and `load_or_disable`. `registry/loader.py` deliberately stays out of it: providers are not optional and a broken `providers.json` *is* fatal. `httpjson.py` likewise holds the one JSON POST the three HTTP-speaking service packages make, including putting a rejected request's response body into the message a user sees.
+
 **Logging** (`log.py`) is structured for Filebeat → Elastic: `CALLTREES_LOG_FORMAT=json` emits one JSON object per line via `JsonFormatter`; `text` is the dev default. Correlation is via contextvars — `job_context()` / `request_context()` set a `job_id` / `request_id` that `ContextFilter` stamps onto every record, including engine worker-thread records (the engine's `RemoteCallSource` copies the context into its thread pool). Log a new event with `extra={"event": "...", ...}` structured fields, not by interpolating into the message. `RequestLogMiddleware` logs one line per HTTP request; uvicorn's own loggers propagate to our root handler (`main.py` passes `log_config=None`) so the whole stream is one format.
 
 The React frontend **does not reimplement the visualization** — `ResultView` fetches `format=html` and renders it in a sandboxed iframe, preserving the single-renderer principle. State lives in `App.jsx`; `api/client.js` is the only module that talks to the backend.
+
+**One palette across the seam.** The viewer has its own stylesheet — it has to, because the same page is downloaded and opened on its own — and for a while the two disagreed: the shell was blue-grey (`#f6f7f9` / `#ffffff` / `#2f6feb`) and the viewer warm off-white (`#f9f9f7` / `#fcfcfb` / `#2a78d6`). Side by side that reads as two products glued together, and no amount of spacing fixes it. `frontend/src/styles.css` now takes the same documented values, value for value, including the 14px base size — a size step at the iframe boundary is the other half of the same problem. Change one palette and change both.
 
 ### Identification vs. number
 
@@ -139,18 +180,64 @@ grey, never at the cold end of the gradient. `scored_calls`/`total_calls` ride
 along so a view can say "from 3 of 40" — a score folded from a twelfth of a
 tree should be read as one.
 
-`aggregate` is config (`max` default, `mean`, `sum`). The gradient's ends are
-the **configured** `scale`, never the build's own range: a colour meaning
-"worst in this build" would mean something else in the next one. Scores outside
-it clamp.
+**And unscored is not failed.** Three states, not two (`TreeScore.state`,
+`scoreState()` in the viewer): *scored*, *unscored* (asked, no opinion) and
+*error* (the request carrying that call **failed**, so nobody has judged it).
+The client names the ids in a failed batch (`ScoreFetch.failed`) and
+`apply_scores` marks the trees holding them. Merging the last two would turn an
+outage into a finding, which is why they are painted differently — and the two
+answerless colours are **config** (`colors` in `scoring.json`, hex-validated
+because they end up in a style attribute), deliberately off the
+blue→amber→red ramp so neither can be misread as a position on the scale.
+
+**Why a score is what it is, in two halves.** The fold is arithmetic this tool
+performed, so it can always be explained: `TreeScore.contributors` carries the
+calls behind the number, highest first, and the inspector makes each one a link
+to the call that put the tree where it is. The other half is optional and is
+the service's own words — name `response.reasons_key` and each row's reasons
+reach `ScoreReport.reasons` untouched (a string, a list, an object of
+label→value, or `{label, value, weight, detail}` rows). Nothing interprets
+them; a reason for a call that came back unscored is dropped, because it would
+explain a number that does not exist.
+
+**`aggregate` is config, and the default is `mean`.** A tree is a body of
+evidence, so its number describes the body rather than its loudest member.
+`max` is there for when a score is a *flag* rather than a character — one
+notable call then cannot be diluted — and `sum` favours size. The choice is
+real: `mean` ranks a small hot tree below a large warm one and `max` does the
+opposite, which is why `scored_calls`/`total_calls` sits beside the number
+either way. The viewer's `foldScores` (graph-edge bundles) must agree with it,
+or an edge painted by its highest call sits inside a forest ranked by averages
+telling a different story.
+
+**`package_id`** scopes a build to a case, batch or dataset, and reaches only
+the scoring request. It is substituted wherever `scoring.json` writes
+`{{package_id}}`: in the url (percent-encoded with `safe=""`, so an id holding
+a slash stays one path segment rather than quietly becoming two), and raw in a
+header or anywhere in a `body_template` — a header is not a URL and encoding
+one would send the wrong string. Using the placeholder makes the field
+**required**: `ScoringConfig.wants_package_id` is checked before anything is
+sent, so a build without one is refused with a sentence in its progress instead
+of a real service being asked about a package literally named
+`{{package_id}}`.
 
 In the viewer: `t.__index` is the tree's build position (what the caption
 prints and what the score is filed under, 1-based — `tree_key`), `t.__score` is
 its `TreeScore`, and `orderedTrees(f)` is the one place ordering is decided.
 Sorting changes the order trees are *read* in, never what they are *called*, so
-"tree 3" is the same tree in every view and in the JSON. All four views use it,
-so switching tabs cannot reshuffle the page. `t.__key` is a *different* key
-(0-based, internal to highlighting) — do not confuse the two.
+"tree 3" is the same tree in every view and in the JSON. All six views use it,
+so switching tabs cannot reshuffle the page. `visibleTrees(f)` wraps it with
+the focus filter, and is what every renderer actually calls.
+
+`t.__key` is a *different* key and is **not** a position: it is
+`<forest>:<first root's call id>`. Position is not stable while a build runs —
+a later layer can join two trees and shift every one after them — so keying
+view state (focus, folds, selection, dragged nodes) by position would mean a
+landing layer silently moved the reader onto a different tree. Keyed by a call
+id, the worst case is that the state is dropped when its tree stops existing,
+which is visible. The same rule holds for calls: a selection remembers a
+`call_id`, never a `__vid`, because `__vid`s are reassigned by traversal order
+on every re-ingest.
 
 Config is `config/scoring.json` (gitignored, `${ENV_VAR}`, example committed),
 and the request/response **key names are configuration** for the same reason
@@ -187,6 +274,29 @@ Depth-first against a rate-limited service is pathological (requests scale with 
 ## The viewer — one copy
 
 `src/calltrees/render/assets/viewer.js` is the single source of HTML rendering: `render/html.py` inlines it into the self-contained page, and the React frontend embeds that page in an iframe rather than keeping its own renderer. Don't introduce a second copy anywhere.
+
+Six views (graph, cards, tree, timeline, table, analysis) plus two panels beside them:
+
+- **The lineage strip** answers "how did this reach the seed", unchanged.
+- **The inspector** (`.insp`, `renderInspector`) is everything the tooltips say, *pinned*. Tooltips are right for a glance and cannot be read from, compared or copied out of, and they vanish at the moment you want a second look. Three selection kinds feed it — `pair` (a call, plus the `vid` of the one actually clicked), `number`, and `tree` — and it carries what a tooltip has no room for: the identity card, the score's arithmetic and reasons, the first turns of a transcript. Its buttons are bound by **delegation** on `.insp`, since its contents are rewritten on every selection.
+
+`displayFor(number, ident)` is the three-step name preference — the directory's card, else the CDR's own identification, else the number — and every view goes through it, which is how one identity service improves all five at once. `cardOf` / `transcriptOf` / `scoreState` are the other accessors; none of them assumes the optional payloads exist.
+
+Fold and focus are **view state, not data**: they survive a payload swap mid-build, which is exactly when losing your place is most annoying. `folded` is per tree key; `focus` is one tree key or null and is honoured by every renderer through `visibleTrees` / `visibleCalls`.
+
+**A transcript lives in its call's details, not in a view of its own.** There was a Speech tab; it was the wrong shape. A transcript is only ever *about* one call, so a tab of them made you pick the call a second time to read what a click had already selected. It is now a section of the inspector, drawn as a conversation — bubbles, one side per speaker, the offset tucked under each turn — because that layout is one everybody can already read.
+
+What the layout borrows is the **shape, never the claim**: the sides are the engine's speaker labels, each run of turns is chipped with the label it belongs to, and nothing maps a diarisation id onto the caller or the receiver. The bubble colours are chrome rather than data (`--chat-*`), so they are picked for recognisability and text contrast and are not run through the palette's series checks — nothing in them encodes a value.
+
+**The analysis tab is a lens, not a highlighter.** Its numbers are computed from `analysisCalls()` — the visible calls, minus anything the filter box excludes — so the filter re-renders it rather than dimming it. Its charts follow one small set of rules, and each is the fix for a specific failure: one hue unless the series *are* the subject (colouring bars by their own value re-encodes the length and spends the only free channel); thin marks with air left in every slot; a 2px surface gap as the separator, never a stroke; labels on the extreme only, never on every mark; and text that never wears the data's colour. The two-series chart (placed vs received) is the only one with two hues, and it therefore has a legend. Both hues are the documented categorical slots 1 and 2, validated in both modes (`--series-1` / `--series-2` in the stylesheet, adjacent CVD ΔE 24.7 light / 26.8 dark).
+
+**Graph and Cards are one renderer at two sizes.** `renderGraphView(big)` draws both; `setGraphMetrics` picks the node box, the column pitch and the row pitch before anything is measured, and everything downstream (edge endpoints, the drag clamp) reads whichever is current — safe because rendering is synchronous and a view switch re-renders. `drawChip` is for reading a *shape*; `drawTicket` is for reading a *person* (face, name, role, tags, traffic). Dragged positions are keyed by mode as well as tree and number: a layout arranged around a 268px ticket is not the one that reads well around a 176px chip. Both are SVG rather than HTML in a `foreignObject`, because the drawing is one coordinate system that pans, zooms and drags as a unit.
+
+**Zoom scales the drawing, not the container.** `.gwrap` carries the *scaled* size so the pan scroller knows how far it can go; `.gscale` inside it carries the transform at the drawing's own size. One without the other gives a clipped forest or a scrollbar that scrolls past the end of it. `bindDrag` divides pointer pixels by `getBoundingClientRect().width / w`, which *is* the zoom, so dragging stays correct at every level without knowing about it.
+
+The page talks to its host by `postMessage` and works with no host at all — `calltrees:ready` / `calltrees:host` / `calltrees:data` / `calltrees:transcript`. That channel is the *only* way the page reaches the network, and the standalone file simply never uses it.
+
+`node --check` proves the file parses and nothing at all about a click. **Run `tools/viewer_smoke.mjs` after any substantial change here** — it loads the asset into jsdom with payloads the library itself built (`tools/viewer_payloads.py`) and then uses it: every view, a selection of each kind, folding, focusing, the depth control, the filter, the details toggle, and a payload replaced mid-build — in both languages, and once with a payload that has no scores, cards or speech. It is not in CI (it needs `npm install` in `frontend/`), so it is on you to run it.
 
 ## Conventions
 

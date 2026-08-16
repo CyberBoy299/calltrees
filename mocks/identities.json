@@ -1,0 +1,176 @@
+{
+  "_comment": [
+    "A mock ANSWER from an identity directory: one card per phone number,",
+    "for the numbers in sample-records.json, in the shape",
+    "config/identity.json declares.",
+    "",
+    "  { \"results\": [ { \"number\": \"+15550000001\", ... } ] }",
+    "",
+    "`list_key` / `number_key` and the rest name where each part of a card",
+    "is, so a service that answers under different names is a few edits to",
+    "the config and no code. The request that earns this answer is",
+    "`{\"numbers\": [...]}` (`request.numbers_key`), batched.",
+    "",
+    "The photos here are generated SVG initials, carried as data: URIs --",
+    "which is the point, not a shortcut: the HTML output makes no external",
+    "requests, so a picture is written into the page or is not shown. A",
+    "service that sends an http(s) URL instead gets it fetched and inlined",
+    "at build time (`inline_photos`).",
+    "",
+    "Five cases are planted deliberately, because they are what a real",
+    "directory produces:",
+    "",
+    "  full card     +15550000001, +15550000006 -- photo, name, subtitle,",
+    "                tags, fields, note. The whole thing.",
+    "  no photo      +15550000003, +15550000005 -- everything but a face.",
+    "                The view draws initials rather than leaving a hole.",
+    "  bare card     +15550000010 -- a number and nothing else. Still a",
+    "                card: it says we asked and this is all there is.",
+    "  no card       +15550000009 is absent entirely. Nobody knew, and the",
+    "                views show the number exactly as they always did.",
+    "  unknown       'not-in-this-forest' is in no call. Dropped and",
+    "                logged, never shown -- a shared directory answering a",
+    "                wider question than ours looks like this, and a card",
+    "                on a number no call holds has nothing to sit against.",
+    "",
+    "`unit` and `handset` are NOT named in config/identity.example.json,",
+    "and they appear on the card anyway, as labelled fields in the order",
+    "they arrive. That is deliberate and is the promise this file exists to",
+    "demonstrate: adding a field to what your service returns needs no",
+    "change to the config, the fetcher or the viewer.",
+    "",
+    "An identification may be in either script whatever the page's language",
+    "is, so +15550000006 carries a Hebrew display name in an otherwise",
+    "Latin set -- the views isolate it rather than forcing it to the page's",
+    "direction."
+  ],
+  "results": [
+    {
+      "number": "+15550000001",
+      "display_name": "Alice Carter",
+      "subtitle": "Dispatcher, Northline Taxi",
+      "photo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxNCIgZmlsbD0iIzFjNWNhYiIvPjx0ZXh0IHg9IjQ4IiB5PSI2MCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNjAwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5BQzwvdGV4dD48L3N2Zz4=",
+      "tags": [
+        "seed",
+        "employee",
+        "night shift"
+      ],
+      "fields": {
+        "Employer": "Northline Taxi",
+        "Role": "Dispatcher",
+        "Since": "2019-03"
+      },
+      "note": "Also reachable on +15550000077 after 22:00.",
+      "unit": "Depot 4"
+    },
+    {
+      "number": "+15550000002",
+      "display_name": "Ben Osei",
+      "subtitle": "Driver",
+      "photo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxNCIgZmlsbD0iIzJhNzhkNiIvPjx0ZXh0IHg9IjQ4IiB5PSI2MCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNjAwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5CTzwvdGV4dD48L3N2Zz4=",
+      "tags": [
+        "driver"
+      ],
+      "fields": {
+        "Employer": "Northline Taxi",
+        "Vehicle": "NT-114"
+      },
+      "handset": "Nokia 105"
+    },
+    {
+      "number": "+15550000003",
+      "display_name": "Carla Nunez",
+      "subtitle": "Driver",
+      "tags": [
+        "driver"
+      ],
+      "fields": {
+        "Employer": "Northline Taxi",
+        "Vehicle": "NT-207"
+      }
+    },
+    {
+      "number": "+15550000004",
+      "display_name": "Dmitri Volkov",
+      "subtitle": "Depot supervisor",
+      "photo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxNCIgZmlsbD0iIzVmNmY3ZSIvPjx0ZXh0IHg9IjQ4IiB5PSI2MCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNjAwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5EVjwvdGV4dD48L3N2Zz4=",
+      "tags": [
+        "supervisor"
+      ],
+      "fields": [
+        {
+          "label": "Employer",
+          "value": "Northline Taxi"
+        },
+        {
+          "label": "Reports to",
+          "value": "Alice Carter"
+        }
+      ],
+      "unit": "Depot 4"
+    },
+    {
+      "number": "+15550000005",
+      "display_name": "Elena Rossi",
+      "subtitle": "Accounts",
+      "tags": [
+        "office"
+      ],
+      "fields": {
+        "Employer": "Northline Taxi",
+        "Extension": "204"
+      }
+    },
+    {
+      "number": "+15550000006",
+      "display_name": "פרח חדאד",
+      "subtitle": "מוקדנית לילה, נורת'ליין",
+      "photo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxNCIgZmlsbD0iIzhhNWNhYiIvPjx0ZXh0IHg9IjQ4IiB5PSI2MCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNjAwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5GSDwvdGV4dD48L3N2Zz4=",
+      "tags": [
+        "employee",
+        "משמרת לילה"
+      ],
+      "fields": {
+        "Employer": "Northline Taxi",
+        "Role": "Night dispatcher",
+        "Since": "2021-11"
+      },
+      "note": "Identification arrives in Hebrew from this provider."
+    },
+    {
+      "number": "+15550000007",
+      "display_name": "George Miller",
+      "subtitle": "Driver",
+      "photo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxNCIgZmlsbD0iIzJmN2Q1YSIvPjx0ZXh0IHg9IjQ4IiB5PSI2MCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNjAwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5HTTwvdGV4dD48L3N2Zz4=",
+      "tags": [
+        "driver",
+        "contractor"
+      ],
+      "fields": {
+        "Vehicle": "NT-330",
+        "Contract ends": "2026-12-31"
+      }
+    },
+    {
+      "number": "+15550000008",
+      "display_name": "Hana Sato",
+      "subtitle": "Driver",
+      "photo": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgdmlld0JveD0iMCAwIDk2IDk2Ij48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHJ4PSIxNCIgZmlsbD0iI2IwNmEyYiIvPjx0ZXh0IHg9IjQ4IiB5PSI2MCIgZm9udC1mYW1pbHk9InN5c3RlbS11aSxzYW5zLXNlcmlmIiBmb250LXNpemU9IjM4IiBmb250LXdlaWdodD0iNjAwIiBmaWxsPSIjZmZmZmZmIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5IUzwvdGV4dD48L3N2Zz4=",
+      "tags": [
+        "driver"
+      ],
+      "fields": {
+        "Employer": "Northline Taxi",
+        "Vehicle": "NT-091"
+      }
+    },
+    {
+      "number": "+15550000010"
+    },
+    {
+      "number": "not-in-this-forest",
+      "display_name": "Nobody In Particular",
+      "subtitle": "Belongs to a wider query than ours"
+    }
+  ]
+}
