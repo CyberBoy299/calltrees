@@ -51,6 +51,7 @@ __all__ = [
     "AGGREGATES",
     "DEFAULT_AGGREGATE",
     "DEFAULT_COLORS",
+    "CallLogic",
     "ScoreReport",
     "TreeScore",
     "aggregate_scores",
@@ -91,6 +92,39 @@ def tree_key(forest_index: int, tree_index: int) -> str:
     so anything holding both keyed by position lines up without translation.
     """
     return f"{forest_index}:{tree_index}"
+
+
+@dataclass(frozen=True)
+class CallLogic:
+    """One logic that was applied to a call, and what it scored.
+
+    The structured half of "why". A scoring service that runs named rules can
+    say which of them fired on a call and how much each contributed, and that
+    is a far better answer than one number: it survives being disagreed with.
+    A reader who distrusts a score can see which rule produced it, and a rule
+    that fires on everything is visible as such the moment you look at more
+    than one call.
+
+    `score` is `None` where a logic fired without a number of its own -- a
+    flag rather than a weight. That is not zero, for the same reason an
+    unscored tree is not zero, and it is why this is `float | None` and not a
+    float with a default.
+
+    `fields` carries whatever else the row held, in arrival order, so a service
+    that sends a threshold, a matched value or a rule version loses none of it
+    on the way to the screen. Nothing here interprets those.
+    """
+
+    name: str
+    score: float | None = None
+    fields: tuple[tuple[str, str], ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "score": self.score,
+            "fields": [{"label": label, "value": value} for label, value in self.fields],
+        }
 
 
 @dataclass(frozen=True)
@@ -172,6 +206,11 @@ class ScoreReport:
     # this is a pipe, not a schema. Empty unless `response.reasons_key` names
     # where they are -- see scoring/config.py.
     reasons: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    # The named rules that were applied to each call, with what each scored --
+    # see CallLogic. Kept for every call in the forest that has any, INCLUDING
+    # calls the service returned no overall number for: a logic that fired is a
+    # fact about the call whether or not anything folded it into a score.
+    logics: dict[str, list[CallLogic]] = field(default_factory=dict)
     aggregate: str = DEFAULT_AGGREGATE
     scale_min: float = 0.0
     scale_max: float = 100.0
@@ -216,6 +255,10 @@ class ScoreReport:
             # carries exactly the payload it always did.
             **({"failed": list(self.failed)} if self.failed else {}),
             **({"reasons": self.reasons} if self.reasons else {}),
+            **({"logics": {
+                call_id: [logic.as_dict() for logic in rows]
+                for call_id, rows in self.logics.items()
+            }} if self.logics else {}),
         }
 
 
@@ -291,6 +334,7 @@ def apply_scores(
     error: str = "",
     failed: set[str] | frozenset[str] | None = None,
     reasons: dict[str, list[dict[str, Any]]] | None = None,
+    logics: dict[str, list[CallLogic]] | None = None,
     colors: dict[str, str] | None = None,
 ) -> ScoreReport:
     """Fan per-call scores out to every tree they touch, and fold each tree.
@@ -353,10 +397,20 @@ def apply_scores(
         for call_id, rows in (reasons or {}).items()
         if call_id in usable and rows
     }
+    # Logics are kept against the FOREST, not against the scores: a rule that
+    # fired is a fact about the call, and a service that reports its rules
+    # without folding them into a number is telling us something worth showing
+    # rather than something to discard.
+    applied = {
+        call_id: rows
+        for call_id, rows in (logics or {}).items()
+        if call_id in known and rows
+    }
     return ScoreReport(
         trees=trees,
         calls=usable,
         reasons=said,
+        logics=applied,
         aggregate=aggregate,
         scale_min=scale_min,
         scale_max=scale_max,

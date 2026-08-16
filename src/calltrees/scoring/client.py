@@ -35,6 +35,8 @@ import logging
 from typing import Any
 from urllib.parse import quote
 
+from calltrees.engine.scores import CallLogic
+
 from ..httpjson import post_json
 from .config import PACKAGE_PLACEHOLDER, ScoringConfig
 
@@ -45,6 +47,22 @@ logger = logging.getLogger("calltrees.scoring")
 # What a template body may interpolate. Deliberately the {{...}} spelling the
 # CDR sources already use, so one convention covers both files.
 _PLACEHOLDER = "{{call_ids}}"
+
+
+class Parsed:
+    """One response, taken apart: the numbers, and what was said about them.
+
+    A small object rather than a widening tuple -- the three travel together
+    from the parser to the batch, and a fourth thing to say about a call is a
+    field here rather than another position nobody can read at the call site.
+    """
+
+    def __init__(self, scores: dict[str, float] | None = None,
+                 reasons: dict[str, list[dict[str, Any]]] | None = None,
+                 logics: dict[str, list[CallLogic]] | None = None):
+        self.scores = scores or {}
+        self.reasons = reasons or {}
+        self.logics = logics or {}
 
 
 class ScoreFetch:
@@ -65,12 +83,14 @@ class ScoreFetch:
     def __init__(self, scores: dict[str, float] | None = None,
                  error: str = "", truncated: int = 0,
                  failed: list[str] | None = None,
-                 reasons: dict[str, list[dict[str, Any]]] | None = None):
+                 reasons: dict[str, list[dict[str, Any]]] | None = None,
+                 logics: dict[str, list[CallLogic]] | None = None):
         self.scores = scores or {}
         self.error = error
         self.truncated = truncated
         self.failed = failed or []
         self.reasons = reasons or {}
+        self.logics = logics or {}
 
 
 class CallScorer:
@@ -120,12 +140,13 @@ class CallScorer:
 
         scores: dict[str, float] = {}
         reasons: dict[str, list[dict[str, Any]]] = {}
+        logics: dict[str, list[CallLogic]] = {}
         failures: list[str] = []
         unjudged: list[str] = []
         for start in range(0, len(wanted), config.batch_size):
             batch = wanted[start : start + config.batch_size]
             try:
-                found, why = self._one_batch(batch, asked, package_id)
+                answer = self._one_batch(batch, asked, package_id)
             except Exception as exc:  # noqa: BLE001 -- see the module docstring
                 logger.warning(
                     "score batch failed: %s", exc,
@@ -137,8 +158,9 @@ class CallScorer:
                 # apart from the ones nobody had an opinion about.
                 unjudged.extend(batch)
             else:
-                scores.update(found)
-                reasons.update(why)
+                scores.update(answer.scores)
+                reasons.update(answer.reasons)
+                logics.update(answer.logics)
 
         error = ""
         if failures and not scores:
@@ -146,17 +168,24 @@ class CallScorer:
         elif failures:
             error = f"{len(failures)} batch(es) failed: {failures[0]}"
         return ScoreFetch(scores=scores, error=error, truncated=truncated,
-                          failed=unjudged, reasons=reasons)
+                          failed=unjudged, reasons=reasons, logics=logics)
 
     # -- internals ---------------------------------------------------------
 
     def _one_batch(
         self, batch: list[str], asked: set[str], package_id: str = ""
-    ) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]]]:
+    ) -> Parsed:
         body = self._post(self._body(batch, package_id), package_id)
-        scores, reasons = self._parse(body)
-        usable = self._usable(scores, asked)
-        return usable, {key: rows for key, rows in reasons.items() if key in usable}
+        answer = self._parse(body)
+        usable = self._usable(answer.scores, asked)
+        return Parsed(
+            usable,
+            {key: rows for key, rows in answer.reasons.items() if key in usable},
+            # Logics are kept for any call in the BATCH, scored or not: a rule
+            # that fired on a call the service gave no overall number for is
+            # still a rule that fired on it.
+            {key: rows for key, rows in answer.logics.items() if key in asked},
+        )
 
     def _body(self, batch: list[str], package_id: str = "") -> dict[str, Any]:
         shape = self._config.request
@@ -190,17 +219,15 @@ class CallScorer:
             return url
         return url.replace(PACKAGE_PLACEHOLDER, quote(package_id, safe=""))
 
-    def _parse(
-        self, body: Any
-    ) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]]]:
+    def _parse(self, body: Any) -> Parsed:
         """The response, in whatever shape this service answers in.
 
         Two shapes, because internal services split roughly evenly between
         them: a list of objects carrying an id and a score, or a bare object
         mapping id to score (`list_key: ""`).
 
-        The second shape has nowhere to put a reason, so only the first can
-        carry one -- and only when `response.reasons_key` says where.
+        The second shape has nowhere to put anything else, so only the first
+        can carry reasons or logics -- and only when the config says where.
         """
         shape = self._config.response
         if not shape.list_key:
@@ -209,7 +236,7 @@ class CallScorer:
                     "expected an object mapping call id to score, got "
                     f"{type(body).__name__}"
                 )
-            return _numbers(body.items()), {}
+            return Parsed(_numbers(body.items()))
 
         found: Any = body
         for step in shape.list_key.split("."):
@@ -222,23 +249,28 @@ class CallScorer:
 
         if isinstance(found, dict):
             # A service that nests the id -> score object under a key.
-            return _numbers(found.items()), {}
+            return Parsed(_numbers(found.items()))
         if not isinstance(found, list):
             raise RuntimeError(
                 f"{shape.list_key!r} holds {type(found).__name__}, not a list"
             )
         rows = [row for row in found if isinstance(row, dict)]
-        scores = _numbers(
+        answer = Parsed(_numbers(
             (row.get(shape.id_key), row.get(shape.score_key)) for row in rows
-        )
-        reasons: dict[str, list[dict[str, Any]]] = {}
-        if shape.reasons_key:
-            for row in rows:
-                call_id = row.get(shape.id_key)
+        ))
+        for row in rows:
+            call_id = row.get(shape.id_key)
+            if call_id is None:
+                continue
+            if shape.reasons_key:
                 said = _reasons(row.get(shape.reasons_key))
-                if call_id is not None and said:
-                    reasons[str(call_id)] = said
-        return scores, reasons
+                if said:
+                    answer.reasons[str(call_id)] = said
+            if shape.logics_key:
+                applied = _logics(row.get(shape.logics_key), shape)
+                if applied:
+                    answer.logics[str(call_id)] = applied
+        return answer
 
     def _usable(self, scores: dict[str, float], asked: set[str]) -> dict[str, float]:
         """Keep only ids this batch asked about -- see the module docstring."""
@@ -315,6 +347,105 @@ def _scalar(value: Any) -> Any:
     if isinstance(value, bool | int | float | str):
         return value
     return json.dumps(value, ensure_ascii=False)
+
+
+# A call with two hundred named rules against it is a service describing its
+# own internals rather than answering the question. Extra rows are dropped, and
+# the count of what fired is what a reader would compare anyway.
+_MAX_LOGICS = 40
+
+# Spellings that mean "what this logic is called" and "what it scored", tried
+# after the configured key. A service that already agrees with one of these
+# needs no config at all -- which is the difference between a feature you can
+# turn on this afternoon and one that waits for a config review.
+_LOGIC_NAMES = ("logic", "name", "id", "rule", "logic_id", "logic_name")
+_LOGIC_SCORES = ("score", "value", "weight", "points")
+
+
+def _logics(value: Any, shape: Any) -> list[CallLogic]:
+    """The rules applied to one call, in whatever shape the service sends them.
+
+    Three shapes are accepted, because three are what services actually send:
+
+        [{"logic": "night-hours", "score": 12}]     rows, the normal case
+        {"night-hours": 12, "flagged-peer": 40}     a bare name -> score object
+        ["night-hours", "flagged-peer"]             names alone, no numbers
+
+    The third is a flag rather than a weight, and its score stays None rather
+    than becoming zero -- a rule that fired without a number has not scored
+    nothing, it has not scored.
+    """
+    if value is None or value == "" or value == [] or value == {}:
+        return []
+
+    rows: list[CallLogic] = []
+    if isinstance(value, dict):
+        # name -> score. A nested object under a name is treated as a row so a
+        # service can grow one without changing shape.
+        for name, item in value.items():
+            if isinstance(item, dict):
+                found = _logic_row({**item, shape.logic_name_key: name}, shape)
+                if found is not None:
+                    rows.append(found)
+            else:
+                rows.append(CallLogic(name=str(name), score=_one_number(item)))
+        return rows[:_MAX_LOGICS]
+
+    if not isinstance(value, list):
+        return [CallLogic(name=_scalar_text(value))]
+
+    for item in value:
+        if isinstance(item, dict):
+            found = _logic_row(item, shape)
+            if found is not None:
+                rows.append(found)
+        elif item is not None:
+            rows.append(CallLogic(name=_scalar_text(item)))
+    return rows[:_MAX_LOGICS]
+
+
+def _logic_row(row: dict[str, Any], shape: Any) -> CallLogic | None:
+    """One logic object. Nameless rows are dropped: a score with nothing to
+    call it explains nothing, and inventing a name for it would be worse."""
+    name_key = _first_present(row, shape.logic_name_key, _LOGIC_NAMES)
+    if name_key is None:
+        return None
+    score_key = _first_present(row, shape.logic_score_key, _LOGIC_SCORES)
+    name = _scalar_text(row[name_key])
+    if not name:
+        return None
+    return CallLogic(
+        name=name,
+        score=_one_number(row[score_key]) if score_key else None,
+        # Everything the row carried beyond its name and its score, so a
+        # threshold or a matched value reaches the screen unasked.
+        fields=tuple(
+            (str(key), _scalar_text(item))
+            for key, item in row.items()
+            if key not in (name_key, score_key) and item is not None
+            and _scalar_text(item)
+        ),
+    )
+
+
+def _first_present(row: dict[str, Any], configured: str, fallbacks) -> str | None:
+    if configured and configured in row:
+        return configured
+    for name in fallbacks:
+        if name in row:
+            return name
+    return None
+
+
+def _one_number(value: Any) -> float | None:
+    """A number, or None. A bool is not a number -- see `_numbers`."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def _scalar_text(value: Any) -> str:
+    return "" if value is None else str(_scalar(value)).strip()
 
 
 def _package(template: Any, package_id: str) -> Any:

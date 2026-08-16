@@ -44,6 +44,30 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   exact at every level.
 
 ### Added
+- **Logics: the named rules applied to a call, and what each one scored.** A
+  score is one number and nobody can argue with it. `response.logics_key` names
+  the list each row carries, and a call's details then show the breakdown
+  behind its number — each rule with its own score, on the same scale as the
+  call's, plus whatever else the rule sent (a threshold, the value it observed,
+  a rule version) as labelled fields underneath. That is the part a reader can
+  disagree with, which is what makes it worth more than the number.
+
+  Three properties, each of which would be a bug the other way round: a logic
+  with **no score of its own is a flag, not a zero** — it says *fired* rather
+  than drawing an empty bar, because an empty bar reads as a judgement nobody
+  made; logics are kept for calls the service returned **no overall score**
+  for, because a rule that fired is a fact about the call either way; and three
+  input shapes are accepted (rows, a bare name→score object, bare names) with
+  the common spellings tried after the configured keys, so most services need
+  no reshaping.
+
+  They appear twice on purpose. In a call's details, the breakdown. In
+  **Analysis**, every logic ranked across the calls on screen with how often it
+  fired and its average — the only way to see that a rule fires on nearly
+  everything and is describing the dataset rather than the case. Clicking one
+  narrows the whole view to the calls it fired on, and the filter box searches
+  logic names.
+
 - **A Cards view: the same graph, at a size that shows a person.** The graph
   answers "how did the calls run"; at 176px a node can only be a dot, a short
   name and a number. This is the same layout, same edges, same dragging and

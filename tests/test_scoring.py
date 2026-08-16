@@ -20,6 +20,7 @@ from tempfile import TemporaryDirectory
 
 from calltrees import ConfigError, build_trees
 from calltrees.engine.scores import (
+    CallLogic,
     ScoreReport,
     aggregate_scores,
     apply_scores,
@@ -34,7 +35,7 @@ from calltrees.scoring import (
     ScoringConfigLoader,
     load_scoring_config_or_disable,
 )
-from calltrees.scoring.client import _fill, _numbers, _reasons
+from calltrees.scoring.client import _fill, _logics, _numbers, _reasons
 
 from .fixtures import SINK, number, source_for, up_params
 
@@ -248,6 +249,156 @@ class TestReasons(unittest.TestCase):
 
     def test_absent_from_the_payload_when_there_are_none(self):
         self.assertNotIn("reasons", apply_scores(self.result, {}).as_dict())
+
+
+class TestLogics(unittest.TestCase):
+    """The named rules applied to a call, and what each one scored.
+
+    The structured half of "why". Its sharpest property is the one that is
+    easy to get wrong: a logic that fired WITHOUT a score of its own is a flag,
+    not a zero, and a logic on a call the service returned no overall number
+    for is still a fact about that call.
+    """
+
+    def setUp(self):
+        self.result = _built()
+        self.calls = plan_scoring(self.result)
+
+    def test_logics_are_kept_for_calls_in_the_forest(self):
+        report = apply_scores(
+            self.result, {self.calls[0]: 40.0},
+            logics={self.calls[0]: [CallLogic(name="night-hours", score=12.0)]},
+        )
+        self.assertEqual(report.logics[self.calls[0]][0].name, "night-hours")
+        self.assertEqual(report.logics[self.calls[0]][0].score, 12.0)
+
+    def test_a_logic_survives_a_call_with_no_score(self):
+        """Unlike a reason, which explains a number: a rule that fired is a
+        fact about the call whether or not anything folded it into one."""
+        report = apply_scores(
+            self.result, {},
+            logics={self.calls[0]: [CallLogic(name="night-hours")]},
+        )
+        self.assertIn(self.calls[0], report.logics)
+        self.assertEqual(report.calls, {})
+
+    def test_logics_for_calls_outside_the_forest_are_dropped(self):
+        report = apply_scores(
+            self.result, {},
+            logics={"not-in-this-forest": [CallLogic(name="x")]},
+        )
+        self.assertEqual(report.logics, {})
+
+    def test_a_flag_has_no_score_rather_than_a_zero(self):
+        self.assertIsNone(CallLogic(name="seed-adjacent").score)
+
+    def test_absent_from_the_payload_when_there_are_none(self):
+        self.assertNotIn("logics", apply_scores(self.result, {}).as_dict())
+
+    def test_the_payload_shape(self):
+        report = apply_scores(
+            self.result, {},
+            logics={self.calls[0]: [CallLogic(
+                name="night-hours", score=12.0,
+                fields=(("window", "20:00-08:00"),),
+            )]},
+        )
+        payload = report.as_dict()["logics"][self.calls[0]][0]
+        json.dumps(payload)   # must not raise
+        self.assertEqual(payload, {
+            "name": "night-hours", "score": 12.0,
+            "fields": [{"label": "window", "value": "20:00-08:00"}],
+        })
+
+
+class TestLogicShapes(unittest.TestCase):
+    """Three shapes, because three are what services actually send."""
+
+    def setUp(self):
+        self.shape = ResponseShape(logics_key="logics")
+
+    def test_rows_with_a_name_and_a_score(self):
+        rows = _logics([{"logic": "night-hours", "score": 12}], self.shape)
+        self.assertEqual(rows[0].name, "night-hours")
+        self.assertEqual(rows[0].score, 12.0)
+
+    def test_a_bare_object_of_name_to_score(self):
+        rows = _logics({"night-hours": 12, "flagged-peer": 40}, self.shape)
+        self.assertEqual({row.name: row.score for row in rows},
+                         {"night-hours": 12.0, "flagged-peer": 40.0})
+
+    def test_names_alone_are_flags(self):
+        rows = _logics(["night-hours", "flagged-peer"], self.shape)
+        self.assertEqual([row.name for row in rows],
+                         ["night-hours", "flagged-peer"])
+        self.assertTrue(all(row.score is None for row in rows))
+
+    def test_other_spellings_are_tried_after_the_configured_key(self):
+        """A service already calling it `name`/`value` needs no config."""
+        rows = _logics([{"name": "odd-hour", "value": 9}], self.shape)
+        self.assertEqual(rows[0].name, "odd-hour")
+        self.assertEqual(rows[0].score, 9.0)
+
+    def test_everything_else_in_the_row_becomes_a_field(self):
+        rows = _logics(
+            [{"logic": "night-hours", "score": 12,
+              "window": "20:00-08:00", "observed": "03:12"}],
+            self.shape,
+        )
+        self.assertEqual(dict(rows[0].fields),
+                         {"window": "20:00-08:00", "observed": "03:12"})
+
+    def test_a_row_with_no_name_is_dropped(self):
+        """A score with nothing to call it explains nothing."""
+        self.assertEqual(_logics([{"score": 12}], self.shape), [])
+
+    def test_nothing_is_nothing(self):
+        for empty in (None, "", [], {}):
+            self.assertEqual(_logics(empty, self.shape), [])
+
+    def test_a_boolean_is_not_a_score(self):
+        rows = _logics([{"logic": "flagged", "score": True}], self.shape)
+        self.assertIsNone(rows[0].score)
+
+
+class TestLogicsOnTheWire(unittest.TestCase):
+    def test_they_are_read_when_the_config_names_them(self):
+        scorer, _ = _scorer(
+            {"results": [{"call_id": "a", "score": 9.0, "logics": [
+                {"logic": "night-hours", "score": 4.0},
+                {"logic": "seed-adjacent"},
+            ]}]},
+            response=ResponseShape(logics_key="logics"),
+        )
+        fetched = scorer.score(["a"])
+        self.assertEqual([row.name for row in fetched.logics["a"]],
+                         ["night-hours", "seed-adjacent"])
+        self.assertIsNone(fetched.logics["a"][1].score)
+
+    def test_no_logics_key_means_no_logics(self):
+        scorer, _ = _scorer({"results": [
+            {"call_id": "a", "score": 9.0, "logics": [{"logic": "x", "score": 1}]},
+        ]})
+        self.assertEqual(scorer.score(["a"]).logics, {})
+
+    def test_logics_survive_a_row_with_no_score(self):
+        scorer, _ = _scorer(
+            {"results": [{"call_id": "a", "logics": [{"logic": "flagged"}]}]},
+            response=ResponseShape(logics_key="logics"),
+        )
+        fetched = scorer.score(["a"])
+        self.assertEqual(fetched.scores, {})
+        self.assertIn("a", fetched.logics)
+
+    def test_logics_for_ids_not_asked_about_are_dropped(self):
+        scorer, _ = _scorer(
+            {"results": [
+                {"call_id": "a", "score": 1, "logics": [{"logic": "x"}]},
+                {"call_id": "stranger", "score": 2, "logics": [{"logic": "y"}]},
+            ]},
+            response=ResponseShape(logics_key="logics"),
+        )
+        self.assertEqual(list(scorer.score(["a"]).logics), ["a"])
 
 
 class TestReasonShapes(unittest.TestCase):

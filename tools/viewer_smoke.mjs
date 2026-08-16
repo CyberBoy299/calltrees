@@ -111,6 +111,10 @@ function run(label, lang, first, then) {
   if (!$('.an .colbar')) problems.push(`${label}: no columns in the time chart`)
   if (!$('.atable tbody tr')) problems.push(`${label}: no ranked trees table`)
   if (!$('.mx .mx-c')) problems.push(`${label}: no contact matrix`)
+  const logicRows = (showing) => Object.keys((showing.scores || {}).logics || {})
+  if (logicRows(first).length && !$('.an .hrow')) {
+    problems.push(`${label}: logics in the payload but no rollup in analysis`)
+  }
   // A sequential scale with no key leaves the reader guessing what dark means.
   if (!$('.mxkey .mxramp')) problems.push(`${label}: the matrix has no scale key`)
   // A number on every mark is the anti-pattern: the extreme is labelled and the
@@ -198,6 +202,42 @@ function run(label, lang, first, then) {
   }
   const contributor = $('.insp-b .contrib')
   if (contributor) click(contributor, 'a score contributor')
+
+  // -- the logics applied to a call, in that call's own details -------------
+  const applied = ((first.scores || {}).logics) || {}
+  const withLogics = Object.keys(applied)
+  if (withLogics.length) {
+    // A call whose rules include one that fired WITHOUT a score: the flag has
+    // to read as a flag, never as a bar sitting at zero.
+    const flagged = withLogics.find((id) =>
+      applied[id].some((l) => l.score === null || l.score === undefined),
+    )
+    const target = flagged || withLogics[0]
+    let opened = false
+    click($('.tabs button[data-view="tree"]'), 'tab tree')
+    for (const row of $$('.tree .node')) {
+      click(row, 'a call row')
+      if ($('.insp-b').dataset.subject === target) {
+        opened = true
+        break
+      }
+    }
+    if (!opened) problems.push(`${label}: could not open ${target} to see its logics`)
+    else {
+      if (!$('.insp-b .logic')) {
+        problems.push(`${label}: ${target} shows no logics in its details`)
+      }
+      if (!$('.insp-b .lgbar span')) {
+        problems.push(`${label}: no logic drew a score bar`)
+      }
+      if (flagged && !$('.insp-b .lgflag')) {
+        problems.push(`${label}: a logic with no score drew no 'fired' flag`)
+      }
+      if (flagged && $$('.insp-b .lgbar').length >= applied[target].length) {
+        problems.push(`${label}: a scoreless logic was drawn as a bar`)
+      }
+    }
+  }
 
   // -- folding, focusing, depth ---------------------------------------------
   click($('.tcap .fold'), 'fold a tree')

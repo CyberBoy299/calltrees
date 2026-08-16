@@ -35,80 +35,888 @@
     "Order means nothing: every score is reattached by its own call id, so this",
     "list can be shuffled, deduplicated or cut short and the forest comes out",
     "the same. Which is also why one call sitting under two seeds is asked",
-    "about once -- the score fans out to every tree that call occupies."
+    "about once -- the score fans out to every tree that call occupies.",
+    "",
+    "LOGICS -- the named rules applied to each call, and what each scored.",
+    "",
+    "`logics` on a row is the structured half of 'why this number': which",
+    "rules fired on that call, and how much each contributed. The key names",
+    "are configuration like everything else -- response.logics_key names the",
+    "list, logic_name_key and logic_score_key name the two fields inside each",
+    "entry -- so a service answering under different names is an edit here",
+    "and no code. A bare object mapping name -> score works too.",
+    "",
+    "Anything else inside a logic (a threshold, the observed value, a rule",
+    "version) comes through as a labelled field and is shown under it, so a",
+    "reader can see not just that a rule fired but what it saw.",
+    "",
+    "Two cases are planted: `seed-adjacent` fires with NO score of its own --",
+    "a flag rather than a weight, which stays null and never becomes a zero --",
+    "and `high-traffic-originator` fires on most of the forest, which is what",
+    "a rule describing the dataset rather than the case looks like. The",
+    "analysis view is where that second one becomes obvious."
   ],
-
   "results": [
-    { "call_id": "d0-c1", "score": 64.7 },
-    { "call_id": "d0-c2", "score": 11.4 },
-    { "call_id": "d0-c3", "score": 45.5 },
-    { "call_id": "d0-c4", "score": 99.9 },
-    { "call_id": "d0-c5", "score": 17.0 },
-    { "call_id": "d0-c6", "score": 5.8 },
-    { "call_id": "d0-c7", "score": 39.9 },
-    { "call_id": "d0-c8", "score": 72.8 },
-    { "call_id": "d0-dec-short", "score": 5.9 },
-    { "call_id": "d0-dec-gap", "score": 12.2 },
-    { "call_id": "d0-dec-offanchor", "score": 88.1 },
-    { "call_id": "d0-dec-wrongdir", "score": 3.4 },
-
-    { "call_id": "d1-h0", "score": 55.2 },
-    { "call_id": "d1-h1", "score": 21.7 },
-    { "call_id": "d1-h2", "score": 33.8 },
-    { "call_id": "d1-h3", "score": 12.5 },
-    { "call_id": "d1-h4", "score": 76.4 },
-    { "call_id": "d1-h5", "score": 8.9 },
-    { "call_id": "d1-h6", "score": 44.1 },
-    { "call_id": "d1-h7", "score": 91.6 },
-    { "call_id": "d1-h8", "score": 29.3 },
-    { "call_id": "d1-h1c0", "score": 6.2 },
-    { "call_id": "d1-h1c1", "score": 14.8 },
-    { "call_id": "d1-h1c2", "score": 2.7 },
-    { "call_id": "d1-h1c3", "score": 19.5 },
-    { "call_id": "d1-h1c4", "score": 37.0 },
-
-    { "call_id": "d2-hop1", "score": 82.3 },
-    { "call_id": "d2-hop2", "score": 61.9 },
-    { "call_id": "d2-hop3", "score": 47.7 },
-    { "call_id": "d2-hop4", "score": 30.1 },
-    { "call_id": "d2-hop5", "score": 15.6 },
-    { "call_id": "d2-hop6", "score": 4.9 },
-
-    { "call_id": "d3-cycA-a", "score": 58.4 },
-    { "call_id": "d3-cycA-b", "score": 26.0 },
-    { "call_id": "d3-cycA-c", "score": 71.2 },
-
-    { "call_id": "d4-e0", "score": 43.6 },
-    { "call_id": "d4-e1", "score": 67.8 },
-    { "call_id": "d4-e2", "score": 9.1 },
-    { "call_id": "d4-e3", "score": 88.9 },
-    { "call_id": "d4-e4", "score": 24.4 },
-    { "call_id": "d4-e5", "score": 51.0 },
-    { "call_id": "d4-e6", "score": 3.2 },
-    { "call_id": "d4-e7", "score": 78.5 },
-    { "call_id": "d4-e8", "score": 16.7 },
-    { "call_id": "d4-e1c1", "score": 35.9 },
-    { "call_id": "d4-e1c2", "score": 62.4 },
-    { "call_id": "d4-e2c1", "score": 7.8 },
-
-    { "call_id": "d5-ov1", "score": 94.7 },
-    { "call_id": "d5-o1msv2", "score": null },
-
-    { "call_id": "d6-b1", "score": 49.5 },
-    { "call_id": "d6-b2", "score": 0.0 },
-
-    { "call_id": "d7-m1", "score": 73.1 },
-    { "call_id": "d7-m1c", "score": 22.9 },
-    { "call_id": "d7-m2", "score": 40.3 },
-    { "call_id": "d7-m2c", "score": 11.8 },
-
-    { "call_id": "d8-dec-national", "score": 31.4 },
-
-    { "call_id": "d9-root", "score": 86.0 },
-    { "call_id": "d9-rep-a", "score": 54.6 },
-    { "call_id": "d9-rep-b", "score": 27.3 },
-    { "call_id": "d9-rep-c", "score": null },
-
-    { "call_id": "not-in-this-forest", "score": 100.0 }
+    {
+      "call_id": "d0-c1",
+      "score": 64.7,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 19.4,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 23.7,
+          "calls_seen": 29
+        },
+        {
+          "logic": "seed-adjacent",
+          "detail": "one hop from the seed"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c2",
+      "score": 11.4,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 3.4,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 4.2,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c3",
+      "score": 45.5,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 13.7,
+          "party": "Dmitri Volkov",
+          "number": "+15550000004"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 16.7,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c4",
+      "score": 99.9,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 36.6,
+          "calls_seen": 11
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c5",
+      "score": 17.0,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 5.1,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 6.2,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c6",
+      "score": 5.8,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 1.7,
+          "party": "Dmitri Volkov",
+          "number": "+15550000004"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c7",
+      "score": 39.9,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 12.0,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-c8",
+      "score": 72.8,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 21.8,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-dec-short",
+      "score": 5.9,
+      "logics": [
+        {
+          "logic": "very-short-call",
+          "score": 1.4,
+          "threshold": "60s",
+          "observed": "4s"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-dec-gap",
+      "score": 12.2
+    },
+    {
+      "call_id": "d0-dec-offanchor",
+      "score": 88.1,
+      "logics": [
+        {
+          "logic": "outside-working-hours",
+          "score": 35.2,
+          "window": "20:00-08:00",
+          "observed": "07:00"
+        },
+        {
+          "logic": "known-party",
+          "score": 26.4,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-dec-wrongdir",
+      "score": 3.4,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 1.0,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 1.2,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h0",
+      "score": 55.2,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 16.6,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 20.2,
+          "calls_seen": 29
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1",
+      "score": 21.7,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 6.5,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 8.0,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h2",
+      "score": 33.8,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 10.1,
+          "party": "Dmitri Volkov",
+          "number": "+15550000004"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 12.4,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h3",
+      "score": 12.5,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 3.8,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 4.6,
+          "calls_seen": 11
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h4",
+      "score": 76.4,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 22.9,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 28.0,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h5",
+      "score": 8.9,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 2.7,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h6",
+      "score": 44.1,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 13.2,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h7",
+      "score": 91.6,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 27.5,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h8",
+      "score": 29.3,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 8.8,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c0",
+      "score": 6.2,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 1.9,
+          "party": "Dmitri Volkov",
+          "number": "+15550000004"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 2.3,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c1",
+      "score": 14.8,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 5.4,
+          "calls_seen": 11
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c2",
+      "score": 2.7,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 0.8,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 1.0,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c3",
+      "score": 19.5
+    },
+    {
+      "call_id": "d1-h1c4",
+      "score": 37.0
+    },
+    {
+      "call_id": "d2-hop1",
+      "score": 82.3,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 24.7,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 30.2,
+          "calls_seen": 29
+        },
+        {
+          "logic": "seed-adjacent",
+          "detail": "one hop from the seed"
+        }
+      ]
+    },
+    {
+      "call_id": "d2-hop2",
+      "score": 61.9,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 22.7,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d2-hop3",
+      "score": 47.7,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 14.3,
+          "party": "Dmitri Volkov",
+          "number": "+15550000004"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 17.5,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d2-hop4",
+      "score": 30.1,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 9.0,
+          "party": "Dmitri Volkov",
+          "number": "+15550000004"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 11.0,
+          "calls_seen": 11
+        }
+      ]
+    },
+    {
+      "call_id": "d2-hop5",
+      "score": 15.6,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 4.7,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 5.7,
+          "calls_seen": 10
+        }
+      ]
+    },
+    {
+      "call_id": "d2-hop6",
+      "score": 4.9,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 1.5,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycA-a",
+      "score": 58.4,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 17.5,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 21.4,
+          "calls_seen": 29
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycA-b",
+      "score": 26.0,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 9.5,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycA-c",
+      "score": 71.2,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 21.4,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 26.1,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e0",
+      "score": 43.6,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 13.1,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 16.0,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e1",
+      "score": 67.8,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 20.3,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 24.9,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e2",
+      "score": 9.1,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 2.7,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 3.3,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e3",
+      "score": 88.9,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 26.7,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 32.6,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e4",
+      "score": 24.4,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 7.3,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 8.9,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e5",
+      "score": 51.0,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 15.3,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 18.7,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e6",
+      "score": 3.2,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 1.0,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 1.2,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e7",
+      "score": 78.5,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 23.6,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 28.8,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e8",
+      "score": 16.7,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 5.0,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 6.1,
+          "calls_seen": 32
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e1c1",
+      "score": 35.9,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 13.2,
+          "calls_seen": 29
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e1c2",
+      "score": 62.4,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 22.9,
+          "calls_seen": 29
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e2c1",
+      "score": 7.8,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 2.9,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d5-ov1",
+      "score": 94.7,
+      "logics": [
+        {
+          "logic": "unusually-long-call",
+          "score": 44.2,
+          "threshold": "480s",
+          "observed": "600s"
+        },
+        {
+          "logic": "known-party",
+          "score": 28.4,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 34.7,
+          "calls_seen": 29
+        },
+        {
+          "logic": "overlapping-calls",
+          "score": 47.4,
+          "detail": "concurrent with the call it extends"
+        }
+      ]
+    },
+    {
+      "call_id": "d5-o1msv2",
+      "score": null
+    },
+    {
+      "call_id": "d6-b1",
+      "score": 49.5,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 14.8,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 18.2,
+          "calls_seen": 29
+        }
+      ]
+    },
+    {
+      "call_id": "d6-b2",
+      "score": 0.0,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 0.0,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m1",
+      "score": 73.1,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 21.9,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 26.8,
+          "calls_seen": 29
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m1c",
+      "score": 22.9
+    },
+    {
+      "call_id": "d7-m2",
+      "score": 40.3,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 12.1,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 14.8,
+          "calls_seen": 17
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m2c",
+      "score": 11.8
+    },
+    {
+      "call_id": "d8-dec-national",
+      "score": 31.4
+    },
+    {
+      "call_id": "d9-root",
+      "score": 86.0,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 25.8,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 31.5,
+          "calls_seen": 29
+        },
+        {
+          "logic": "seed-adjacent",
+          "detail": "one hop from the seed"
+        }
+      ]
+    },
+    {
+      "call_id": "d9-rep-a",
+      "score": 54.6,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 20.0,
+          "calls_seen": 17
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 23.7,
+          "detail": "same pair, three times inside six minutes"
+        }
+      ]
+    },
+    {
+      "call_id": "d9-rep-b",
+      "score": 27.3,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 10.0,
+          "calls_seen": 17
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 11.8,
+          "detail": "same pair, three times inside six minutes"
+        }
+      ]
+    },
+    {
+      "call_id": "d9-rep-c",
+      "score": null,
+      "logics": [
+        {
+          "logic": "high-traffic-originator",
+          "score": 0.0,
+          "calls_seen": 17
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 0.0,
+          "detail": "same pair, three times inside six minutes"
+        }
+      ]
+    },
+    {
+      "call_id": "not-in-this-forest",
+      "score": 100.0
+    }
   ]
 }

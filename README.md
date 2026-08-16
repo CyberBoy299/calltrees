@@ -528,11 +528,14 @@ tooltip has no room for at all:
 
 - **the identity card** behind a number — the picture, the name, the tags and
   every field the directory sent;
-- **why a score is what it is** — the fold stated in words ("88 is the highest
+- **why a score is what it is** — the fold stated in words ("88 is the average
   of the 12 scored calls in this tree, of 40") and then the calls it was folded
   from, highest first and clickable, so *why is this at the top* takes you to
-  the call that put it there. Where the scoring service sends reasons of its
-  own, they sit underneath, marked as its words rather than ours;
+  the call that put it there;
+- **the logics applied to the call** — each named rule the scorer ran, with
+  what it scored, on the same scale as the call's own number. A rule that fired
+  without a score of its own says *fired* rather than showing an empty bar,
+  because an empty bar reads as a judgement of nothing;
 - **what was said on the call**, as a conversation — bubbles, one side per
   speaker, times tucked under each turn.
 
@@ -548,6 +551,23 @@ A call the scoring service could not be **asked** about is drawn in its own
 colour, not the same grey as one it was asked about and had no opinion on: a
 failed lookup is a fault in the plumbing, and reading it as a dull tree is the
 one mistake a scored forest must not invite. Both colours are configurable.
+
+**If your scorer runs named rules, say so and they show up.** Point
+`response.logics_key` at the list each row carries and every call gains a
+breakdown: which logics were applied and what each one scored. It arrives in
+three shapes — rows of `{"logic": ..., "score": ...}`, a bare object mapping
+name to score, or bare names with no numbers — and anything else inside a rule
+(a threshold, the value it observed, a rule version) comes through as a
+labelled field, so a reader sees not just that a rule fired but what it saw.
+Logics are kept even for calls the service returned no overall score for: a
+rule that fired is a fact about the call either way.
+
+They show up in two places, and the second is the one that earns its keep. In a
+call's details you get the breakdown behind that number. In **Analysis** you
+get every logic ranked across the calls on screen, with how often it fired and
+its average — which is the only way to notice that a rule fires on nearly
+everything and is describing your dataset rather than your case. Click one to
+narrow the whole view to the calls it fired on.
 
 Where a scoring service scopes its answers by case, batch or dataset, put
 `{{package_id}}` in its url, a header or its body template and fill in

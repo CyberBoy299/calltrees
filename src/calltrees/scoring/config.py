@@ -82,12 +82,25 @@ class ResponseShape:
     value all arrive intact, because what counts as a reason belongs to the
     service that computed one. A bare id -> score object has no room for
     reasons, so this needs `list_key` set.
+
+    `logics_key` is the structured version of the same question, and the one
+    to reach for when your scorer runs NAMED RULES: name the key holding the
+    list of logics applied to that call, and `logic_name_key` /
+    `logic_score_key` name what each one is called and what it scored. A
+    logic without a number of its own is a flag rather than a weight, and
+    stays `None` rather than becoming zero. Any other key inside a logic --
+    a threshold, a matched value, a rule version -- comes through as a
+    labelled field, so nothing a service sends is lost on the way to the
+    screen. Also accepts a bare object mapping name -> score.
     """
 
     list_key: str = "results"
     id_key: str = "call_id"
     score_key: str = "score"
     reasons_key: str = ""
+    logics_key: str = ""
+    logic_name_key: str = "logic"
+    logic_score_key: str = "score"
 
 
 # A build can carry a package id, and a scoring service can want it anywhere:

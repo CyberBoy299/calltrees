@@ -190,15 +190,42 @@ answerless colours are **config** (`colors` in `scoring.json`, hex-validated
 because they end up in a style attribute), deliberately off the
 blue→amber→red ramp so neither can be misread as a position on the scale.
 
-**Why a score is what it is, in two halves.** The fold is arithmetic this tool
-performed, so it can always be explained: `TreeScore.contributors` carries the
-calls behind the number, highest first, and the inspector makes each one a link
-to the call that put the tree where it is. The other half is optional and is
-the service's own words — name `response.reasons_key` and each row's reasons
-reach `ScoreReport.reasons` untouched (a string, a list, an object of
+**Why a score is what it is, in three halves.** The fold is arithmetic this
+tool performed, so it can always be explained: `TreeScore.contributors` carries
+the calls behind the number, highest first, and the inspector makes each one a
+link to the call that put the tree where it is.
+
+The second is **logics** — the named rules a scorer applied to a call, each
+with its own score (`response.logics_key`, `logic_name_key`,
+`logic_score_key`). This is the part a reader can *argue with*, which is what
+makes it worth more than the number it produced. Three properties matter and
+each is easy to get wrong:
+
+- **A logic with no score is a flag, not a zero.** `CallLogic.score is None`
+  stays None and is drawn as the word "fired"; an empty bar would read as a
+  judgement of nothing, and nobody made one.
+- **Logics survive an unscored call.** They are kept against the FOREST
+  (`known`) rather than against `usable`, unlike reasons — a rule that fired is
+  a fact about the call whether or not anything folded it into a number.
+- **Everything else in a logic row becomes a labelled field**, so a threshold,
+  the observed value or a rule version reaches the screen unasked. Three input
+  shapes are accepted (rows, a bare name→score object, bare names) and common
+  spellings are tried after the configured keys, so most services need no
+  reshaping at all.
+
+They appear twice on purpose: in a call's own details with each score on the
+same scale as the call's, and rolled up in the Analysis view across everything
+on screen — which is the only way to see that a rule fires on nearly every call
+and is therefore describing the dataset rather than the case. Clicking one
+there types it into the filter, which `textKey` already searches.
+
+The third is optional and free-form: name `response.reasons_key` and each row's
+reasons reach `ScoreReport.reasons` untouched (a string, a list, an object of
 label→value, or `{label, value, weight, detail}` rows). Nothing interprets
-them; a reason for a call that came back unscored is dropped, because it would
-explain a number that does not exist.
+them; a reason for a call that came back unscored *is* dropped, because it
+would explain a number that does not exist. Reasons are prose about a score;
+logics are structure about a call — reach for logics when the scorer runs named
+rules.
 
 **`aggregate` is config, and the default is `mean`.** A tree is a body of
 evidence, so its number describes the body rather than its loudest member.

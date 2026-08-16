@@ -27,6 +27,8 @@ from calltrees.engine.identity import apply_identities
 from calltrees.engine.scores import apply_scores
 from calltrees.engine.transcripts import apply_transcripts
 from calltrees.identity import IdentityConfig, IdentityFetcher
+from calltrees.scoring import ResponseShape
+from calltrees.scoring.client import _logics
 from calltrees.transcripts import TranscriptConfig, TranscriptFetcher
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,10 +78,20 @@ def build(out: Path) -> None:
         ]
         for call_id in list(scores)[:6]
     }
+    # The named rules, read out of the mock through the real parser -- so the
+    # harness drives the same shapes a service actually sends, including the
+    # flag that fired with no score of its own.
+    answers = _load("scores.json")["results"]
+    shape = ResponseShape(logics_key="logics")
+    logics = {
+        row["call_id"]: _logics(row["logics"], shape)
+        for row in answers
+        if row.get("logics")
+    }
     result.scores = apply_scores(
-        result, scores, aggregate="max", scale_min=0, scale_max=100,
+        result, scores, aggregate="mean", scale_min=0, scale_max=100,
         error="1 batch(es) failed: cannot reach the scoring service",
-        failed=broke, reasons=reasons,
+        failed=broke, reasons=reasons, logics=logics,
     )
 
     # Cards and transcripts, through the real parsers rather than by hand.
@@ -101,8 +113,12 @@ def build(out: Path) -> None:
 
     print(f"{result.size()} call(s) in {result.tree_count()} tree(s), "
           f"{len(layers)} layer snapshot(s)")
+    applied = {
+        logic.name for rows in result.scores.logics.values() for logic in rows
+    }
     print(f"scores: {result.scores.scored_trees} scored, "
           f"{result.scores.failed_trees} failed | "
+          f"logics: {len(applied)} distinct on {len(result.scores.logics)} call(s) | "
           f"cards: {len(result.identities.cards)} | "
           f"transcripts: {len(result.transcripts.items)}")
     print(f"wrote 3 payload(s) to {out}")

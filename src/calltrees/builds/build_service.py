@@ -202,6 +202,7 @@ class BuildService:
             error=fetched.error,
             failed=set(fetched.failed),
             reasons=fetched.reasons,
+            logics=fetched.logics,
             colors=config.colors,
         )
         result.scores = report
@@ -224,6 +225,12 @@ class BuildService:
             f"scored {report.scored_trees} of {len(report.trees)} tree(s) "
             f"from {len(report.calls)} call score(s)"
         )
+        if report.logics:
+            applied = {logic.name for rows in report.logics.values() for logic in rows}
+            progress(
+                f"logics: {len(applied)} distinct logic(s) applied across "
+                f"{len(report.logics)} call(s)"
+            )
         logger.info(
             "scored %d of %d tree(s)", report.scored_trees, len(report.trees),
             extra={"event": "build.scored", "trees": len(report.trees),

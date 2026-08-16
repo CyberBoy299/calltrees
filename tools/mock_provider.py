@@ -73,6 +73,7 @@ def _epoch(value: object) -> float | None:
 class Handler(BaseHTTPRequestHandler):
     rows: list[dict] = []
     scores: dict[str, float] = {}
+    logics: dict[str, list[dict]] = {}
     delay: float = 1.2
 
     def do_POST(self) -> None:  # noqa: N802 -- BaseHTTPRequestHandler's spelling
@@ -105,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
                     {"label": "Scored within package", "value": package or "(none)"},
                     {"label": "Call id", "value": call_id},
                 ],
+                # The named rules behind the number, straight from the mock.
+                "logics": self.logics.get(call_id, []),
             }
             for call_id in wanted
             if call_id in self.scores
@@ -164,10 +167,14 @@ def main() -> None:
 
     Handler.rows = json.loads(Path(args.records).read_text(encoding="utf-8"))
     Handler.delay = args.delay
+    answers = json.loads(Path(args.scores).read_text(encoding="utf-8"))["results"]
     Handler.scores = {
         row["call_id"]: row["score"]
-        for row in json.loads(Path(args.scores).read_text(encoding="utf-8"))["results"]
+        for row in answers
         if isinstance(row.get("score"), int | float)
+    }
+    Handler.logics = {
+        row["call_id"]: row["logics"] for row in answers if row.get("logics")
     }
 
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

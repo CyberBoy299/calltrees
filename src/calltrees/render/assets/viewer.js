@@ -575,6 +575,29 @@
   .viz-root .reason .rw { flex:none; font-size:10.5px; font-weight:600;
     color:var(--text-secondary); background:var(--plane);
     border:1px solid var(--border); border-radius:999px; padding:0 6px; }
+  /* -- the logics applied to a call --------------------------------------
+   * A row per named rule: what it is called, what it scored, and a bar on the
+   * SAME scale as every other score on the page, so "40" here means what "40"
+   * means anywhere else. A logic with no number of its own gets the word
+   * "fired" rather than an empty bar -- an empty bar would read as zero, and
+   * zero is a judgement nobody made. */
+  .viz-root .logics { display:flex; flex-direction:column; gap:9px; }
+  .viz-root .logic { min-width:0; }
+  .viz-root .lgh { display:flex; align-items:baseline; gap:8px; }
+  .viz-root .lgn { flex:1 1 auto; min-width:0; font-size:12.5px;
+    overflow-wrap:anywhere; }
+  .viz-root .lgv { flex:none; font-size:12px; font-weight:600;
+    font-variant-numeric:tabular-nums; color:var(--text-secondary); }
+  .viz-root .lgflag { flex:none; font-size:10px; font-weight:600;
+    color:var(--text-secondary); background:var(--plane);
+    border:1px solid var(--border); border-radius:999px; padding:0 7px; }
+  .viz-root .lgbar { height:6px; border-radius:3px; background:var(--grid);
+    margin-top:4px; overflow:hidden; }
+  .viz-root .lgbar span { display:block; height:100%; border-radius:3px;
+    min-width:2px; }
+  .viz-root .lgf { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:4px;
+    font-size:10.5px; color:var(--muted); }
+
   .viz-root .contribs { display:flex; flex-direction:column; gap:2px; }
   .viz-root .contrib { display:flex; align-items:center; gap:7px; width:100%;
     font:inherit; font-size:12px; text-align:start; cursor:pointer;
@@ -934,6 +957,19 @@
       "an.durations": "How long the calls were",
       "an.durations.note": "Every call in the forest, by length.",
 
+      "logic.applied": "Logics applied",
+      "logic.fired": "fired",
+      "logic.scale": "Each on the same 0–{max} scale as the call's own score.",
+
+      "an.logics": "Which logics are firing",
+      "an.logics.note": "Across the {total} call(s) on screen. A rule that " +
+        "fires on nearly all of them is describing the dataset, not the case — " +
+        "which one call can never tell you. Click one to narrow to it.",
+      "an.logics.mean": "avg {score}",
+      "an.logics.onCalls": "fired on",
+      "an.logics.average": "average score",
+      "an.logics.highest": "highest",
+
       "an.matrix": "Who called whom",
       "an.matrix.note": "Rows call, columns are called. Darker is more calls. " +
         "A dark cell with nothing opposite it is a one-way relationship — the " +
@@ -1271,6 +1307,19 @@
 
       "an.durations": "כמה ארכו השיחות",
       "an.durations.note": "כל שיחה ביער, לפי אורך.",
+
+      "logic.applied": "לוגיקות שהופעלו",
+      "logic.fired": "הופעלה",
+      "logic.scale": "כל אחת על אותו סולם 0–{max} כמו הציון של השיחה עצמה.",
+
+      "an.logics": "אילו לוגיקות מופעלות",
+      "an.logics.note": "מתוך {total} השיחות שעל המסך. כלל שמופעל כמעט על " +
+        "כולן מתאר את מאגר הנתונים, לא את המקרה — וזה משהו ששיחה אחת לעולם " +
+        "לא תגלה. לחיצה על כלל מצמצמת אליו.",
+      "an.logics.mean": "ממוצע {score}",
+      "an.logics.onCalls": "הופעלה על",
+      "an.logics.average": "ציון ממוצע",
+      "an.logics.highest": "הגבוה ביותר",
 
       "an.matrix": "מי התקשר למי",
       "an.matrix.note": "השורות מתקשרות, העמודות נענות. כהה יותר פירושו יותר " +
@@ -1747,7 +1796,7 @@
      * variables instead, and `ingest` keeps them true.
      */
     var SCORES = null, SCORE_BY_KEY, SCALE_MIN = 0, SCALE_MAX = 100;
-    var FAILED_CALLS, SCORE_COLORS, REASONS;
+    var FAILED_CALLS, SCORE_COLORS, REASONS, LOGICS;
     var CARDS, TRANSCRIPTS, TRANSCRIPT_META;
     var flat, parentOf, byId, treeByKey;
     var hasIdents, maxLayer, t0, t1, span, M, down, PARTIAL;
@@ -1770,6 +1819,10 @@
       SCORE_BY_KEY = Object.create(null);
       FAILED_CALLS = Object.create(null);
       REASONS = (SCORES && SCORES.reasons) || {};
+      // The named rules applied to each call, with what each scored. Present
+      // independently of the score itself: a logic that fired is a fact about
+      // the call whether or not anything folded it into a number.
+      LOGICS = (SCORES && SCORES.logics) || {};
       if (SCORES) {
         (SCORES.trees || []).forEach(function (s) { SCORE_BY_KEY[s.key] = s; });
         // Calls whose REQUEST failed, as opposed to calls the service simply
@@ -1908,6 +1961,13 @@
       if (!SCORES) return "none";
       if (callScore(callId) !== null) return "scored";
       return FAILED_CALLS[callId] ? "error" : "unscored";
+    }
+
+    /* The named rules applied to one call. Always a list, so every reader can
+     * treat "none" and "not asked" the same way -- neither has anything to
+     * draw. */
+    function logicsOf(callId) {
+      return LOGICS[callId] || [];
     }
 
     /* The colour for a state that has no number behind it. Configuration --
@@ -2388,6 +2448,9 @@
         }
       });
       parts.push(transcriptText(n.call_id));
+      // The names of the rules that fired on this call, so a logic can be
+      // typed into the box and the forest narrows to where it applied.
+      logicsOf(n.call_id).forEach(function (row) { parts.push(row.name); });
       return parts.join(" ").toLowerCase();
     }
 
@@ -2716,6 +2779,50 @@
         }).join("") + "</div>";
     }
 
+    /* -- the logics applied to a call -------------------------------------
+     *
+     * The structured half of "why": which named rules fired, and what each of
+     * them scored. This is the part a reader can argue with, which is exactly
+     * what makes it worth more than the number it produced -- a rule that
+     * fires on every call is visible as such the moment you look at a second
+     * one, and a score nobody can take apart is a score nobody can check.
+     *
+     * A logic with no number of its own is a FLAG, not a zero: it gets the
+     * word rather than a bar, because drawing "fired" as an empty bar next to
+     * "scored 40" would read as "scored nothing", which is a different claim.
+     */
+    function logicsSection(n) {
+      var rows = logicsOf(n.call_id);
+      if (!rows.length) return "";
+      return "<section><h4>" + esc(T("logic.applied")) + "</h4>" +
+        '<div class="logics">' + rows.map(function (row) {
+          var scored = row.score !== null && row.score !== undefined;
+          var paint = scored ? scoreColor(row.score) : null;
+          var width = scored ? scoreFraction(row.score) * 100 : 0;
+          return '<div class="logic">' +
+            '<div class="lgh"><span class="lgn"><bdi>' + esc(row.name) +
+            "</bdi></span>" +
+            (scored
+              ? '<span class="lgv">' +
+                esc(String(Math.round(row.score * 10) / 10)) + "</span>"
+              : '<span class="lgflag">' + esc(T("logic.fired")) + "</span>") +
+            "</div>" +
+            (scored
+              ? '<div class="lgbar"><span style="width:' + width.toFixed(1) +
+                "%;background:" + paint.bg + '"></span></div>'
+              : "") +
+            ((row.fields || []).length
+              ? '<div class="lgf">' + row.fields.map(function (f) {
+                  return "<span><bdi>" + esc(f.label) + "</bdi>: <bdi>" +
+                    esc(f.value) + "</bdi></span>";
+                }).join("") + "</div>"
+              : "") +
+            "</div>";
+        }).join("") + "</div>" +
+        '<div class="more" style="padding-top:6px">' +
+        esc(T("logic.scale", { max: SCALE_MAX })) + "</div></section>";
+    }
+
     /* One call's score, its own explanation, and -- because a call's number is
      * what tree numbers are folded from -- the tree it feeds. */
     function callScoreSection(n) {
@@ -2835,6 +2942,7 @@
           : "") +
         "</section>" +
         callScoreSection(n) +
+        logicsSection(n) +
         transcriptSection(n) +
         (tree
           ? "<section><h4>" + esc(T("insp.tree")) + "</h4>" +
@@ -4446,6 +4554,73 @@
         };
       })));
       grid.appendChild(durationCard);
+
+      // -- which logics are firing -------------------------------------------
+      // A rule that fires on everything is not evidence, and one call cannot
+      // tell you which rules those are. Across the calls on screen it is
+      // obvious at a glance -- which is the whole reason this belongs here as
+      // well as in a call's own details.
+      var byLogic = Object.create(null);
+      calls.forEach(function (n) {
+        logicsOf(n.call_id).forEach(function (row) {
+          var tally = byLogic[row.name] ||
+            (byLogic[row.name] = { name: row.name, calls: 0, scored: 0,
+                                   total: 0, high: null });
+          tally.calls += 1;
+          if (row.score !== null && row.score !== undefined) {
+            tally.scored += 1;
+            tally.total += row.score;
+            if (tally.high === null || row.score > tally.high) {
+              tally.high = row.score;
+            }
+          }
+        });
+      });
+      var firing = Object.keys(byLogic).map(function (name) {
+        return byLogic[name];
+      }).sort(function (a, b) {
+        return b.calls - a.calls || (a.name < b.name ? -1 : 1);
+      });
+
+      if (firing.length) {
+        var logicCard = card(T("an.logics"),
+                             T("an.logics.note", { total: calls.length }), true);
+        var busiest = firing[0].calls;
+        logicCard.appendChild(hBars(firing.slice(0, 12).map(function (row) {
+          var mean = row.scored ? row.total / row.scored : null;
+          return {
+            label: "<bdi>" + esc(row.name) + "</bdi>",
+            sub: mean === null
+              ? esc(T("logic.fired"))
+              : esc(T("an.logics.mean",
+                      { score: Math.round(mean * 10) / 10 })),
+            total: row.calls,
+            // One hue: the bar length is the count, and colouring it by its
+            // own value would spend the identity channel saying that twice.
+            parts: [{ value: row.calls, color: "var(--series-1)" }],
+            tip: "<b><bdi>" + esc(row.name) + "</bdi></b>" +
+                 '<div class="r"><span>' + esc(T("an.logics.onCalls")) +
+                 "</span><span>" + row.calls + " / " + calls.length + "</span></div>" +
+                 (mean === null ? ""
+                   : '<div class="r"><span>' + esc(T("an.logics.average")) +
+                     "</span><span>" + (Math.round(mean * 10) / 10) +
+                     "</span></div>" +
+                     '<div class="r"><span>' + esc(T("an.logics.highest")) +
+                     "</span><span>" + (Math.round(row.high * 10) / 10) +
+                     "</span></div>"),
+            // Clicking narrows everything to the calls that logic fired on --
+            // the filter box already searches logic names, so this is just
+            // typing it for you.
+            pick: function () {
+              var box = $(".q");
+              box.value = box.value.trim() === row.name ? "" : row.name;
+              applyFilter();
+              renderAnalysis();
+            },
+          };
+        }), busiest));
+        grid.appendChild(logicCard);
+      }
 
       // -- who called whom, as a grid ---------------------------------------
       // The one view here that is not a variant of the others. A matrix reads

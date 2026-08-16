@@ -83,6 +83,14 @@ no opinion about, and it is painted in its own colour rather than the same grey
 (`colors.error` in `config/scoring.json`). Point `url` at a port with nothing on
 it to see it.
 
+Each row also carries **`logics`** — the named rules applied to that call and
+what each one scored, which is the structured answer to "why this number". Two
+cases are planted there too: `seed-adjacent` fires with **no score of its own**
+(a flag, not a zero — it stays null and is drawn as *fired*), and
+`high-traffic-originator` fires on most of the forest, which is what a rule
+describing the dataset rather than the case looks like. One call's details show
+the breakdown; the Analysis view is where the second one becomes obvious.
+
 ## The identity cards
 
 `identities.json` is one card per phone number, for the numbers in
