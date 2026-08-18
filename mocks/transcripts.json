@@ -8,7 +8,7 @@
     "    { \"start\": 0.0, \"end\": 3.4, \"speaker\": \"A\",",
     "      \"text\": \"...\", \"confidence\": 0.95 } ] } ] }",
     "",
-    "This is written to be READ, not just parsed. Six of the ten scenario",
+    "This is written to be READ, not just parsed. Nine of the ten scenario",
     "days carry a story across their calls, with the right people on the",
     "right calls at offsets inside each call's real duration, so opening",
     "one call after another in the details panel reads as a sequence:",
@@ -20,9 +20,20 @@
     "           dispatcher inside ten minutes.",
     "  22 July  one message walks six hops up the chain -- a bag left in a",
     "           car, passed hand to hand from d2-hop6 to d2-hop1.",
-    "  24 July  the dispatcher calls everyone in turn: a recall.",
+    "  23 July  two messages handed on until each arrives back at the",
+    "           person who started it -- the cycles the forest draws.",
+    "           d3-cycA-c -> d3-cycA-b -> d3-cycA-a closes on Alice;",
+    "           d3-cycB-c -> d3-cycB-b -> d3-cycB-a closes on Dmitri, and",
+    "           both last calls say so out loud.",
+    "  24 July  the dispatcher calls everyone in turn: a recall. Nine",
+    "           calls of the same eight words, then they ring each other",
+    "           to ask what it was about.",
     "  25 July  the argument. d5-ov1 is ten minutes and the one worth",
     "           reading end to end.",
+    "  26 July  two calls alive at the same moment: d6-b2 into d6-b1,",
+    "           three arrivals and not enough cars.",
+    "  27 July  the bag from the 22nd is finally claimed. d7-m3c is the",
+    "           passenger getting through at last.",
     "  29 July  the same pair three times in six minutes, then the report.",
     "",
     "SEGMENT TIMES ARE OFFSETS FROM THE START OF THE CALL, IN SECONDS --",
@@ -46,12 +57,14 @@
     "  RTL          d0-c5, d1-h4, d1-h7 and d2-hop5 are in Hebrew, in a",
     "               page that may be in English. Direction is read off the",
     "               text, not off the page.",
-    "  absent       about half the calls are not here at all. A call nobody",
-    "               transcribed has no entry, because \"nothing was said\"",
-    "               and \"nobody listened\" are different and only the",
-    "               second is true. Open one and its details offer a",
-    "               Fetch transcript button, which asks the service for",
-    "               that one call.",
+    "  on demand    every call a forest can reach is answered here, so the",
+    "               Fetch transcript button in a call's details always has",
+    "               something to fetch. What a build shows up front is",
+    "               capped by max_calls in config/transcripts.json (5 for",
+    "               the demo), NOT by what this file holds -- a call left",
+    "               out of the sweep is a call nobody has asked for yet,",
+    "               not one nobody transcribed. Delete an entry to see the",
+    "               other case: a service that genuinely has nothing.",
     "",
     "Order carries no meaning: every transcript is filed by its own call",
     "id, so this list can be shuffled, deduplicated or cut short and the",
@@ -1480,6 +1493,1128 @@
           "end": 1.0,
           "speaker": "A",
           "text": "Belongs to somebody else's query."
+        }
+      ]
+    },
+    {
+      "call_id": "d0-dec-short",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.61,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 2.2,
+          "speaker": "A",
+          "text": "Ben? You're breaking up --",
+          "confidence": 0.58
+        },
+        {
+          "start": 2.4,
+          "end": 4.8,
+          "speaker": "B",
+          "text": "Say again, I'm right under the gate.",
+          "confidence": 0.63
+        }
+      ]
+    },
+    {
+      "call_id": "d0-dec-gap",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.7,
+      "text": "An early call, two hours before any of the rest: a school-contract passenger who has dialled a driver's mobile trying to reach the office. He is told the office answers after eleven, says he has already tried twice, and is given Elena's direct number instead. Nothing to do with the gate."
+    },
+    {
+      "call_id": "d0-dec-wrongdir",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "It's the taxi office. You rang about a fare to Harbour Street.",
+          "confidence": 0.9
+        },
+        {
+          "start": 4.4,
+          "end": 10.0,
+          "speaker": "B",
+          "text": "An hour ago, yes.",
+          "confidence": 0.87
+        },
+        {
+          "start": 10.4,
+          "end": 18.0,
+          "speaker": "A",
+          "text": "I know. There's a car stuck behind the depot gate and I'm short.",
+          "confidence": 0.89
+        },
+        {
+          "start": 18.4,
+          "end": 25.0,
+          "speaker": "B",
+          "text": "So am I still waiting or am I not?",
+          "confidence": 0.86
+        },
+        {
+          "start": 25.4,
+          "end": 34.0,
+          "speaker": "A",
+          "text": "Six minutes. Carla's empty at the station and she's coming to you.",
+          "confidence": 0.9
+        },
+        {
+          "start": 34.4,
+          "end": 40.0,
+          "speaker": "B",
+          "text": "Six minutes, and then I walk.",
+          "confidence": 0.85
+        },
+        {
+          "start": 40.4,
+          "end": 48.0,
+          "speaker": "A",
+          "text": "You won't need to. She's already moving.",
+          "confidence": 0.88
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, it's Elena. How many have called you now?",
+          "confidence": 0.93
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Six. In eight minutes.",
+          "confidence": 0.91
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "Put the two o'clock list on paper and I'll read it out to the rest.",
+          "confidence": 0.92
+        },
+        {
+          "start": 16.4,
+          "end": 24.0,
+          "speaker": "B",
+          "text": "There is no list. That is what the board was for.",
+          "confidence": 0.9
+        },
+        {
+          "start": 24.4,
+          "end": 32.0,
+          "speaker": "A",
+          "text": "Then tell me who you've promised what, and I'll write it as you speak.",
+          "confidence": 0.93
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h5",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.5,
+          "speaker": "A",
+          "text": "Alice, George. Am I two or three?",
+          "confidence": 0.92
+        },
+        {
+          "start": 3.9,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "Two.",
+          "confidence": 0.88
+        },
+        {
+          "start": 8.4,
+          "end": 14.0,
+          "speaker": "A",
+          "text": "Hana said three.",
+          "confidence": 0.9
+        },
+        {
+          "start": 14.4,
+          "end": 22.0,
+          "speaker": "B",
+          "text": "Hana is guessing, the same as you are. Two, and be at the rank, not the depot.",
+          "confidence": 0.91
+        },
+        {
+          "start": 22.4,
+          "end": 28.0,
+          "speaker": "A",
+          "text": "The rank. Right.",
+          "confidence": 0.87
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h6",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, I've had George on saying I'm wrong about the airport.",
+          "confidence": 0.92
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "You are wrong about the airport. Carla has it.",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Then why was I told on Friday --",
+          "confidence": 0.89
+        },
+        {
+          "start": 15.4,
+          "end": 24.0,
+          "speaker": "B",
+          "text": "Because on Friday it was yours and today it is not. The board went down, not my memory.",
+          "confidence": 0.92
+        },
+        {
+          "start": 24.4,
+          "end": 30.0,
+          "speaker": "A",
+          "text": "Fine. What have I got?",
+          "confidence": 0.9
+        },
+        {
+          "start": 30.4,
+          "end": 38.0,
+          "speaker": "B",
+          "text": "Station rank from two, same as George. The pair of you can share the argument there.",
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c0",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Ben, has Alice called you back yet?",
+          "confidence": 0.92
+        },
+        {
+          "start": 4.4,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "Not yet.",
+          "confidence": 0.88
+        },
+        {
+          "start": 8.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Nor me. I've told her the gate is fixed and she's still sending everyone to the rank.",
+          "confidence": 0.9
+        },
+        {
+          "start": 15.4,
+          "end": 22.0,
+          "speaker": "B",
+          "text": "Then she hasn't heard you. She's had the phone to her ear all morning.",
+          "confidence": 0.91
+        },
+        {
+          "start": 22.4,
+          "end": 28.0,
+          "speaker": "A",
+          "text": "I'll ring her again on the hour.",
+          "confidence": 0.89
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.89,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Ben, it's Farah. Is the office answering you?",
+          "confidence": 0.91
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Eventually. You have to keep trying.",
+          "confidence": 0.88
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "I've tried four times. I'd rather hear it from you -- is it two o'clock or is it not?",
+          "confidence": 0.9
+        },
+        {
+          "start": 16.4,
+          "end": 23.0,
+          "speaker": "B",
+          "text": "It's two. She said two to me and two to Dmitri.",
+          "confidence": 0.89
+        },
+        {
+          "start": 23.4,
+          "end": 29.0,
+          "speaker": "A",
+          "text": "That'll do. I'm not ringing her a fifth time.",
+          "confidence": 0.87
+        }
+      ]
+    },
+    {
+      "call_id": "d1-h1c3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.5,
+          "speaker": "A",
+          "text": "Ben. Did she put you on the rank as well?",
+          "confidence": 0.91
+        },
+        {
+          "start": 3.9,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "The rank, from two.",
+          "confidence": 0.89
+        },
+        {
+          "start": 8.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Then there'll be five of us on it and three fares all afternoon.",
+          "confidence": 0.9
+        },
+        {
+          "start": 15.4,
+          "end": 23.0,
+          "speaker": "B",
+          "text": "Take it up with the board. When somebody puts the board back.",
+          "confidence": 0.91
+        },
+        {
+          "start": 23.4,
+          "end": 28.0,
+          "speaker": "A",
+          "text": "That's what I said to her. Word for word.",
+          "confidence": 0.88
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycA-c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Carla, tell Ben the insurance forms have to be in by Friday.",
+          "confidence": 0.93
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Tell him yourself, he's on the rank.",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "I've got the phone glued to my ear. Pass it on, that's all I'm asking.",
+          "confidence": 0.92
+        },
+        {
+          "start": 16.4,
+          "end": 22.0,
+          "speaker": "B",
+          "text": "Fine. Friday, insurance forms.",
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycA-b",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.5,
+          "speaker": "A",
+          "text": "Ben. Insurance forms, Friday. From Alice.",
+          "confidence": 0.92
+        },
+        {
+          "start": 3.9,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "Mine went in on Monday.",
+          "confidence": 0.9
+        },
+        {
+          "start": 8.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Then tell her that, because she's asking me and I don't keep your paperwork.",
+          "confidence": 0.91
+        },
+        {
+          "start": 15.4,
+          "end": 21.0,
+          "speaker": "B",
+          "text": "I'll call her.",
+          "confidence": 0.89
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycA-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, Carla says you want my insurance forms by Friday.",
+          "confidence": 0.94
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "I do.",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "You've had them since Monday. They're in the tray on your own desk.",
+          "confidence": 0.93
+        },
+        {
+          "start": 16.4,
+          "end": 24.0,
+          "speaker": "B",
+          "text": "So they are. I asked Carla to chase you, and she's chased me back round to it.",
+          "confidence": 0.92
+        },
+        {
+          "start": 24.4,
+          "end": 30.0,
+          "speaker": "A",
+          "text": "That's the second time this month.",
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycB-c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Farah, who's holding the spare key for the depot shutter?",
+          "confidence": 0.91
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Elena had it last.",
+          "confidence": 0.89
+        },
+        {
+          "start": 9.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Ask her for me, would you. I'm on a fare.",
+          "confidence": 0.9
+        },
+        {
+          "start": 15.4,
+          "end": 21.0,
+          "speaker": "B",
+          "text": "I'll ask.",
+          "confidence": 0.88
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycB-b",
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.6,
+          "speaker": "A",
+          "text": "אלנה, המפתח של התריס אצלך?",
+          "confidence": 0.89
+        },
+        {
+          "start": 4.0,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "החזרתי אותו לפני שבועיים.",
+          "confidence": 0.87
+        },
+        {
+          "start": 9.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "דמיטרי חושב שהוא אצלך.",
+          "confidence": 0.88
+        },
+        {
+          "start": 15.4,
+          "end": 22.0,
+          "speaker": "B",
+          "text": "דמיטרי חתם עליו בעצמו. אני אתקשר אליו ואזכיר לו.",
+          "confidence": 0.87
+        }
+      ]
+    },
+    {
+      "call_id": "d3-cycB-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Dmitri, the shutter key. You signed it out on the ninth.",
+          "confidence": 0.93
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Did I.",
+          "confidence": 0.89
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "Your name, your handwriting. Farah has just rung me looking for it on your behalf.",
+          "confidence": 0.92
+        },
+        {
+          "start": 16.4,
+          "end": 24.0,
+          "speaker": "B",
+          "text": "Then it's in my glovebox and I've sent her round in a circle. I'll bring it back tonight.",
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.5,
+          "speaker": "A",
+          "text": "Dmitri, depot, fifteen minutes.",
+          "confidence": 0.94
+        },
+        {
+          "start": 3.9,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "All of us?",
+          "confidence": 0.91
+        },
+        {
+          "start": 8.4,
+          "end": 14.0,
+          "speaker": "A",
+          "text": "All of you. Don't ask me why on the phone, I've six more to call.",
+          "confidence": 0.93
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e4",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.0,
+          "speaker": "A",
+          "text": "Farah. Depot, fifteen minutes.",
+          "confidence": 0.93
+        },
+        {
+          "start": 3.4,
+          "end": 7.0,
+          "speaker": "B",
+          "text": "I'm mid-fare.",
+          "confidence": 0.9
+        },
+        {
+          "start": 7.4,
+          "end": 13.0,
+          "speaker": "A",
+          "text": "Drop them and come. Everyone else is already turning round.",
+          "confidence": 0.92
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e5",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.0,
+          "speaker": "A",
+          "text": "George, depot, fifteen minutes.",
+          "confidence": 0.93
+        },
+        {
+          "start": 3.4,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "Is this about the gate?",
+          "confidence": 0.91
+        },
+        {
+          "start": 8.4,
+          "end": 14.0,
+          "speaker": "A",
+          "text": "It is not about the gate. Fifteen minutes.",
+          "confidence": 0.92
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e6",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.0,
+          "speaker": "A",
+          "text": "Hana. Depot, fifteen minutes, everyone.",
+          "confidence": 0.92
+        },
+        {
+          "start": 3.4,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "Carla told me. She rang before you did.",
+          "confidence": 0.9
+        },
+        {
+          "start": 8.4,
+          "end": 14.0,
+          "speaker": "A",
+          "text": "Of course she did. Come anyway.",
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e7",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.87,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 3.5,
+          "speaker": "A",
+          "text": "It's the office. Are you working this afternoon?",
+          "confidence": 0.89
+        },
+        {
+          "start": 3.9,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "On and off.",
+          "confidence": 0.85
+        },
+        {
+          "start": 8.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Then be at the depot in fifteen minutes. On, not off.",
+          "confidence": 0.88
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e8",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Depot. Fifteen minutes. That's the ninth time I've said it.",
+          "confidence": 0.88
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Who is this?",
+          "confidence": 0.84
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "Alice. From the office. Fifteen minutes.",
+          "confidence": 0.87
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e1c1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Hana, are you going in for this?",
+          "confidence": 0.92
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "She called me twice. So yes.",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "Nobody has said what it's about. That's the part I don't like.",
+          "confidence": 0.91
+        },
+        {
+          "start": 16.4,
+          "end": 22.0,
+          "speaker": "B",
+          "text": "Fifteen minutes and we'll know.",
+          "confidence": 0.89
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e1c2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.87,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Did the office get you as well?",
+          "confidence": 0.89
+        },
+        {
+          "start": 4.4,
+          "end": 8.0,
+          "speaker": "B",
+          "text": "Just now.",
+          "confidence": 0.85
+        },
+        {
+          "start": 8.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Then it's everyone, not a few of us. I'd rather it were a few of us.",
+          "confidence": 0.88
+        }
+      ]
+    },
+    {
+      "call_id": "d4-e2c1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "It's Carla from the rank. You've had Alice on, haven't you?",
+          "confidence": 0.9
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Somebody has. She wouldn't say what for.",
+          "confidence": 0.86
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "She hasn't said it to any of us. Come to the depot and we'll find out together.",
+          "confidence": 0.89
+        }
+      ]
+    },
+    {
+      "call_id": "d6-b2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Ben, your line was engaged twice.",
+          "confidence": 0.92
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "It's been engaged all afternoon.",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "The airport board has three arrivals inside twenty minutes. Somebody has to tell Alice.",
+          "confidence": 0.91
+        },
+        {
+          "start": 16.4,
+          "end": 22.0,
+          "speaker": "B",
+          "text": "I'll tell her. Stay on the rank.",
+          "confidence": 0.9
+        }
+      ]
+    },
+    {
+      "call_id": "d6-b1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, three arrivals inside twenty minutes at the airport.",
+          "confidence": 0.93
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Says who?",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Carla, off the board, just now.",
+          "confidence": 0.92
+        },
+        {
+          "start": 15.4,
+          "end": 23.0,
+          "speaker": "B",
+          "text": "Then take two cars off the rank and go. I'll hold the phones.",
+          "confidence": 0.93
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m3c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.89,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.5,
+          "speaker": "A",
+          "text": "Is that the taxi office? I've been passed around all morning.",
+          "confidence": 0.9
+        },
+        {
+          "start": 4.9,
+          "end": 10.0,
+          "speaker": "B",
+          "text": "This is Elena, I'm in the office. Go on.",
+          "confidence": 0.91
+        },
+        {
+          "start": 10.4,
+          "end": 18.0,
+          "speaker": "A",
+          "text": "A laptop bag. Grey, with a red strap. I left it in a car last Wednesday.",
+          "confidence": 0.9
+        },
+        {
+          "start": 18.4,
+          "end": 26.0,
+          "speaker": "B",
+          "text": "We have it. I'm not going to hand it over on a phone call, though.",
+          "confidence": 0.89
+        },
+        {
+          "start": 26.4,
+          "end": 34.0,
+          "speaker": "A",
+          "text": "I've just described it to you.",
+          "confidence": 0.88
+        },
+        {
+          "start": 34.4,
+          "end": 44.0,
+          "speaker": "B",
+          "text": "You have, and that is why I believe you. Come to the office and ask for Alice.",
+          "confidence": 0.9
+        },
+        {
+          "start": 44.4,
+          "end": 52.0,
+          "speaker": "A",
+          "text": "What are your hours?",
+          "confidence": 0.87
+        },
+        {
+          "start": 52.4,
+          "end": 60.0,
+          "speaker": "B",
+          "text": "Until six. Bring something with your name on it.",
+          "confidence": 0.89
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, the woman about the laptop bag has finally got through.",
+          "confidence": 0.93
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Did she describe it?",
+          "confidence": 0.9
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "Grey, red strap, last Wednesday -- before I had said a word.",
+          "confidence": 0.92
+        },
+        {
+          "start": 16.4,
+          "end": 24.0,
+          "speaker": "B",
+          "text": "Then it's hers. I'll put her name against it when she comes in.",
+          "confidence": 0.93
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, somebody rang my phone about that bag.",
+          "confidence": 0.91
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Grey, red strap?",
+          "confidence": 0.89
+        },
+        {
+          "start": 9.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "That's what she said. I sent her to the office.",
+          "confidence": 0.9
+        },
+        {
+          "start": 15.4,
+          "end": 23.0,
+          "speaker": "B",
+          "text": "She got there. Elena has already had her. You're the third to tell me today.",
+          "confidence": 0.91
+        }
+      ]
+    },
+    {
+      "call_id": "d7-m1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Alice, about the bag --",
+          "confidence": 0.9
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "Grey. Red strap. Office safe.",
+          "confidence": 0.92
+        },
+        {
+          "start": 9.4,
+          "end": 15.0,
+          "speaker": "A",
+          "text": "Right. Hana asked me and I said I'd check.",
+          "confidence": 0.9
+        },
+        {
+          "start": 15.4,
+          "end": 23.0,
+          "speaker": "B",
+          "text": "Tell Hana it's dealt with. Tell her before she rings me as well.",
+          "confidence": 0.92
+        }
+      ]
+    },
+    {
+      "call_id": "d8-dec-national",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85,
+      "segments": [
+        {
+          "start": 0.0,
+          "end": 4.0,
+          "speaker": "A",
+          "text": "Is that the taxi? I'm calling the number in the paper.",
+          "confidence": 0.87
+        },
+        {
+          "start": 4.4,
+          "end": 9.0,
+          "speaker": "B",
+          "text": "You've got a driver's mobile, not the office.",
+          "confidence": 0.86
+        },
+        {
+          "start": 9.4,
+          "end": 16.0,
+          "speaker": "A",
+          "text": "It's the number I dialled. Oh five five five, and then the rest of it.",
+          "confidence": 0.84
+        },
+        {
+          "start": 16.4,
+          "end": 24.0,
+          "speaker": "B",
+          "text": "That's an old listing. The office is a different number now -- I'll text it to you.",
+          "confidence": 0.85
         }
       ]
     }

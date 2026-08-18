@@ -65,6 +65,13 @@ class ResponseShape:
     names the array of turns inside one transcript; when a service returns only
     whole text, leave it and set `text_key` -- the transcript then has one
     segment holding everything, which reads perfectly well.
+
+    A third shape sits between those two, and it is the one a lot of telephony
+    vendors actually answer in: **one field per side of the call**, each
+    holding that side's speech with a marker where the other side takes over
+    (`a_text_key` / `b_text_key`, split on `turn_separator`). Set those and the
+    two fields are read alternately back into ordinary segments; see
+    `client._two_channel`.
     """
 
     list_key: str = "results"
@@ -80,6 +87,24 @@ class ResponseShape:
     segment_speaker_key: str = "speaker"
     segment_text_key: str = "text"
     segment_confidence_key: str = "confidence"
+    # Two channels, one field each. Off unless a_text_key/b_text_key are set,
+    # so no existing config changes meaning. `turn_separator` is whatever the
+    # service marks a handover with -- "#stop#", "<turn>", "|||"; it is never
+    # assumed, because a marker guessed wrong silently merges two people into
+    # one turn.
+    a_text_key: str = ""
+    b_text_key: str = ""
+    turn_separator: str = "#stop#"
+    # What to label each side with. These are the ENGINE's sides, A and B of a
+    # channel pair -- not the call's caller and receiver, which nothing here
+    # claims to know; see engine/transcripts.py.
+    a_speaker: str = "A"
+    b_speaker: str = "B"
+
+    @property
+    def two_channel(self) -> bool:
+        """True when this service answers with a field per side."""
+        return bool(self.a_text_key or self.b_text_key)
 
 
 @dataclass(frozen=True)
@@ -116,6 +141,15 @@ class TranscriptConfig:
             raise ConfigError(
                 "transcripts config: 'response.id_key' must name the key holding "
                 "the call id -- a transcript with no call id cannot be filed"
+            )
+        if self.response.two_channel and not self.response.turn_separator:
+            # Without it there is no handover to find, so both fields collapse
+            # into one turn each and the conversation is lost -- quietly, which
+            # is the worst way to lose it.
+            raise ConfigError(
+                "transcripts config: 'response.turn_separator' cannot be empty "
+                "when 'response.a_text_key' or 'response.b_text_key' is set -- "
+                "it is the marker that says where the other side takes over"
             )
         if self.enabled and not self.url:
             raise ConfigError("transcripts config: 'url' is required when enabled")

@@ -196,6 +196,121 @@ class TestFetcherShapes(unittest.TestCase):
         self.assertIsNone(fetched.items["c001"].segments[0].confidence)
 
 
+def _two_channel(row, **shape):
+    """One row from a service that answers with a field per side of the call."""
+    fetched = _fetcher([{"results": [{"call_id": "c001", **row}]}],
+                       response=ResponseShape(a_text_key="a_text",
+                                              b_text_key="b_text", **shape))
+    return fetched.fetch(["c001"]).items.get("c001")
+
+
+def _said(talk):
+    return [(segment.speaker, segment.text) for segment in talk.segments]
+
+
+class TestTwoChannelShape(unittest.TestCase):
+    """One field per side, turns marked by a separator.
+
+    The shape a lot of telephony vendors answer in: no timed segments, but the
+    channels were never mixed, so each side's speech comes back whole with a
+    marker where the other side takes over.
+    """
+
+    def test_the_two_fields_are_read_alternately(self):
+        talk = _two_channel({
+            "a_text": "are you at the depot #stop# then take the rank",
+            "b_text": "the gate is shut #stop# on my way",
+        })
+        self.assertEqual(_said(talk), [
+            ("A", "are you at the depot"),
+            ("B", "the gate is shut"),
+            ("A", "then take the rank"),
+            ("B", "on my way"),
+        ])
+
+    def test_the_separator_is_configurable(self):
+        """Nothing assumes '#stop#'; a marker guessed wrong merges two people."""
+        talk = _two_channel(
+            {"a_text": "one<turn>three", "b_text": "two<turn>four"},
+            turn_separator="<turn>",
+        )
+        self.assertEqual(_said(talk),
+                         [("A", "one"), ("B", "two"),
+                          ("A", "three"), ("B", "four")])
+
+    def test_a_silent_turn_does_not_shift_the_speakers(self):
+        """The reason both sides are split first and paired by index.
+
+        Walking the fields and dropping empties as we went would read
+        perfectly and put every later line in the wrong mouth.
+        """
+        talk = _two_channel({
+            "a_text": "one #stop# #stop# three",
+            "b_text": "two #stop# still me #stop# four",
+        })
+        self.assertEqual(_said(talk), [
+            ("A", "one"),
+            ("B", "two"),
+            ("B", "still me"),
+            ("A", "three"),
+            ("B", "four"),
+        ])
+
+    def test_whoever_has_more_pieces_keeps_speaking(self):
+        """An uneven pair is just the last word in a call."""
+        talk = _two_channel({
+            "a_text": "one #stop# three #stop# five",
+            "b_text": "two",
+        })
+        self.assertEqual(_said(talk), [("A", "one"), ("B", "two"),
+                                       ("A", "three"), ("A", "five")])
+
+    def test_one_side_alone_is_a_transcript(self):
+        talk = _two_channel({"b_text": "held the line #stop# and hung up"})
+        self.assertEqual(_said(talk),
+                         [("B", "held the line"), ("B", "and hung up")])
+
+    def test_the_side_labels_are_configurable(self):
+        talk = _two_channel(
+            {"a_text": "hello", "b_text": "hi"},
+            a_speaker="caller", b_speaker="callee",
+        )
+        self.assertEqual(_said(talk), [("caller", "hello"), ("callee", "hi")])
+
+    def test_this_shape_carries_no_times(self):
+        """Dividing the call up evenly would look exactly like a measurement."""
+        talk = _two_channel({"a_text": "hello", "b_text": "hi"})
+        self.assertEqual([(s.start, s.end) for s in talk.segments],
+                         [(0.0, 0.0), (0.0, 0.0)])
+
+    def test_segments_win_when_a_service_sends_both(self):
+        talk = _two_channel({
+            "segments": [{"start": 0, "end": 1, "speaker": "X", "text": "timed"}],
+            "a_text": "untimed", "b_text": "also untimed",
+        })
+        self.assertEqual(_said(talk), [("X", "timed")])
+
+    def test_whole_text_still_works_when_the_two_fields_are_absent(self):
+        """Configuring this shape must not break the rows that do not use it."""
+        talk = _two_channel({"text": "the whole call, undivided"})
+        self.assertEqual(_said(talk), [("", "the whole call, undivided")])
+
+    def test_a_call_with_two_empty_fields_gets_no_entry(self):
+        self.assertIsNone(_two_channel({"a_text": "", "b_text": ""}))
+
+    def test_an_empty_separator_is_refused(self):
+        """There would be no handover to find, and the loss would be silent."""
+        with pytest.raises(ConfigError, match="turn_separator"):
+            TranscriptConfig(
+                enabled=True, url="http://speech.test",
+                response=ResponseShape(a_text_key="a_text", turn_separator=""),
+            ).validate()
+
+    def test_the_shape_is_off_until_a_field_is_named(self):
+        self.assertFalse(ResponseShape().two_channel)
+        self.assertTrue(ResponseShape(a_text_key="a_text").two_channel)
+
+
 class TestCapAndDemand(unittest.TestCase):
     def test_a_sweep_respects_the_cap(self):
         fetcher = _fetcher([{"results": []}], max_calls=1)

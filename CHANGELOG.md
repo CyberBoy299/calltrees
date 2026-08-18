@@ -6,6 +6,35 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Added
+- **A transcript can arrive as one field per side of the call.** The shape a
+  lot of telephony vendors answer in, and the one shape the client could not
+  read: no timed segments, but the two channels were never mixed, so each
+  side's speech comes back whole with a marker where the other side takes
+  over. Name the two fields (`response.a_text_key` / `b_text_key`) and they are
+  read alternately — A first — back into ordinary segments, so every view, the
+  search and the on-demand fetch treat them like any other transcript.
+
+  **The marker is configuration** (`response.turn_separator`, `"#stop#"` by
+  default) and is never assumed: guessed wrong it glues two people into one
+  turn and says nothing about it, so an empty one is refused at load rather
+  than silently producing a two-line transcript of an eight-turn call.
+
+  Both sides are split first and paired **by index**. Walking the two fields
+  and dropping empty pieces as you go is the obvious implementation and is
+  wrong: a side that says nothing on its turn leaves an empty piece, and
+  dropping it shifts every later line onto the other speaker — a transcript
+  that reads perfectly and attributes all of it to the wrong person. Uneven
+  fields need no rule of their own; whoever has more pieces keeps speaking,
+  which is what the last word in a call looks like.
+
+  The shape carries **no times**, and none are invented: an offset made by
+  dividing the call up evenly would look exactly like one the engine measured.
+  A service that sends segments *and* these fields is read from its segments.
+  Off while both keys are `""`, so no existing config changes meaning.
+  `mocks/transcripts-two-field.json` is the whole sample corpus re-encoded in
+  it, word for word.
+
+### Added
 - **An Analysis view.** The other five views answer "what happened"; this one
   answers "which part of it should I open first". Busiest numbers, split by
   which side of the call they were on; when the calls happened across the
@@ -84,8 +113,23 @@ versioning follows [SemVer](https://semver.org/spec/v2.0.0.html).
   hops up the chain, a ten-minute argument where a third person is handed the
   phone mid-call. The right people are on the right calls at offsets inside
   each call's real duration, so opening one call after another reads as a
-  sequence rather than as disconnected samples. About half the calls are still
-  deliberately untranscribed, which is what the on-demand fetch is for.
+  sequence rather than as disconnected samples. (It has since been completed to
+  all 66 reachable calls — see **Fixed** below.)
+
+### Fixed
+- **"Fetch transcript" now has something to fetch.** In the demo the button
+  failed for every call that offered it, with `no transcript for call '...'`.
+  The mock held transcripts for 35 of the 68 sample calls and the missing ones
+  were described as exercising the on-demand path — but on-demand reads *the
+  same file*, so the button could only ever fail for exactly the calls that
+  showed it. Every call a forest can reach now has an answer (the three
+  records that fail to parse do not, since they never reach one), and the
+  demo's `max_calls` is what leaves calls for the button instead: the sweep
+  stops at 5 and the rest are fetched on demand, successfully.
+
+  **A call the sweep skipped is a call nobody has asked for yet, not one
+  nobody transcribed.** Staging the second by withholding the first made the
+  two indistinguishable from the reader's chair.
 
 ### Changed
 - **The transcript moved into the call's details, and the Speech tab is gone.**

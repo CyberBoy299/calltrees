@@ -15,6 +15,7 @@ the real thing answers in.
 | scoring | `scores.json` | the scoring service's answer | see below |
 | identity | `identities.json` | the directory's answer | see below |
 | speech | `transcripts.json` | the speech service's answer | see below |
+| speech | `transcripts-two-field.json` | the same answer, one field per side | see below |
 
 All three answer files are wired the same way, and it is worth understanding
 once: `config/<feature>.json` points `url` at the file with an **absolute**
@@ -119,8 +120,8 @@ Five cases are planted, and the fifth is the one to read the file for:
 
 ## The transcripts
 
-`transcripts.json` is what was said on a handful of the sample calls, in the
-shape `config/transcripts.json` declares:
+`transcripts.json` is what was said on every sample call a forest can reach, in
+the shape `config/transcripts.json` declares:
 
 ```json
 { "results": [ { "call_id": "d0-c4", "segments": [
@@ -134,9 +135,56 @@ the call's caller and receiver: a mapping the engine did not make is a guess.
 
 Four cases: segmented turns (the normal one), whole text with no segments at
 all (a service that cannot diarise is not a broken one — it becomes a single
-segment), an RTL transcript in a page that may be in English, and — most of
-them — **absent entirely**. A call nobody transcribed has no entry, because
-"nothing was said" and "nobody listened" are different and only the second is
-true. Those are what the on-demand path is for: open one in the Speech tab and
-the app fetches just that call from
-`GET /api/builds/{id}/transcript/{call_id}`.
+segment), an RTL transcript in a page that may be in English, and **fetched on
+demand**.
+
+That last one is what `max_calls` is for, and it is worth being exact about,
+because the obvious way to stage it is wrong. A build sweeps only its first
+`max_calls` calls — `5` in the demo config, against `200` in the example — so
+most calls open with a **Fetch transcript** button, and pressing it asks this
+same service for that one id via `GET /api/builds/{id}/transcript/{call_id}`.
+It answers, because every reachable call is in here.
+
+Staging it the other way — leaving calls *out* of this file so the sweep misses
+them — looks equivalent and is not: the on-demand fetch reads the same file, so
+the button could never succeed for exactly the calls that offer it. **A call
+the sweep skipped is a call nobody has asked for yet, not one nobody
+transcribed.** To see the genuinely-absent case, delete an entry: the service
+then answers with nothing for that call, which is a different thing and says
+so.
+
+The only calls with no entry are `d8-dec-bad-timestamp`,
+`d8-dec-end-before-start` and `d8-dec-missing-field` — the three records that
+fail to parse, so they never reach a forest and no reader can open them.
+
+### The same speech, the other way round
+
+`transcripts-two-field.json` is the same conversations in the shape a lot of
+telephony vendors answer in: **one field per side of the call**, each holding
+that side's turns with a marker where the other side takes over.
+
+```json
+{ "results": [ { "call_id": "d0-c4",
+  "a_text": "are you at the depot #stop# then take the rank",
+  "b_text": "the gate is shut #stop# on my way" } ] }
+```
+
+Read alternately, A first — `a[0]`, `b[0]`, `a[1]`, `b[1]` … To run against it,
+point `config/transcripts.json` at this file and add to its `response`:
+
+```json
+"a_text_key": "a_text", "b_text_key": "b_text", "turn_separator": "#stop#"
+```
+
+The separator is configuration, never assumed: a marker guessed wrong glues two
+people into one turn and says nothing about it. **An empty piece is a turn that
+side sat out, and it holds its place** — both fields are split first and paired
+by index, because dropping empties as you walk gives a transcript that reads
+perfectly with every later line in the wrong mouth.
+
+Two things this shape cannot carry, and does not pretend to. There are **no
+times** — an offset invented by dividing the call up evenly would look exactly
+like one the engine measured. And speakers here are **channels**: `d5-ov1`,
+where the handset is passed to a third person mid-call, comes back with that
+voice on side B, which is what a two-channel recording of that call would
+actually hold.

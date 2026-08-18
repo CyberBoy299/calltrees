@@ -1,0 +1,561 @@
+{
+  "_comment": [
+    "The same speech as transcripts.json, in the OTHER shape a speech",
+    "service commonly answers in: one field per side of the call, each",
+    "holding that side's turns with a marker where the other side takes",
+    "over. Generated from transcripts.json, so the words are identical",
+    "and only the encoding differs -- which is the point of having it.",
+    "",
+    "  { \"results\": [ { \"call_id\": \"d0-c4\",",
+    "      \"a_text\": \"first thing A said #stop# second thing A said\",",
+    "      \"b_text\": \"what B said in between #stop# and after\" } ] }",
+    "",
+    "Read alternately, A first: a[0], b[0], a[1], b[1] ... An empty piece",
+    "is a turn that side sat out, and it holds its place rather than",
+    "being dropped -- drop it and every later line lands in the wrong",
+    "mouth.",
+    "",
+    "To run against this instead, point config/transcripts.json at this",
+    "file and add to its \"response\":",
+    "",
+    "  \"a_text_key\": \"a_text\", \"b_text_key\": \"b_text\",",
+    "  \"turn_separator\": \"#stop#\"",
+    "",
+    "THERE ARE NO TIMES IN THIS SHAPE. transcripts.json keeps them; this",
+    "one cannot carry them, and nothing invents them.",
+    "",
+    "SPEAKERS ARE CHANNELS HERE, not people. Where transcripts.json has a",
+    "third voice -- d5-ov1, the handset passed to somebody else mid-call",
+    "-- that voice shares side B, because a two-channel recording of that",
+    "call is what it would actually have been on."
+  ],
+  "results": [
+    {
+      "call_id": "d0-c7",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Farah? It's Hana. Are you covering the desk or is Alice on it? #stop# Fine. Tell whoever's listening that the barrier at Depot 4 is dragging again. #stop# Half way and then it stops. George nearly took the roof off the NT-330 on it.",
+      "b_text": "Alice has it until two. I'm only in early for the airport runs. #stop# Dragging how? It lifted for me at six. #stop# I'll pass it on. Don't let anyone force it, the arm bends and then nobody gets out."
+    },
+    {
+      "call_id": "d0-c6",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Dmitri, it's George. The gate arm at four is bent. #stop# Bent. It goes up about a foot and sits there humming. #stop# Do it before the afternoon shift or you'll have six cars stacked up on the ramp.",
+      "b_text": "Bent, or slow? #stop# That's the third time this week. I'll come down and release it by hand. #stop# Understood. Give me twenty minutes."
+    },
+    {
+      "call_id": "d0-c5",
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.89,
+      "a_text": "כרמלה? זו פרח מהמוקד. #stop# השער במחסן ארבע תקוע שוב. אל תיכנסי משם, תעקפי מרחוב הנמל. #stop# דמיטרי יורד לשחרר את זה ידנית. תגידי לבן לא לנסות לצאת לאחור אל הכביש הראשי.",
+      "b_text": "כן, אני בדרך למרכז. מה קרה? #stop# הבנתי. ובן? הוא כבר שם עם נוסע במונה. #stop# אני מעדכנת אותו עכשיו."
+    },
+    {
+      "call_id": "d0-c3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Ben, it's Dmitri. Are you still at the gate? #stop# I'm walking down now with the release key. Kill the engine, it'll be five minutes. #stop# Then stop the meter and tell her the company is covering the wait. Do not reverse out onto the main road. #stop# Good. Elena will call you about the fare, don't argue with her about it.",
+      "b_text": "Still at the gate. Nothing has moved. #stop# I've got a fare on the meter. She can see the numbers going round. #stop# I wasn't going to. There's a bus lane right behind me. #stop# I never argue with Elena."
+    },
+    {
+      "call_id": "d0-c4",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Ben? Elena, accounts. Dmitri says you're stopped at the gate. #stop# Then void the wait and re-open the fare from the moment you move. I'll note it against the depot, not against you. #stop# She isn't. Tell her that in those words, not 'we'll sort it out later'. #stop# Reassigned to Carla. You won't make it and I'm not having two late fares in one afternoon.",
+      "b_text": "Fifteen minutes now. The meter was running for the first eight. #stop# She's asked twice whether she's paying for this. #stop# Right. And the airport run at one?"
+    },
+    {
+      "call_id": "d0-c8",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85,
+      "a_text": "Hello? Is there a car coming or not? #stop# Harbour Street. I booked it twenty minutes ago. #stop# Six. Not another twenty.",
+      "b_text": "You're through to Northline dispatch. Which pickup is this? #stop# The driver is held at our depot gate. I can send another car and it will be with you in six minutes. #stop# Six. I'm putting it out now."
+    },
+    {
+      "call_id": "d0-c2",
+      "language": "en",
+      "engine": "mock-stt-basic",
+      "confidence": 0.72,
+      "a_text": "Carla calling in about the Harbour Street fare. She says she is empty on the rank at the station and can be there in six minutes if Ben is still stuck at the gate. Alice confirms and asks her to take the one o'clock airport run as well.",
+      "b_text": ""
+    },
+    {
+      "call_id": "d0-c1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94,
+      "a_text": "Northline, this is Alice. #stop# I know. Dmitri's on his way down with the key. #stop# She's not your fare any more, I've given Harbour Street to Carla. Six minutes. #stop# You sit there, and when the gate goes up you come straight back to the rank. Elena has voided the wait, so don't take it up with her again. #stop# He can hear you from here.",
+      "b_text": "It's Ben. The barrier still hasn't lifted. #stop# He's been on his way for ten minutes. My fare has got out of the car. #stop# So I sit here. #stop# Understood. Tell Dmitri to hurry."
+    },
+    {
+      "call_id": "d0-dec-offanchor",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "a_text": "Morning. Nobody's answering the depot line. #stop# The gate code. It's changed and my card doesn't open the barrier.",
+      "b_text": "It's seven, there's only me. What do you need? #stop# Nothing has changed. The barrier is faulty. I'll log it."
+    },
+    {
+      "call_id": "d1-h0",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Alice, is the afternoon board up yet? #stop# So do I start at two or at three?",
+      "b_text": "Not yet. The office system went down at eleven. #stop# Two. Same as last week. I'll call everyone rather than wait for the board."
+    },
+    {
+      "call_id": "d1-h1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "It's Carla. Am I on the airport rota? #stop# Then somebody needs to tell Hana, she thinks she has it.",
+      "b_text": "You are, from two. #stop# I'll tell her. Don't the two of you sort it out between yourselves this time."
+    },
+    {
+      "call_id": "d1-h2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94,
+      "a_text": "Alice, Dmitri. The board is down, I know. #stop# I'm calling about the gate, not the board. It's fixed. Properly this time, new arm.",
+      "b_text": "Everyone knows. You're the fourth call in four minutes. #stop# That is the first good news today."
+    },
+    {
+      "call_id": "d1-h4",
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "אליס, זו פרח. אני מתחילה בשמונה או בתשע? #stop# בסדר. ותגידי לג׳ורג׳ שהוא משאיר לי את הרכב מלא הפעם.",
+      "b_text": "בשמונה. הלוח עדיין לא עלה, אז אני מודיעה לכולם בטלפון. #stop# אני אגיד לו. הוא לא יקשיב, אבל אני אגיד."
+    },
+    {
+      "call_id": "d1-h7",
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.84,
+      "a_text": "שלום, זו פרח מהמוקד. #stop# אני מעדכנת אותו עכשיו.",
+      "b_text": "כן, אני בדרך לתחנה. תגידי לו שאני מאחר בעשר דקות."
+    },
+    {
+      "call_id": "d1-h8",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85,
+      "a_text": "Is that dispatch? Nobody has called me back. #stop# I was told the depot.",
+      "b_text": "You're on the list. Two o'clock, station rank. #stop# The rank. The depot gate has been out all week and I'm not sending anyone through it."
+    },
+    {
+      "call_id": "d1-h1c1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Ben, it's Elena. Your fuel card was declined again. #stop# Tuesday was the pump. Today it's the card. Use the depot pump until I've reissued it.",
+      "b_text": "Same as Tuesday."
+    },
+    {
+      "call_id": "d1-h1c4",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Ben? Hana. Did Alice give you the airport run? #stop# Of course she did.",
+      "b_text": "She gave it to Carla. #stop# Take it up with Alice, not with me. I only drive where I'm sent."
+    },
+    {
+      "call_id": "d2-hop6",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Farah, George. Somebody left a bag on my back seat. #stop# A laptop bag. Airport run, this morning, the one that paid cash.",
+      "b_text": "What sort of bag? #stop# Then it goes to the office, not the lost property box. I'll pass it up."
+    },
+    {
+      "call_id": "d2-hop5",
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "אלנה, יש תיק מחשב שנשאר במונית של ג׳ורג׳. #stop# כן. שילמו במזומן, אז אין לנו שם.",
+      "b_text": "מהנסיעה לשדה התעופה? #stop# אני מעבירה לדמיטרי. אל תשאירו אותו במשרד בלילה."
+    },
+    {
+      "call_id": "d2-hop4",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Dmitri, Elena. Lost laptop bag, George's car. #stop# Cash fare. No name, no number.",
+      "b_text": "Cash fare? #stop# Then it sits in the safe and we wait to be called. I'll tell Carla in case they ring the rank."
+    },
+    {
+      "call_id": "d2-hop3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Carla, it's Dmitri. If anyone rings about a laptop bag, it's in the office safe. #stop# That's the one. Don't describe it to them, make them describe it to you.",
+      "b_text": "Airport run this morning? #stop# I know how it works."
+    },
+    {
+      "call_id": "d2-hop2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Ben, has anyone asked you about a bag today? #stop# Good. It's in the safe. She'll have to describe it before anyone hands it over. #stop# Then tell Alice that, it saves the whole performance.",
+      "b_text": "A woman at the station asked. I sent her to the office. #stop# She described it to me. Grey, with a red strap."
+    },
+    {
+      "call_id": "d2-hop1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94,
+      "a_text": "Alice, the bag from this morning -- grey, red strap. #stop# Word for word, to me, before anyone told her. #stop# Six people to move one bag across a car park.",
+      "b_text": "And the woman at the station said the same? #stop# Then she can have it. I'll call the office and put her name against it. #stop# That is the job, Ben."
+    },
+    {
+      "call_id": "d4-e0",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94,
+      "a_text": "Ben, it's Alice. Come back to the depot when you drop. #stop# Nothing wrong. Everyone in, fifteen minutes, and I'm not saying it eight more times.",
+      "b_text": "Something wrong?"
+    },
+    {
+      "call_id": "d4-e1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Carla, depot, fifteen minutes. #stop# Finish it and then come. You're the only one with a good excuse today.",
+      "b_text": "I've got a fare to the airport."
+    },
+    {
+      "call_id": "d4-e3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94,
+      "a_text": "Elena, are you still in the office? #stop# Stay there. I'm bringing all of them in and someone has to hold the phones.",
+      "b_text": "Where else would I be."
+    },
+    {
+      "call_id": "d5-ov1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Alice, I want this on the record. That was the third time this week. #stop# Then why is the arm still bent? George reported it, Hana reported it, I sat under it for twenty minutes. #stop# Twice? So the first order went nowhere. #stop#  #stop# Tonight, or tonight the way the key was going to take five minutes? #stop# That is what I have been asking for since Monday. #stop# Elena voided the last one. #stop# Fine. From the rank. #stop# I'll believe it when it lifts.",
+      "b_text": "It's on the record. It has been on the record since Monday. #stop# Because the part comes from the manufacturer and the manufacturer has a two-week lead time. Dmitri has ordered it twice. #stop# The first order went to the wrong depot. Hold on, he's here, I'll put him on. #stop# Ben, it's Dmitri. The part is at Depot 2. I'm collecting it tonight. #stop# Tonight. And until it's on, nobody goes through that gate -- everyone starts and ends at the station rank. #stop# And now it is the instruction. Ben, take the rest of the shift from the rank and put the wait through as depot time. #stop# Elena voided the fare. The wait is yours and you are being paid for it. There is a difference and you know there is. #stop# I'll call you when the arm is on. Probably before your morning run."
+    },
+    {
+      "call_id": "d5-ov2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Ben, are you on with Alice? Your line's engaged. #stop# Then tell them the rank is full. Eleven cars and nowhere to put the twelfth. #stop# I'm not holding on, I'm blocking a bus stop. Just say it to them.",
+      "b_text": "Still on with her. And Dmitri now. #stop# That will go down well. Hold on."
+    },
+    {
+      "call_id": "d7-m1c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Ben, Hana. Are you at the station or the depot? #stop# Since when?",
+      "b_text": "The rank. Nobody's allowed through the gate. #stop# Since Friday. Read your messages once a week and you'd know."
+    },
+    {
+      "call_id": "d7-m2c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86,
+      "a_text": "Is this the taxi office? I was cut off. #stop# I've been trying since this morning about a bag.",
+      "b_text": "This is a driver's phone. I can put it through. #stop# Grey, red strap? It's in the office safe. Ask for Alice and describe it to her, not to me."
+    },
+    {
+      "call_id": "d9-rep-c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Ben, the car won't start. #stop# NT-207. It turns over and dies.",
+      "b_text": "Which one?"
+    },
+    {
+      "call_id": "d9-rep-b",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "It's me again. It caught, then died again. #stop# I've got a school run in twenty minutes.",
+      "b_text": "Leave it. You'll flatten the battery and then it's a tow."
+    },
+    {
+      "call_id": "d9-rep-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Third time. It's dead. #stop# And what do you drive?",
+      "b_text": "Right. Take mine, it's on the rank with the keys over the visor. #stop# Nothing, apparently. I'll call Alice."
+    },
+    {
+      "call_id": "d9-root",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Alice, NT-207 is dead on the depot forecourt. #stop# Turns over, catches, dies. Carla tried it three times in six minutes. #stop# I told her. She's taken my car and I'm standing here.",
+      "b_text": "Dead how? #stop# Then she's flattened it. Tell her to stop. #stop# Of course she has. Get the spare keys from Elena and I'll book the recovery for the 207."
+    },
+    {
+      "call_id": "not-in-this-forest",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "a_text": "Belongs to somebody else's query.",
+      "b_text": ""
+    },
+    {
+      "call_id": "d0-dec-short",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.61,
+      "a_text": "Ben? You're breaking up --",
+      "b_text": "Say again, I'm right under the gate."
+    },
+    {
+      "call_id": "d0-dec-gap",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.7,
+      "a_text": "An early call, two hours before any of the rest: a school-contract passenger who has dialled a driver's mobile trying to reach the office. He is told the office answers after eleven, says he has already tried twice, and is given Elena's direct number instead. Nothing to do with the gate.",
+      "b_text": ""
+    },
+    {
+      "call_id": "d0-dec-wrongdir",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "a_text": "It's the taxi office. You rang about a fare to Harbour Street. #stop# I know. There's a car stuck behind the depot gate and I'm short. #stop# Six minutes. Carla's empty at the station and she's coming to you. #stop# You won't need to. She's already moving.",
+      "b_text": "An hour ago, yes. #stop# So am I still waiting or am I not? #stop# Six minutes, and then I walk."
+    },
+    {
+      "call_id": "d1-h3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Alice, it's Elena. How many have called you now? #stop# Put the two o'clock list on paper and I'll read it out to the rest. #stop# Then tell me who you've promised what, and I'll write it as you speak.",
+      "b_text": "Six. In eight minutes. #stop# There is no list. That is what the board was for."
+    },
+    {
+      "call_id": "d1-h5",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Alice, George. Am I two or three? #stop# Hana said three. #stop# The rank. Right.",
+      "b_text": "Two. #stop# Hana is guessing, the same as you are. Two, and be at the rank, not the depot."
+    },
+    {
+      "call_id": "d1-h6",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Alice, I've had George on saying I'm wrong about the airport. #stop# Then why was I told on Friday -- #stop# Fine. What have I got?",
+      "b_text": "You are wrong about the airport. Carla has it. #stop# Because on Friday it was yours and today it is not. The board went down, not my memory. #stop# Station rank from two, same as George. The pair of you can share the argument there."
+    },
+    {
+      "call_id": "d1-h1c0",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Ben, has Alice called you back yet? #stop# Nor me. I've told her the gate is fixed and she's still sending everyone to the rank. #stop# I'll ring her again on the hour.",
+      "b_text": "Not yet. #stop# Then she hasn't heard you. She's had the phone to her ear all morning."
+    },
+    {
+      "call_id": "d1-h1c2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.89,
+      "a_text": "Ben, it's Farah. Is the office answering you? #stop# I've tried four times. I'd rather hear it from you -- is it two o'clock or is it not? #stop# That'll do. I'm not ringing her a fifth time.",
+      "b_text": "Eventually. You have to keep trying. #stop# It's two. She said two to me and two to Dmitri."
+    },
+    {
+      "call_id": "d1-h1c3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Ben. Did she put you on the rank as well? #stop# Then there'll be five of us on it and three fares all afternoon. #stop# That's what I said to her. Word for word.",
+      "b_text": "The rank, from two. #stop# Take it up with the board. When somebody puts the board back."
+    },
+    {
+      "call_id": "d3-cycA-c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Carla, tell Ben the insurance forms have to be in by Friday. #stop# I've got the phone glued to my ear. Pass it on, that's all I'm asking.",
+      "b_text": "Tell him yourself, he's on the rank. #stop# Fine. Friday, insurance forms."
+    },
+    {
+      "call_id": "d3-cycA-b",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Ben. Insurance forms, Friday. From Alice. #stop# Then tell her that, because she's asking me and I don't keep your paperwork.",
+      "b_text": "Mine went in on Monday. #stop# I'll call her."
+    },
+    {
+      "call_id": "d3-cycA-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Alice, Carla says you want my insurance forms by Friday. #stop# You've had them since Monday. They're in the tray on your own desk. #stop# That's the second time this month.",
+      "b_text": "I do. #stop# So they are. I asked Carla to chase you, and she's chased me back round to it."
+    },
+    {
+      "call_id": "d3-cycB-c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Farah, who's holding the spare key for the depot shutter? #stop# Ask her for me, would you. I'm on a fare.",
+      "b_text": "Elena had it last. #stop# I'll ask."
+    },
+    {
+      "call_id": "d3-cycB-b",
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "a_text": "אלנה, המפתח של התריס אצלך? #stop# דמיטרי חושב שהוא אצלך.",
+      "b_text": "החזרתי אותו לפני שבועיים. #stop# דמיטרי חתם עליו בעצמו. אני אתקשר אליו ואזכיר לו."
+    },
+    {
+      "call_id": "d3-cycB-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Dmitri, the shutter key. You signed it out on the ninth. #stop# Your name, your handwriting. Farah has just rung me looking for it on your behalf.",
+      "b_text": "Did I. #stop# Then it's in my glovebox and I've sent her round in a circle. I'll bring it back tonight."
+    },
+    {
+      "call_id": "d4-e2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93,
+      "a_text": "Dmitri, depot, fifteen minutes. #stop# All of you. Don't ask me why on the phone, I've six more to call.",
+      "b_text": "All of us?"
+    },
+    {
+      "call_id": "d4-e4",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Farah. Depot, fifteen minutes. #stop# Drop them and come. Everyone else is already turning round.",
+      "b_text": "I'm mid-fare."
+    },
+    {
+      "call_id": "d4-e5",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "George, depot, fifteen minutes. #stop# It is not about the gate. Fifteen minutes.",
+      "b_text": "Is this about the gate?"
+    },
+    {
+      "call_id": "d4-e6",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Hana. Depot, fifteen minutes, everyone. #stop# Of course she did. Come anyway.",
+      "b_text": "Carla told me. She rang before you did."
+    },
+    {
+      "call_id": "d4-e7",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.87,
+      "a_text": "It's the office. Are you working this afternoon? #stop# Then be at the depot in fifteen minutes. On, not off.",
+      "b_text": "On and off."
+    },
+    {
+      "call_id": "d4-e8",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86,
+      "a_text": "Depot. Fifteen minutes. That's the ninth time I've said it. #stop# Alice. From the office. Fifteen minutes.",
+      "b_text": "Who is this?"
+    },
+    {
+      "call_id": "d4-e1c1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Hana, are you going in for this? #stop# Nobody has said what it's about. That's the part I don't like.",
+      "b_text": "She called me twice. So yes. #stop# Fifteen minutes and we'll know."
+    },
+    {
+      "call_id": "d4-e1c2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.87,
+      "a_text": "Did the office get you as well? #stop# Then it's everyone, not a few of us. I'd rather it were a few of us.",
+      "b_text": "Just now."
+    },
+    {
+      "call_id": "d4-e2c1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "a_text": "It's Carla from the rank. You've had Alice on, haven't you? #stop# She hasn't said it to any of us. Come to the depot and we'll find out together.",
+      "b_text": "Somebody has. She wouldn't say what for."
+    },
+    {
+      "call_id": "d6-b2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Ben, your line was engaged twice. #stop# The airport board has three arrivals inside twenty minutes. Somebody has to tell Alice.",
+      "b_text": "It's been engaged all afternoon. #stop# I'll tell her. Stay on the rank."
+    },
+    {
+      "call_id": "d6-b1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Alice, three arrivals inside twenty minutes at the airport. #stop# Carla, off the board, just now.",
+      "b_text": "Says who? #stop# Then take two cars off the rank and go. I'll hold the phones."
+    },
+    {
+      "call_id": "d7-m3c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.89,
+      "a_text": "Is that the taxi office? I've been passed around all morning. #stop# A laptop bag. Grey, with a red strap. I left it in a car last Wednesday. #stop# I've just described it to you. #stop# What are your hours?",
+      "b_text": "This is Elena, I'm in the office. Go on. #stop# We have it. I'm not going to hand it over on a phone call, though. #stop# You have, and that is why I believe you. Come to the office and ask for Alice. #stop# Until six. Bring something with your name on it."
+    },
+    {
+      "call_id": "d7-m3",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "Alice, the woman about the laptop bag has finally got through. #stop# Grey, red strap, last Wednesday -- before I had said a word.",
+      "b_text": "Did she describe it? #stop# Then it's hers. I'll put her name against it when she comes in."
+    },
+    {
+      "call_id": "d7-m2",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Alice, somebody rang my phone about that bag. #stop# That's what she said. I sent her to the office.",
+      "b_text": "Grey, red strap? #stop# She got there. Elena has already had her. You're the third to tell me today."
+    },
+    {
+      "call_id": "d7-m1",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Alice, about the bag -- #stop# Right. Hana asked me and I said I'd check.",
+      "b_text": "Grey. Red strap. Office safe. #stop# Tell Hana it's dealt with. Tell her before she rings me as well."
+    },
+    {
+      "call_id": "d8-dec-national",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85,
+      "a_text": "Is that the taxi? I'm calling the number in the paper. #stop# It's the number I dialled. Oh five five five, and then the rest of it.",
+      "b_text": "You've got a driver's mobile, not the office. #stop# That's an old listing. The office is a different number now -- I'll text it to you."
+    }
+  ]
+}

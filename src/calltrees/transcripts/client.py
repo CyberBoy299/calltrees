@@ -221,16 +221,78 @@ class TranscriptFetcher:
                     out.append(TranscriptSegment(text=_text(item)))
             return tuple(out)
 
+        if shape.two_channel:
+            turns = self._two_channel(row, shape)
+            if turns:
+                return turns
+
         # No segments: a service that returns whole text gives one segment
         # holding it, which reads the same and needs no special case anywhere.
         whole = _text(row.get(shape.text_key))
         return (TranscriptSegment(text=whole),) if whole else ()
+
+    def _two_channel(
+        self, row: dict[str, Any], shape: ResponseShape
+    ) -> tuple[TranscriptSegment, ...]:
+        """One field per side of the call, turns marked by a separator.
+
+        A service that does not diarise into timed segments often still knows
+        which channel each voice was on, and answers with one field per side.
+        Each field holds that side's speech with a marker where the other side
+        takes over: the marker in A hands to B, the next one in B hands back to
+        A, so the conversation is the two fields read alternately.
+
+            a_text: "are you at the depot #stop# then take the rank"
+            b_text: "the gate is shut #stop# on my way"
+            ->  A are you at the depot / B the gate is shut
+                A then take the rank   / B on my way
+
+        **Split both sides first, then pair by index.** Walking the two strings
+        and counting markers as we go would be the obvious way and is wrong: a
+        side that says nothing on its turn leaves an empty piece, and dropping
+        that piece as we went would shift every later turn onto the other
+        speaker -- a transcript that reads perfectly and attributes every line
+        to the wrong person. Pairing by index keeps the alignment and lets the
+        empties simply not be drawn.
+
+        Uneven fields are normal and need no rule of their own: whoever has
+        more pieces keeps speaking after the other has run out, which is what
+        the last word in a call looks like.
+
+        There are no times in this shape, so segments carry none. An offset
+        invented by dividing the call up evenly would look exactly like one the
+        engine measured, and that is not a thing to guess at.
+        """
+        a_turns = _split_turns(row.get(shape.a_text_key), shape.turn_separator)
+        b_turns = _split_turns(row.get(shape.b_text_key), shape.turn_separator)
+
+        out: list[TranscriptSegment] = []
+        for index in range(max(len(a_turns), len(b_turns))):
+            for turns, speaker in ((a_turns, shape.a_speaker),
+                                   (b_turns, shape.b_speaker)):
+                said = turns[index] if index < len(turns) else ""
+                if said:
+                    out.append(TranscriptSegment(speaker=speaker, text=said))
+        return tuple(out)
 
 
 def _text(value: Any) -> str:
     if value is None or isinstance(value, dict | list):
         return ""
     return str(value).strip()
+
+
+def _split_turns(value: Any, separator: str) -> list[str]:
+    """One side's field, cut into its turns.
+
+    Empty pieces are KEPT, as "": a turn where that side said nothing still
+    holds its place, and the caller pairs the two sides by index. They are
+    dropped at the point of drawing, not here.
+    """
+    whole = _text(value)
+    if not whole:
+        return []
+    return [piece.strip() for piece in whole.split(separator)]
 
 
 def _number(value: Any) -> float | None:
