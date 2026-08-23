@@ -628,6 +628,46 @@
     stroke-dasharray:5 3; opacity:.85; }
   .viz-root .graph .gedge.errored .ehead { fill:var(--scerr); }
 
+  /* -- a run of calls, one tab each --------------------------------------
+   *
+   * The graph merges consecutive calls between the same two numbers into one
+   * arrow; this is where that merge comes apart again. Each tab carries the
+   * position in the run, when it started and what it scored, so the whole run
+   * is legible without opening any of them -- and the score chip is the same
+   * ramp colour the rest of the page paints with, because a second scale for
+   * the same number is a second scale to learn.
+   *
+   * They wrap rather than scroll sideways: a run of eleven calls is a run of
+   * eleven calls, and a strip that hides half of them behind an invisible
+   * overflow would be worse than the merge it exists to undo. */
+  .viz-root .ctabs { display:flex; flex-wrap:wrap; gap:4px; }
+  .viz-root .ctab { font:inherit; font-size:11px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px; padding:3px 8px 3px 4px;
+    border:1px solid var(--border); border-radius:8px;
+    background:var(--plane); color:var(--text-secondary);
+    font-variant-numeric:tabular-nums; }
+  .viz-root .ctab:hover { color:var(--text-primary); background:var(--hit); }
+  .viz-root .ctab.on { border-color:var(--L2); color:var(--text-primary);
+    background:var(--surface-1); box-shadow:inset 0 0 0 1px var(--L2); }
+  .viz-root .ctab .cti { min-width:16px; height:16px; border-radius:5px;
+    display:inline-flex; align-items:center; justify-content:center;
+    background:var(--hit); color:var(--text-secondary); font-size:10px;
+    font-weight:700; }
+  .viz-root .ctab.on .cti { background:var(--L2); color:#fff; }
+  .viz-root .ctab .ctt { opacity:.85; }
+  /* The score, in its own colour -- the chip is the data, the label never is.
+   * Its ink comes from the ramp too (--scf), because the middle of the ramp is
+   * far too light to carry white text. */
+  .viz-root .ctab .ctv { min-width:20px; text-align:center; border-radius:5px;
+    padding:1px 4px; font-size:10px; font-weight:700;
+    background:var(--sc); color:var(--scf); }
+  /* The two answerless states are drawn as outlines rather than fills: their
+   * colour is configuration (scoring.json) and no text colour can be promised
+   * to sit on a value a deployment picked. */
+  .viz-root .ctab.unscored .ctv, .viz-root .ctab.errored .ctv {
+    background:transparent; color:var(--stc); border:1px solid var(--stc);
+    font-weight:600; }
+
   /* -- what was said, in the call's own details -------------------------
    *
    * A transcript is a conversation, so it is drawn as one: turns in bubbles,
@@ -860,6 +900,7 @@
       "chip.window": "window",
       "chip.maxLayers": "max layers",
       "chip.minCall": "min call",
+      "chip.maxCall": "max call",
       "chip.minLayers": "min layers",
       "chip.minWidth": "min width",
       "chip.direction": "direction",
@@ -1066,6 +1107,7 @@
       "tip.placed": "calls placed",
       "tip.received": "calls received",
       "tip.inARow": "calls in a row",
+      "tip.topScore": "highest score in the run",
       "tip.first": "first",
       "tip.last": "last",
       "tip.totalTalk": "total talk",
@@ -1162,8 +1204,17 @@
       "tree.focused": "Showing one tree on its own.",
       "tree.showAll": "Show every tree",
 
+      "run.title": "These two spoke {count} times in a row",
+      "run.note": "One tab per call: each has its own score and its own words. " +
+        "The arrow in the graph is painted by the highest of them.",
+      "run.noteNoScores": "One tab per call. The graph draws the run as a " +
+        "single arrow; each call still has its own words.",
+      "run.tab.t": "call {index} of {count}, started {time} — #{id}",
+      "run.of": "— call {index} of {count}",
+
       "speech.load": "Fetch transcript",
       "speech.loading": "Fetching…",
+      "speech.at.t": "seconds after this call started",
       "speech.failed": "Could not fetch it: {reason}",
       "speech.offline": "This page carries the transcripts it was built with. " +
         "Fetching one now needs the live app.",
@@ -1215,6 +1266,7 @@
       "chip.window": "חלון",
       "chip.maxLayers": "מקסימום שכבות",
       "chip.minCall": "שיחה מזערית",
+      "chip.maxCall": "שיחה מרבית",
       "chip.minLayers": "מינימום שכבות",
       "chip.minWidth": "מינימום רוחב",
       "chip.direction": "כיוון",
@@ -1417,6 +1469,7 @@
       "tip.placed": "שיחות יוצאות",
       "tip.received": "שיחות נכנסות",
       "tip.inARow": "שיחות ברצף",
+      "tip.topScore": "הציון הגבוה ברצף",
       "tip.first": "ראשונה",
       "tip.last": "אחרונה",
       "tip.totalTalk": "סך זמן שיחה",
@@ -1511,8 +1564,17 @@
       "tree.focused": "מוצג עץ אחד בלבד.",
       "tree.showAll": "הצג את כל העצים",
 
+      "run.title": "השניים האלה שוחחו {count} פעמים ברצף",
+      "run.note": "לשונית לכל שיחה: לכל אחת ציון משלה ומילים משלה. החץ בגרף " +
+        "צבוע לפי הגבוה מביניהם.",
+      "run.noteNoScores": "לשונית לכל שיחה. הגרף מצייר את הרצף כחץ אחד; לכל " +
+        "שיחה עדיין יש מילים משלה.",
+      "run.tab.t": "שיחה {index} מתוך {count}, התחילה ב‑{time} — ‏#{id}",
+      "run.of": "— שיחה {index} מתוך {count}",
+
       "speech.load": "שליפת תמלול",
       "speech.loading": "שולף…",
+      "speech.at.t": "שניות מתחילת השיחה הזו",
       "speech.failed": "לא ניתן לשלוף: {reason}",
       "speech.offline": "הדף הזה נושא את התמלולים שאיתם נבנה. שליפה עכשיו דורשת " +
         "את היישום החי.",
@@ -2031,27 +2093,47 @@
         .join(" ");
     }
 
-    /* A graph edge stands for EVERY call between one ordered pair, so it folds
-     * them the same way a tree folds its calls -- whichever way that is. The
-     * two must agree: an edge painted by its highest call inside a forest
-     * ranked by averages would be telling a different story from the trees
-     * around it. */
-    function foldScores(values) {
-      if (!values.length) return null;
-      var how = (SCORES && SCORES.aggregate) || "mean";
-      var total = 0, i;
-      if (how === "max") return Math.max.apply(null, values);
-      for (i = 0; i < values.length; i++) total += values[i];
-      return how === "sum" ? total : total / values.length;
-    }
-
+    /* -- the run of calls an arrow stands for ------------------------------
+     *
+     * Two numbers often speak several times in a row, and the graph draws that
+     * as ONE arrow with a ×N badge on it. So the arrow has to answer for a set
+     * of calls that were scored separately.
+     *
+     * It answers with the HIGHEST of them, and deliberately not with the
+     * aggregate a tree uses. A tree is a body of evidence and its number
+     * describes the body -- it prints "from 3 of 40" beside itself to say so.
+     * An arrow is not that: it is a drawing decision, three calls collapsed
+     * into one line because three lines between the same two boxes would be
+     * unreadable. Averaging there hides one loud call inside a run of quiet
+     * ones with nothing on screen to say it happened. The highest is the one
+     * that would make a reader look, and nothing is hidden by showing it:
+     * every call in the run has its own tab in the inspector, with its own
+     * score on it (see `runOf` and `callTabsHtml`).
+     */
     function bundleScore(calls) {
-      var found = [];
+      var best = null;
       for (var i = 0; i < calls.length; i++) {
         var value = callScore(calls[i].call_id);
-        if (value !== null) found.push(value);
+        if (value !== null && (best === null || value > best)) best = value;
       }
-      return foldScores(found);
+      return best;
+    }
+
+    /* Every call this one is drawn beside: the same two numbers, the same
+     * direction, the same tree -- which is exactly what a graph edge bundles
+     * and what `repeat_index`/`repeat_count` counts. Sorted by time, so a tab
+     * strip reads as the conversation ran. A call with no run of its own comes
+     * back as a list of one, so callers need no special case. */
+    function runOf(n) {
+      return flat.filter(function (c) {
+        return c.__tree === n.__tree && c.caller === n.caller &&
+               c.receiver === n.receiver;
+      }).sort(function (a, b) {
+        if (a.start !== b.start) return a.start - b.start;
+        // Two calls that began in the same second still need one order, and it
+        // has to be the same one every time the panel is drawn.
+        return a.call_id < b.call_id ? -1 : a.call_id > b.call_id ? 1 : 0;
+      });
     }
 
     /* Paint one row (an indented-view node, or a timeline row) by its call's
@@ -2258,6 +2340,10 @@
         ["chip.window", dur(M.window)],
         ["chip.maxLayers", M.max_layers],
         ["chip.minCall", dur(M.minimal_call_length)],
+        // Only where one was asked for: 0 is "no ceiling", and a chip reading
+        // "longest call 0s" would say the opposite of what it means.
+        ["chip.maxCall", M.maximal_call_length
+          ? dur(M.maximal_call_length) : undefined],
         ["chip.minLayers", M.minimal_tree_layers || undefined],
         ["chip.minWidth", M.minimal_tree_width || undefined],
         ["chip.direction", T(M.direction === "down" ? "dir.oneToMany" : "dir.manyToOne")]
@@ -2412,6 +2498,15 @@
           kv.push([T("tip.inARow"), String(bd.count)]);
           kv.push([T("tip.first"), clock(bd.t0)], [T("tip.last"), clock(bd.t1)]);
           kv.push([T("tip.totalTalk"), dur(bd.talk)]);
+          // Which of the several is painting this line, said in words. The
+          // colour alone cannot say whether it is the average of the run or
+          // its worst call, and those read very differently.
+          if (SCORES) {
+            var top = bundleScore(bd.calls);
+            kv.push([T("tip.topScore"), top === null
+              ? esc(T("score.unscored"))
+              : esc(String(Math.round(top * 10) / 10))]);
+          }
         } else {
           kv.push([T("tip.start"), clock(rep.start)], [T("tip.end"), clock(rep.end)],
                   [T("tip.duration"), dur(rep.duration_sec)]);
@@ -2865,12 +2960,25 @@
      * turns says which label it is, because mapping a diarisation id onto the
      * caller or the receiver would be a guess presented as a fact.
      */
-    function transcriptSection(n) {
+    function transcriptSection(n, run) {
       var found = transcriptOf(n.call_id);
       var failed = speechErrors[n.call_id];
       if (!hasSpeech() && !found && !canFetchSpeech()) return "";
 
-      var head = "<section><h4>" + esc(T("insp.transcript")) + "</h4>";
+      // Which call these words are from, wherever a run of calls was merged
+      // into one arrow. Without it the heading would sit above one
+      // conversation while the picture showed several, and there would be
+      // nothing on screen saying which one you are reading.
+      var place = "";
+      if (run && run.length > 1) {
+        for (var i = 0; i < run.length; i++) {
+          if (run[i].call_id === n.call_id) {
+            place = " " + T("run.of", { index: i + 1, count: run.length });
+            break;
+          }
+        }
+      }
+      var head = "<section><h4>" + esc(T("insp.transcript") + place) + "</h4>";
       if (!found) {
         return head +
           '<div class="more">' +
@@ -2887,6 +2995,10 @@
       var meta = [T("speech.segments", { count: segments.length })];
       if (found.language) meta.push(T("speech.language", { language: found.language }));
       if (found.engine) meta.push(T("speech.engine", { engine: found.engine }));
+      // The call id, whenever this call is one of several drawn as one. Every
+      // other view calls a merged run by the pair of numbers, so the id is the
+      // only thing that says which of them is on screen.
+      if (run && run.length > 1) meta.push("#" + n.call_id);
 
       var sides = Object.create(null), next = 0, previous = null;
       var bubbles = segments.map(function (s) {
@@ -2903,7 +3015,13 @@
               esc(T("speech.speaker", { speaker: who })) + '"><bdi>' +
               esc(who) + "</bdi></div>"
             : "") +
-          '<span class="at">' + esc(offset(s.start)) + "</span>" +
+          // Only where the service gave one. A turn from a shape that carries
+          // no times would otherwise read "0:00", which is a measurement, and
+          // one nobody made -- see engine/transcripts.py.
+          (s.start === null || s.start === undefined
+            ? ""
+            : '<span class="at" title="' + esc(T("speech.at.t")) + '">' +
+              esc(offset(s.start)) + "</span>") +
           '<span class="tx"><bdi>' + esc(s.text) + "</bdi></span></div>";
       }).join("");
 
@@ -2912,15 +3030,74 @@
         '<div class="chat">' + bubbles + "</div></section>";
     }
 
+    /* -- one tab per call in a merged run ---------------------------------
+     *
+     * The graph collapses a run of calls between the same two numbers into one
+     * arrow, and it has to: three lines between the same two boxes are not a
+     * picture anybody can read. But a run is not one long call. Each of its
+     * calls was scored on its own and each has its own transcript, and merging
+     * them on screen would leave a reader with one number and one conversation
+     * standing in for several -- which is the same failure as reporting two
+     * events as one finding, only quieter.
+     *
+     * So the merge is drawn as a merge, and taken apart here: a tab per call,
+     * carrying the time it started and what it scored, and the whole panel
+     * below -- the times, the score, the logics, the words -- is about the one
+     * that is open. The arrow keeps the highest score in the run (see
+     * `bundleScore`), and these tabs are where the rest of them are.
+     */
+    function callTabsHtml(n, run) {
+      if (run.length < 2) return "";
+      var tabs = run.map(function (c, i) {
+        var state = scoreState(c.call_id);
+        var value = callScore(c.call_id);
+        var mark, style = "";
+        if (state === "scored") {
+          var paint = scoreColor(value);
+          style = ' style="--sc:' + paint.bg + ";--scf:" + paint.fg + '"';
+          mark = esc(String(Math.round(value * 10) / 10));
+        } else if (state === "none") {
+          mark = "";
+        } else {
+          // Asked and no opinion, or nobody asked because the request fell
+          // over: two states, two colours, neither of them on the ramp.
+          style = ' style="--stc:' + stateColor(state) + '"';
+          mark = "–";
+        }
+        var why = state === "scored"
+          ? T("score.t.call", { score: Math.round(value * 10) / 10, max: SCALE_MAX })
+          : state === "error" ? T("score.t.callError")
+          : state === "unscored" ? T("score.t.callUnscored") : "";
+        return '<button type="button" role="tab" class="ctab ' + state +
+          (c.call_id === n.call_id ? " on" : "") + '"' + style +
+          ' aria-selected="' + (c.call_id === n.call_id) + '"' +
+          ' data-tab-call="' + esc(c.call_id) + '" title="' +
+          esc(T("run.tab.t", { index: i + 1, count: run.length,
+                               time: clock(c.start), id: c.call_id }) +
+              (why ? " " + why : "")) + '">' +
+          '<span class="cti">' + esc(String(i + 1)) + "</span>" +
+          '<span class="ctt" dir="ltr">' + esc(clock(c.start)) + "</span>" +
+          (mark ? '<span class="ctv">' + mark + "</span>" : "") +
+          "</button>";
+      }).join("");
+      return "<section><h4>" + esc(T("run.title", { count: run.length })) +
+        "</h4>" +
+        '<div class="ctabs" role="tablist">' + tabs + "</div>" +
+        '<div class="more">' + esc(T(SCORES ? "run.note" : "run.noteNoScores")) +
+        "</div></section>";
+    }
+
     function inspectCall(n) {
       var parent = parentOf[n.__vid];
       var gap = parent ? gapOf(parent, n, down) : null;
       var tree = treeByKey[n.__tree];
+      var run = runOf(n);
       var out =
         "<section>" + ticketHtml(n.caller, n.caller_name, false) +
         '<div style="text-align:center;color:var(--muted);font-size:15px;' +
         'margin:3px 0">' + esc(T("arrow")) + "</div>" +
         ticketHtml(n.receiver, n.receiver_name, false) + "</section>" +
+        callTabsHtml(n, run) +
         "<section><h4>" + esc(T("insp.when")) + "</h4>" +
         row(T("tip.start"), '<bdi dir="ltr">' + esc(day(n.start) + " " + clock(n.start)) + "</bdi>") +
         row(T("tip.end"), '<bdi dir="ltr">' + esc(clock(n.end)) + "</bdi>") +
@@ -2928,7 +3105,9 @@
         row(T("tip.layer"), esc(String(n.layer))) +
         (gap === null ? "" : row(T("tip.gapToParent"),
           esc(gap < 0 ? T("tip.overlapValue", { gap: dur(-gap) }) : dur(gap)))) +
-        (n.repeat_count > 1
+        // Only where there are no tabs above already saying it -- the strip is
+        // the louder answer to the same question.
+        (n.repeat_count > 1 && run.length < 2
           ? row(T("tip.thisPair"), esc(T("tip.thisPair.v",
               { index: n.repeat_index, count: n.repeat_count })))
           : "") +
@@ -2943,7 +3122,7 @@
         "</section>" +
         callScoreSection(n) +
         logicsSection(n) +
-        transcriptSection(n) +
+        transcriptSection(n, run) +
         (tree
           ? "<section><h4>" + esc(T("insp.tree")) + "</h4>" +
             '<button type="button" class="tact" data-go-tree="' + esc(tree.__key) +
@@ -5077,6 +5256,21 @@
      * on every selection, and rebinding a handful of listeners each time is
      * work for nothing. */
     $(".insp").addEventListener("click", function (e) {
+      // A tab in a merged run: move the panel onto another call of the same
+      // run without touching the highlight, which is about the pair and is
+      // already right. Not pickPair() -- that toggles, and a tab that closed
+      // the panel when you pressed the one already open would be a trap.
+      var tab = e.target.closest("[data-tab-call]");
+      if (tab) {
+        var picked = byId[tab.dataset.tabCall];
+        if (picked && selection && selection.kind === "pair") {
+          selection = { kind: "pair", key: selection.key, a: selection.a,
+                        b: selection.b, call: picked.call_id };
+          revealInTree(picked.__vid);
+          applyHighlight();
+        }
+        return;
+      }
       var go = e.target.closest("[data-go-call]");
       if (go) {
         var found = byId[go.dataset.goCall];

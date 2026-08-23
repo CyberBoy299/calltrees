@@ -290,6 +290,50 @@ class TestParseRecords(unittest.TestCase):
         self.assertEqual(report.too_short, 1)
         self.assertEqual(report.errors, [])
 
+    def test_long_calls_counted_separately(self):
+        """Their own counter, not `too_short`: opposite settings, opposite fix."""
+        report = parse_records([
+            {"call_id": "l", "caller": "1", "receiver": "2",
+             "start_time": 0, "end_time": 7200},
+        ], maximal_call_length=600)
+        self.assertEqual(report.calls, [])
+        self.assertEqual(report.too_long, 1)
+        self.assertEqual(report.too_short, 0)
+        self.assertEqual(report.read, 1)
+
+    def test_a_call_of_exactly_the_maximum_is_kept(self):
+        """The bound is inclusive at both ends, like minimal_call_length."""
+        report = parse_records([
+            {"call_id": "e", "caller": "1", "receiver": "2",
+             "start_time": 0, "end_time": 600},
+        ], minimal_call_length=600, maximal_call_length=600)
+        self.assertEqual(len(report.calls), 1)
+
+    def test_no_maximum_means_no_ceiling(self):
+        """0 is off. A filter admitting only zero-length calls is not a thing."""
+        report = parse_records([
+            {"call_id": "l", "caller": "1", "receiver": "2",
+             "start_time": 0, "end_time": 36000},
+        ])
+        self.assertEqual(len(report.calls), 1)
+
+    def test_both_bounds_at_once(self):
+        rows = [
+            {"call_id": "short", "caller": "1", "receiver": "2",
+             "start_time": 0, "end_time": 5},
+            {"call_id": "just right", "caller": "1", "receiver": "2",
+             "start_time": 0, "end_time": 120},
+            {"call_id": "long", "caller": "1", "receiver": "2",
+             "start_time": 0, "end_time": 9000},
+        ]
+        report = parse_records(rows, minimal_call_length=30,
+                               maximal_call_length=600)
+        self.assertEqual([call.call_id for call in report.calls], ["just right"])
+        self.assertEqual((report.too_short, report.too_long), (1, 1))
+        # Every row read is accounted for by exactly one of the four counters.
+        self.assertEqual(report.read, 3)
+        self.assertIn("above maximum length", report.summary())
+
 
 class TestFileReading(unittest.TestCase):
     def setUp(self):

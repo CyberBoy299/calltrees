@@ -343,6 +343,23 @@ class TreeParams:
     max_layers counts EXPANSION STEPS: the deepest call sits at layer
     max_layers, so a tree has max_layers + 1 tiers of calls.
 
+    minimal_call_length and maximal_call_length bracket the calls that enter
+    the forest at all: shorter than the first or longer than the second and the
+    record is counted as filtered rather than parsed. Both are in seconds and
+    both are off at 0 -- which for the maximum means "no ceiling", since a call
+    of length zero is not a thing to ask for. They filter at PARSE time, so a
+    call outside the bracket is never linked, never expanded from, and never
+    reachable; that is the point of them, and it is why the counts are reported
+    rather than swallowed.
+
+    maximal_call_length is not max_call_duration, and the two are easy to
+    confuse. max_call_duration is the LONGEST CALL THE DATA MIGHT HOLD, and it
+    only widens the time range that gets fetched (see `search_bounds`) so no
+    linkable call is missed; set it too low and calls go missing. This is a
+    filter the analyst asked for: drop the calls that are too long to be the
+    thing being looked for -- a night-long line left open, a conference bridge
+    -- and it never changes what is fetched.
+
     fan_out_limit caps how many children one node may take. Without it a hub
     number -- a call centre, a hotline, a voicemail platform -- expands into
     thousands of children and the forest explodes. Nodes that hit the cap are
@@ -380,6 +397,7 @@ class TreeParams:
     is_tree_up: bool
     max_layers: int
     minimal_call_length: float = 0.0
+    maximal_call_length: float = 0.0
     fan_out_limit: int | None = None
     max_call_duration: float = DEFAULT_MAX_CALL_DURATION
     phone_numbers_exclude: Sequence[str] = ()
@@ -406,6 +424,19 @@ class TreeParams:
             raise ConfigError("max_layers must not be negative")
         if self.minimal_call_length < 0:
             raise ConfigError("minimal_call_length must not be negative")
+        if self.maximal_call_length < 0:
+            raise ConfigError("maximal_call_length must not be negative")
+        if (
+            self.maximal_call_length
+            and self.maximal_call_length < self.minimal_call_length
+        ):
+            # No call can be both, so every record would be rejected and the
+            # forest would come back empty as though the data held nothing.
+            raise ConfigError(
+                f"maximal_call_length ({self.maximal_call_length}) is below "
+                f"minimal_call_length ({self.minimal_call_length}), so no call "
+                "could pass both"
+            )
         if self.fan_out_limit is not None and self.fan_out_limit < 1:
             raise ConfigError("fan_out_limit must be at least 1 when set")
         if self.minimal_tree_layers < 0:

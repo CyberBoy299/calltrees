@@ -36,7 +36,11 @@ python src/main.py                        # UI + API on :8000, /docs for API doc
 CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
 # Mocks -- one stand-in per outside service, see mocks/README.md
-#   mocks/sample-records.json  a CDR provider (wired as `local-sample`)
+#   mocks/sample-records.json  a CDR provider (wired as `local-sample`). Day 0
+#     is what the UI's default parameters build, and holds the runs of repeated
+#     calls and the one over-long call, so the default search shows them.
+#   tools/transcript_shapes.py regenerates the two derived transcript mocks
+#     from mocks/transcripts.json -- one corpus, three encodings, never hand-synced
 #   mocks/scores.json          the scoring service's answer for those calls.
 #     Reached by pointing scoring.json's `url` at file:///abs/path/to it --
 #     urllib reads a file: URL and ignores the body, so no file mode was
@@ -113,9 +117,10 @@ Two more optional services, split exactly like the scores — `engine/identity.p
 
 - **A card is open on purpose.** Only the keys named in `config/identity.json` get a place of their own (photo, display, subtitle, tags, note); **every other key in the row becomes a labelled field**, in arrival order. Adding a field to what a directory returns must not require a release here — that is the feature.
 - **Pictures are carried, never linked.** The HTML output makes no external requests, so `inline_photos` fetches a remote photo once at build time and writes it in as a `data:` URI, capped by `max_photo_bytes`. Unreachable, oversized or non-image: left off. It is a picture.
-- **Segment times are offsets from the start of the call, in seconds** — never epochs. That is what engines emit and the only form that survives a CDR clock disagreeing with the audio's; `time_scale` converts an engine that answers in milliseconds.
+- **Segment times are offsets from the start of the call, in seconds** — never epochs. That is what engines emit and the only form that survives a CDR clock disagreeing with the audio's; `time_scale` converts an engine that answers in milliseconds. They are **`None` where the service gave none**, and None is not zero: a shape that carries no times would otherwise have every turn claiming 0:00, which is a measurement nobody made. The viewer draws the offset it has and nothing where it has none.
 - **Speaker labels are the engine's.** Never mapped onto the call's two parties: a mapping the engine did not make is a guess, and a guess about who said what is the worst kind to make quietly. The view colours by the label and claims nothing.
-- **Three response shapes, one `Transcript`.** Timed `segments` is the rich one; whole `text` becomes a single segment; and **one field per side of the call** (`response.a_text_key` / `b_text_key`, cut on `response.turn_separator`, default `"#stop#"`) is what a lot of telephony vendors answer with — the two fields are read alternately, A first, back into ordinary segments. The separator is config and never assumed: guessed wrong it glues two people into one turn silently. Both sides are split *first* and paired **by index**, because a side that sat a turn out leaves an empty piece, and dropping it as you walk shifts every later line onto the wrong speaker — a transcript that reads perfectly and is wrong throughout. The shape is off while both keys are `""`, carries no times (a made-up even division would look measured), and loses to `segments` where a service sends both. `mocks/transcripts-two-field.json` is the same corpus in it.
+- **Three response shapes, one `Transcript`.** Timed `segments` is the rich one; whole `text` becomes a single segment; and **one field per side of the call** (`response.a_text_key` / `b_text_key`, cut on `response.turn_separator`, default `"#stop#"`) is what a lot of telephony vendors answer with — the two fields are read alternately, A first, back into ordinary segments. The separator is config and never assumed: guessed wrong it glues two people into one turn silently. Both sides are split *first* and paired **by index**, because a side that sat a turn out leaves an empty piece, and dropping it as you walk shifts every later line onto the wrong speaker — a transcript that reads perfectly and is wrong throughout. The shape is off while both keys are `""`, and loses to `segments` where a service sends both. `mocks/transcripts-two-field.json` is the same corpus in it.
+- **Rows sharing a call id are one call**, concatenated in arrival order — which is the whole of the fourth shape and the reason it needed no fourth code path. A service answering out of a database sends **a row per turn** rather than a row per call (`id, A_speaker_text, B_speaker_text`, the id repeating down the table); a field holding one turn splits into one piece and everything downstream is unchanged. Keying rows straight into a dict by id, as `_parse` used to, would have kept the *last* row of each conversation and dropped the rest silently. `a_time_key` / `b_time_key` name an optional time column per side (seconds after the call started, `time_scale` applied). **Within one row the two times decide who spoke first; across rows the order is the service's own and is never re-sorted** — it is the only party that heard the call. Without those keys the turns carry no times, because a made-up even division would look measured. `mocks/transcripts-rows.json` is the same corpus again, with times.
 - **An empty transcript is not a silent call.** A call the service said nothing about gets no entry at all — "nothing was said" and "nobody listened" are different, and only the second is true.
 - **Transcripts alone may grow after the build.** `GET /builds/{id}/transcript/{call_id}` fetches one on demand (`cap=False`: the cap bounds a *speculative* sweep, and a call somebody opened is the opposite of speculative) and caches it back onto the result. In the app the viewer asks its host by `postMessage` and `ResultView` calls the API; the standalone page has no host, so it says so rather than offering a button that does nothing. The button lives in the call's details, beside where the words will appear.
 
@@ -234,9 +239,19 @@ evidence, so its number describes the body rather than its loudest member.
 notable call then cannot be diluted — and `sum` favours size. The choice is
 real: `mean` ranks a small hot tree below a large warm one and `max` does the
 opposite, which is why `scored_calls`/`total_calls` sits beside the number
-either way. The viewer's `foldScores` (graph-edge bundles) must agree with it,
-or an edge painted by its highest call sits inside a forest ranked by averages
-telling a different story.
+either way.
+
+**A graph edge is not a tree, and does not fold like one.** Consecutive calls
+between the same two numbers are drawn as one arrow with a ×N badge, because
+three lines between the same two boxes are not a picture anybody can read.
+`bundleScore` paints that arrow with the **highest** score in the run, whatever
+`aggregate` says — a tree is a body of evidence and prints "from 3 of 40" to
+say so, while an arrow is a drawing decision, and averaging there hides one
+loud call inside a run of quiet ones with nothing on screen to say it happened.
+Nothing is hidden by showing the highest: `runOf` gives the details panel a tab
+per call in the run, each with its own score and its own transcript, so the
+rest of the run is one click away and the arrow's tooltip names the number it
+was painted by.
 
 **`package_id`** scopes a build to a case, batch or dataset, and reaches only
 the scoring request. It is substituted wherever `scoring.json` writes
@@ -312,7 +327,9 @@ Six views (graph, cards, tree, timeline, table, analysis) plus two panels beside
 
 Fold and focus are **view state, not data**: they survive a payload swap mid-build, which is exactly when losing your place is most annoying. `folded` is per tree key; `focus` is one tree key or null and is honoured by every renderer through `visibleTrees` / `visibleCalls`.
 
-**A transcript lives in its call's details, not in a view of its own.** There was a Speech tab; it was the wrong shape. A transcript is only ever *about* one call, so a tab of them made you pick the call a second time to read what a click had already selected. It is now a section of the inspector, drawn as a conversation — bubbles, one side per speaker, the offset tucked under each turn — because that layout is one everybody can already read.
+**A merged run comes apart in the inspector.** The graph bundles consecutive calls between the same pair into one arrow; `callTabsHtml` draws a tab per call of that run (`runOf` — same tree, same ordered pair, sorted by time, which is exactly what the bundle and `repeat_index` count), each carrying its start time and its own score. Picking one moves the whole panel — the times, the score, the logics, the words — onto that call, so a run is never read as one long call with one score and one transcript standing in for several. Tabs are bound in the `.insp` delegation and deliberately do **not** go through `pickPair`, which toggles: a tab that closed the panel when you pressed the one already open is a trap. The highlight is untouched, because it is about the pair and is already right.
+
+**A transcript lives in its call's details, not in a view of its own.** There was a Speech tab; it was the wrong shape. A transcript is only ever *about* one call, so a tab of them made you pick the call a second time to read what a click had already selected. It is now a section of the inspector, drawn as a conversation — bubbles, one side per speaker, the offset tucked under each turn where the service measured one — because that layout is one everybody can already read. Inside a merged run the heading and the meta line name the call, since every other view calls that run by the pair of numbers.
 
 What the layout borrows is the **shape, never the claim**: the sides are the engine's speaker labels, each run of turns is chipped with the label it belongs to, and nothing maps a diarisation id onto the caller or the receiver. The bubble colours are chrome rather than data (`--chat-*`), so they are picked for recognisability and text contrast and are not run through the palette's series checks — nothing in them encodes a value.
 
@@ -331,6 +348,7 @@ The page talks to its host by `postMessage` and works with no host at all — `c
 - ruff line-length 96 (E501 ignored); rule set `E,F,W,I,N,UP,B,C4,SIM,RET`. mypy strict.
 - Parameter names in the domain are spelled out (`time_difference_between_calls`, `phone_numbers_expansion`, `is_tree_up`) — match the existing spelling everywhere: API, config, UI.
 - `max_layers` counts expansion **steps**, not tiers: `--max-layers 4` yields five tiers.
+- **`maximal_call_length` is not `max_call_duration`.** The first is a filter the analyst asked for — drop calls longer than this, `0` means no ceiling — and it rejects at parse time alongside `minimal_call_length`, counted separately in `ParseReport.too_long`. The second is "the longest call the data might hold" and only widens the range `search_bounds` fetches; setting *it* low loses calls silently. Adding a length bound means touching `TreeParams`, `parse_records`, all three call sites that parse (`source_factory`, `RemoteCallSource`, `InlineStrategy`), the API schema, `BuildResult.as_dict`'s meta, and the viewer's chip row.
 - **Direction is a provider contract, not just a flag.** An up-tree asks for the
   calls a number *received* (`Lookup.TO` → `role_values[0]`, default
   `"receiver"`); a down-tree asks for the ones it *placed*. `_store` files each

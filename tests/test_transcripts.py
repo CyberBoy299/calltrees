@@ -278,10 +278,14 @@ class TestTwoChannelShape(unittest.TestCase):
         self.assertEqual(_said(talk), [("caller", "hello"), ("callee", "hi")])
 
     def test_this_shape_carries_no_times(self):
-        """Dividing the call up evenly would look exactly like a measurement."""
+        """Dividing the call up evenly would look exactly like a measurement.
+
+        None rather than 0.0, all the way to the screen: every turn claiming to
+        have been said at 0:00 is a measurement too, and one nobody made.
+        """
         talk = _two_channel({"a_text": "hello", "b_text": "hi"})
         self.assertEqual([(s.start, s.end) for s in talk.segments],
-                         [(0.0, 0.0), (0.0, 0.0)])
+                         [(None, None), (None, None)])
 
     def test_segments_win_when_a_service_sends_both(self):
         talk = _two_channel({
@@ -309,6 +313,149 @@ class TestTwoChannelShape(unittest.TestCase):
     def test_the_shape_is_off_until_a_field_is_named(self):
         self.assertFalse(ResponseShape().two_channel)
         self.assertTrue(ResponseShape(a_text_key="a_text").two_channel)
+
+
+def _rows(rows, **shape):
+    """A service that answers a row per TURN: id, what A said, what B said."""
+    fetched = _fetcher(
+        [{"results": rows}],
+        response=ResponseShape(id_key="ID", a_text_key="A_speaker_text",
+                               b_text_key="B_speaker_text", **shape),
+    )
+    return fetched.fetch(["c001", "c002"]).items
+
+
+def _timed(talk):
+    return [(s.speaker, s.text, s.start) for s in talk.segments]
+
+
+class TestRowPerTurn(unittest.TestCase):
+    """A table of turns rather than a row per call.
+
+    The same two-channel shape, sent one exchange at a time: the call id
+    repeats down the table and each row holds one thing each side said, with
+    the seconds after the call started that they said it.
+    """
+
+    def test_rows_sharing_a_call_id_are_one_conversation(self):
+        items = _rows([
+            {"ID": "c001", "A_speaker_text": "are you at the depot",
+             "B_speaker_text": "the gate is shut"},
+            {"ID": "c001", "A_speaker_text": "then take the rank",
+             "B_speaker_text": "on my way"},
+        ])
+        self.assertEqual(_said(items["c001"]), [
+            ("A", "are you at the depot"), ("B", "the gate is shut"),
+            ("A", "then take the rank"), ("B", "on my way"),
+        ])
+
+    def test_a_second_row_never_replaces_the_first(self):
+        """The bug this shape would have hit: a dict keyed by id keeps one row."""
+        items = _rows([
+            {"ID": "c001", "A_speaker_text": "first"},
+            {"ID": "c001", "A_speaker_text": "second"},
+            {"ID": "c001", "A_speaker_text": "third"},
+        ])
+        self.assertEqual([s.text for s in items["c001"].segments],
+                         ["first", "second", "third"])
+
+    def test_calls_are_kept_apart(self):
+        items = _rows([
+            {"ID": "c001", "A_speaker_text": "mine"},
+            {"ID": "c002", "A_speaker_text": "not mine"},
+            {"ID": "c001", "A_speaker_text": "mine again"},
+        ])
+        self.assertEqual([s.text for s in items["c001"].segments],
+                         ["mine", "mine again"])
+        self.assertEqual([s.text for s in items["c002"].segments], ["not mine"])
+
+    def test_each_side_carries_the_time_it_was_said(self):
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "hello", "A_time": 2,
+              "B_speaker_text": "hi", "B_time": 5.5}],
+            a_time_key="A_time", b_time_key="B_time",
+        )
+        self.assertEqual(_timed(items["c001"]),
+                         [("A", "hello", 2.0), ("B", "hi", 5.5)])
+
+    def test_the_times_order_the_two_halves_of_a_row(self):
+        """B answering before A spoke again is B's row to lead."""
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "second", "A_time": 9,
+              "B_speaker_text": "first", "B_time": 4}],
+            a_time_key="A_time", b_time_key="B_time",
+        )
+        self.assertEqual(_said(items["c001"]), [("B", "first"), ("A", "second")])
+
+    def test_rows_keep_the_order_they_arrived_in(self):
+        """Within a row the times decide; across rows the service does."""
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "later", "A_time": 30},
+             {"ID": "c001", "A_speaker_text": "earlier", "A_time": 5}],
+            a_time_key="A_time", b_time_key="B_time",
+        )
+        self.assertEqual([s.text for s in items["c001"].segments],
+                         ["later", "earlier"])
+
+    def test_a_side_that_sat_the_turn_out_leaves_no_segment(self):
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "", "A_time": 0,
+              "B_speaker_text": "just me", "B_time": 3}],
+            a_time_key="A_time", b_time_key="B_time",
+        )
+        self.assertEqual(_timed(items["c001"]), [("B", "just me", 3.0)])
+
+    def test_a_time_of_zero_is_a_time(self):
+        """The first word of a call is at 0:00, and that is measured."""
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "hello", "A_time": 0}],
+            a_time_key="A_time",
+        )
+        self.assertEqual(items["c001"].segments[0].start, 0.0)
+
+    def test_no_time_column_means_no_times(self):
+        items = _rows([{"ID": "c001", "A_speaker_text": "hello"}])
+        self.assertIsNone(items["c001"].segments[0].start)
+
+    def test_times_read_in_milliseconds_where_the_service_answers_in_them(self):
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "hello", "A_time": 3400}],
+            a_time_key="A_time",
+        )
+        self.assertEqual(items["c001"].segments[0].start, 3400.0)
+        scaled = _fetcher(
+            [{"results": [{"ID": "c001", "A_speaker_text": "hello",
+                           "A_time": 3400}]}],
+            time_scale=0.001,
+            response=ResponseShape(id_key="ID", a_text_key="A_speaker_text",
+                                   b_text_key="B_speaker_text",
+                                   a_time_key="A_time"),
+        ).fetch(["c001"]).items
+        self.assertAlmostEqual(scaled["c001"].segments[0].start, 3.4)
+
+    def test_a_time_sent_as_a_string_is_still_a_time(self):
+        """A table exported through a spreadsheet sends "12.5" and means it."""
+        items = _rows(
+            [{"ID": "c001", "A_speaker_text": "hello", "A_time": "12.5"}],
+            a_time_key="A_time",
+        )
+        self.assertEqual(items["c001"].segments[0].start, 12.5)
+
+    def test_one_call_keeps_one_language_however_many_rows_carried_it(self):
+        items = _rows([
+            {"ID": "c001", "A_speaker_text": "hello"},
+            {"ID": "c001", "B_speaker_text": "hi", "language": "he",
+             "engine": "whisper-lg"},
+        ])
+        self.assertEqual(items["c001"].language, "he")
+        self.assertEqual(items["c001"].engine, "whisper-lg")
+
+    def test_a_row_with_no_call_id_is_dropped(self):
+        items = _rows([
+            {"A_speaker_text": "whose call is this"},
+            {"ID": "c001", "A_speaker_text": "mine"},
+        ])
+        self.assertEqual(list(items), ["c001"])
 
 
 class TestCapAndDemand(unittest.TestCase):

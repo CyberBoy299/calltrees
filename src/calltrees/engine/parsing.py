@@ -148,10 +148,13 @@ class ParseReport:
     calls: list[Call] = field(default_factory=list)
     errors: list[RecordError] = field(default_factory=list)
     too_short: int = 0
+    too_long: int = 0
 
     @property
     def read(self) -> int:
-        return len(self.calls) + len(self.errors) + self.too_short
+        return (
+            len(self.calls) + len(self.errors) + self.too_short + self.too_long
+        )
 
     def reasons(self) -> list[tuple[str, int]]:
         """Rejections grouped by cause, commonest first.
@@ -178,6 +181,8 @@ class ParseReport:
         bits = [f"{self.read} read", f"{len(self.calls)} usable"]
         if self.too_short:
             bits.append(f"{self.too_short} below minimum length")
+        if self.too_long:
+            bits.append(f"{self.too_long} above maximum length")
         if self.errors:
             bits.append(f"{len(self.errors)} rejected")
         return ", ".join(bits)
@@ -188,10 +193,21 @@ def parse_records(
     fields: FieldMap = FieldMap(),
     minimal_call_length: float = 0.0,
     strict: bool = False,
+    maximal_call_length: float = 0.0,
 ) -> ParseReport:
     """Parse many records, collecting failures instead of stopping at the first.
 
     Set strict=True to raise on the first bad record instead.
+
+    The two length bounds are counted separately (`too_short` / `too_long`)
+    rather than together as "filtered": they are opposite mistakes to make with
+    the settings, and a run that dropped half its data wants to say which of
+    them did it. `maximal_call_length` of 0 means no ceiling -- a filter that
+    admitted only zero-length calls is not a thing anyone would ask for, while
+    "no maximum" is the normal case.
+
+    `maximal_call_length` sits after `strict` because `strict` is positional in
+    callers older than it; anything new goes on the end.
     """
     report = ParseReport()
     for index, record in enumerate(records):
@@ -204,6 +220,9 @@ def parse_records(
             continue
         if call.duration < minimal_call_length:
             report.too_short += 1
+            continue
+        if maximal_call_length and call.duration > maximal_call_length:
+            report.too_long += 1
             continue
         report.calls.append(call)
     return report
@@ -244,6 +263,10 @@ def load_calls(
     fields: FieldMap = FieldMap(),
     minimal_call_length: float = 0.0,
     strict: bool = False,
+    maximal_call_length: float = 0.0,
 ) -> ParseReport:
     """Load and parse records from disk."""
-    return parse_records(iter_records(path), fields, minimal_call_length, strict)
+    return parse_records(
+        iter_records(path), fields, minimal_call_length, strict,
+        maximal_call_length,
+    )

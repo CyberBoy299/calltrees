@@ -12,10 +12,11 @@
  *
  *     cd frontend && npm install
  *
- * Four runs, because the failures are in the combinations: the full payload in
+ * Five runs, because the failures are in the combinations: the full payload in
  * both languages, a growing forest that then finishes (what a live build
- * does), and a payload with none of the optional things, which must behave
- * exactly as it always did.
+ * does), a payload with none of the optional things, which must behave exactly
+ * as it always did, and one whose transcripts carry no times, where the thing
+ * to check is that nothing was drawn.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -38,8 +39,36 @@ const viewer = readFileSync(
 const full = read('payload-full.json')
 const partial = read('payload-partial.json')
 const bare = read('payload-bare.json')
+const untimed = read('payload-untimed.json')
 
 const problems = []
+
+/* The calls of the first pair that speaks more than once inside one tree --
+ * what the graph draws as a single arrow with a ×N badge, and what the details
+ * panel has to take apart again. Read off the payload rather than hard-coded,
+ * so the fixture can change without silently skipping the case. */
+function mergedRun(payload) {
+  for (const forest of payload.forests || []) {
+    for (const tree of forest.trees || []) {
+      const calls = []
+      const walk = (n) => {
+        calls.push(n)
+        ;(n.children || []).forEach(walk)
+      }
+      ;(tree.roots || []).forEach(walk)
+      const byPair = new Map()
+      for (const c of calls) {
+        const key = c.caller + '>' + c.receiver
+        if (!byPair.has(key)) byPair.set(key, [])
+        byPair.get(key).push(c)
+      }
+      for (const group of byPair.values()) {
+        if (group.length > 1) return group.slice().sort((a, b) => a.start - b.start)
+      }
+    }
+  }
+  return null
+}
 
 function run(label, lang, first, then) {
   const dom = new JSDOM(
@@ -82,6 +111,15 @@ function run(label, lang, first, then) {
     } catch (err) {
       fail(`click ${what}`, err)
     }
+  }
+
+  // Open a call by id from the indented view, wherever it is.
+  const openCall = (wanted) => {
+    for (const row of $$('.tree .node')) {
+      click(row, 'a call row')
+      if ($('.insp-b').dataset.subject === wanted) return true
+    }
+    return false
   }
 
   // -- the shell ------------------------------------------------------------
@@ -163,13 +201,7 @@ function run(label, lang, first, then) {
     const items = first.transcripts.items || {}
     const speakersIn = (id) =>
       new Set((items[id].segments || []).map((s) => s.speaker || '')).size
-    const open = (wanted) => {
-      for (const row of $$('.tree .node')) {
-        click(row, 'a call row')
-        if ($('.insp-b').dataset.subject === wanted) return true
-      }
-      return false
-    }
+    const open = openCall
 
     const chatty = Object.keys(items).find((id) => speakersIn(id) > 1)
     if (!chatty) problems.push(`${label}: the fixture has no multi-speaker transcript`)
@@ -183,6 +215,18 @@ function run(label, lang, first, then) {
       // The engine's label, kept rather than replaced by a party's name.
       if (!$('.insp-b .chat .who')) {
         problems.push(`${label}: no speaker label on the conversation`)
+      }
+      // An offset is drawn where the service measured one and NOWHERE else.
+      // A turn stamped 0:00 because nobody timed it is a measurement the tool
+      // invented, which is the whole reason a missing time stays missing.
+      const timed = (items[chatty].segments || []).filter(
+        (s) => s.start !== null && s.start !== undefined,
+      ).length
+      const stamps = $$('.insp-b .chat .at').length
+      if (stamps !== timed) {
+        problems.push(
+          `${label}: ${chatty} drew ${stamps} offsets for ${timed} timed turns`,
+        )
       }
     }
 
@@ -235,6 +279,112 @@ function run(label, lang, first, then) {
       }
       if (flagged && $$('.insp-b .lgbar').length >= applied[target].length) {
         problems.push(`${label}: a scoreless logic was drawn as a bar`)
+      }
+    }
+  }
+
+  // -- a run of calls drawn as one arrow, taken apart in the panel -----------
+  //
+  // The failure this guards against is the quiet one: a run shown as a single
+  // call, with one score and one transcript standing in for several.
+  const merged = mergedRun(first)
+  if (merged) {
+    const ids = merged.map((c) => c.call_id)
+    click($('.tabs button[data-view="tree"]'), 'tab tree')
+    if (!openCall(ids[0])) {
+      problems.push(`${label}: could not open ${ids[0]}, the first call of a run`)
+    } else {
+      const tabs = () => $$('.insp-b .ctab')
+      if (tabs().length !== ids.length) {
+        problems.push(
+          `${label}: a run of ${ids.length} calls drew ${tabs().length} tabs`,
+        )
+      }
+      if ($$('.insp-b .ctab.on').length !== 1) {
+        problems.push(`${label}: ${$$('.insp-b .ctab.on').length} tabs are open at once`)
+      }
+      if ($('.insp-b .ctab.on')?.dataset.tabCall !== ids[0]) {
+        problems.push(`${label}: the open tab is not the call that was selected`)
+      }
+
+      // Every call of the run is reachable, and reaching one moves the whole
+      // panel -- its times, its score and its words -- onto that call.
+      const last = ids[ids.length - 1]
+      click($(`.insp-b .ctab[data-tab-call="${last}"]`), `tab for ${last}`)
+      if ($('.insp-b').dataset.subject !== last) {
+        problems.push(`${label}: a tab did not move the panel onto ${last}`)
+      }
+      if ($('.insp-b .ctab.on')?.dataset.tabCall !== last) {
+        problems.push(`${label}: the tab strip did not follow the panel`)
+      }
+      const speech = (first.transcripts || {}).items || {}
+      if (speech[last]) {
+        const bubbles = $$('.insp-b .chat .bub').length
+        const turns = (speech[last].segments || []).length
+        if (bubbles !== turns) {
+          problems.push(
+            `${label}: ${last} drew ${bubbles} turns, its transcript has ${turns}`,
+          )
+        }
+      }
+      // Pressing the tab that is already open must not close the panel.
+      click($(`.insp-b .ctab[data-tab-call="${last}"]`), `tab for ${last} again`)
+      if ($('.insp-b').dataset.subject !== last) {
+        problems.push(`${label}: re-pressing the open tab lost the selection`)
+      }
+
+      // Each tab carries its own call's score, on the same scale as the rest
+      // of the page -- and an unscored call in a scored run says so rather
+      // than borrowing a number from its neighbours.
+      if (first.scores) {
+        const scores = (first.scores.calls || {})
+        for (const id of ids) {
+          const tab = $(`.insp-b .ctab[data-tab-call="${id}"]`)
+          if (!tab) continue
+          const value = scores[id]
+          if (value === undefined || value === null) {
+            if (tab.classList.contains('scored')) {
+              problems.push(`${label}: unscored ${id} drew a score on its tab`)
+            }
+          } else {
+            const wanted = String(Math.round(value * 10) / 10)
+            if (tab.querySelector('.ctv')?.textContent !== wanted) {
+              problems.push(
+                `${label}: the tab for ${id} says ` +
+                  `"${tab.querySelector('.ctv')?.textContent}", not ${wanted}`,
+              )
+            }
+          }
+        }
+
+        // And the arrow those calls were merged into reports the HIGHEST of
+        // them -- an average would hide one loud call inside a quiet run.
+        const rated = ids
+          .map((id) => scores[id])
+          .filter((v) => v !== undefined && v !== null)
+        if (rated.length) {
+          const top = String(Math.round(Math.max(...rated) * 10) / 10)
+          click($('.tabs button[data-view="graph"]'), 'tab graph')
+          // THIS run's arrow, not merely the first bundled one on the page: a
+          // forest can hold several runs, and the graph stacks its trees in
+          // score order, so position says nothing about which is which.
+          const edge = $$('.graph .gedge.multi').find((el) =>
+            (el.dataset.text || '').includes(ids[0]),
+          )
+          if (!edge) problems.push(`${label}: the merged run drew no bundled edge`)
+          else {
+            edge.dispatchEvent(
+              new window.MouseEvent('mousemove', { bubbles: true }),
+            )
+            const tipText = window.document.querySelector('.viz-tip')?.textContent || ''
+            if (!tipText.includes(top)) {
+              problems.push(
+                `${label}: the arrow's tooltip does not report the highest score (${top})`,
+              )
+            }
+          }
+          click($('.tabs button[data-view="tree"]'), 'tab tree')
+        }
       }
     }
   }
@@ -360,6 +510,9 @@ run('en/full', 'en', full, partial)
 run('he/full', 'he', full, partial)
 run('en/partial->full', 'en', partial, full)
 run('en/bare', 'en', bare, null)
+// Transcripts a service gave no times for: every turn must draw its words and
+// none of them an offset.
+run('en/untimed', 'en', untimed, null)
 
 if (problems.length) {
   console.log(`FAIL (${problems.length})`)

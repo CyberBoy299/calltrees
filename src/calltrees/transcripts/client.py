@@ -169,31 +169,47 @@ class TranscriptFetcher:
                     f"{shape.list_key!r} holds {type(found).__name__}, not a list"
                 )
 
-        items: dict[str, Transcript] = {}
+        # Rows that share a call id are ONE call, read in arrival order.
+        #
+        # A service that answers a row per call sends each id once and this
+        # changes nothing for it. A service that answers a row per TURN --
+        # id, what A said, what B said, and when each of them said it -- sends
+        # the same id on every line of the conversation, and those lines are
+        # the conversation. Keying straight into a dict would have kept the
+        # last row of each call and thrown the rest away without a word, which
+        # is the shape of data loss this package exists to avoid.
+        grouped: dict[str, list[dict[str, Any]]] = {}
         for row in rows:
-            transcript = self._transcript(row, shape)
+            call_id = _text(row.get(shape.id_key))
+            if call_id:
+                grouped.setdefault(call_id, []).append(row)
+
+        items: dict[str, Transcript] = {}
+        for call_id, group in grouped.items():
+            transcript = self._transcript(call_id, group, shape)
             if transcript is not None:
-                items[transcript.call_id] = transcript
+                items[call_id] = transcript
         return items
 
     def _transcript(
-        self, row: dict[str, Any], shape: ResponseShape
+        self, call_id: str, group: list[dict[str, Any]], shape: ResponseShape
     ) -> Transcript | None:
-        call_id = row.get(shape.id_key)
-        if call_id is None or not str(call_id).strip():
-            return None
-        segments = self._segments(row, shape)
+        segments: tuple[TranscriptSegment, ...] = ()
+        for row in group:
+            segments += self._segments(row, shape)
         if not segments:
             # Nothing was said, or nothing came back. Either way there is no
             # transcript to show, and an empty one would claim the call was
             # silent -- see engine/transcripts.py.
             return None
+        # One call has one language, one engine and one confidence however many
+        # rows carried it, so the first row that names each of them wins.
         return Transcript(
-            call_id=str(call_id).strip(),
+            call_id=call_id,
             segments=segments,
-            language=_text(row.get(shape.language_key)),
-            engine=_text(row.get(shape.engine_key)),
-            confidence=_number(row.get(shape.confidence_key)),
+            language=_first(group, shape.language_key),
+            engine=_first(group, shape.engine_key),
+            confidence=_first_number(group, shape.confidence_key),
         )
 
     def _segments(
@@ -208,11 +224,13 @@ class TranscriptFetcher:
                     text = _text(item.get(shape.segment_text_key))
                     if not text:
                         continue
-                    start = (_number(item.get(shape.segment_start_key)) or 0.0) * scale
-                    end = (_number(item.get(shape.segment_end_key)) or 0.0) * scale
+                    start = _scaled(item.get(shape.segment_start_key), scale)
+                    end = _scaled(item.get(shape.segment_end_key), scale)
+                    if start is not None and end is not None:
+                        end = max(end, start)
                     out.append(TranscriptSegment(
                         start=start,
-                        end=max(end, start),
+                        end=end if end is not None else start,
                         speaker=_text(item.get(shape.segment_speaker_key)),
                         text=text,
                         confidence=_number(item.get(shape.segment_confidence_key)),
@@ -259,20 +277,45 @@ class TranscriptFetcher:
         more pieces keeps speaking after the other has run out, which is what
         the last word in a call looks like.
 
-        There are no times in this shape, so segments carry none. An offset
-        invented by dividing the call up evenly would look exactly like one the
-        engine measured, and that is not a thing to guess at.
+        **A row per turn is the same shape, one line at a time.** A service can
+        send this as a table -- a call id, what A said, what B said -- with one
+        row per exchange instead of one row per call; the rows are then grouped
+        by their id in `_parse` and read in the order they arrived. Nothing here
+        changes for it: a field holding a single turn simply splits into one
+        piece.
+
+        Times are optional and are the service's, never ours: name
+        `a_time_key` / `b_time_key` and each side's turn carries the seconds
+        after the call started that it was said. Without them the segments have
+        no times at all -- an offset invented by dividing the call up evenly
+        would look exactly like one the engine measured, and that is not a
+        thing to guess at. Where a field holds several turns the time belongs
+        to the first of them, because that is the only one it was measured
+        against.
         """
         a_turns = _split_turns(row.get(shape.a_text_key), shape.turn_separator)
         b_turns = _split_turns(row.get(shape.b_text_key), shape.turn_separator)
+        scale = self._config.time_scale
+        a_at = _scaled(row.get(shape.a_time_key), scale) if shape.a_time_key else None
+        b_at = _scaled(row.get(shape.b_time_key), scale) if shape.b_time_key else None
+
+        sides = [(a_turns, shape.a_speaker, a_at), (b_turns, shape.b_speaker, b_at)]
+        # A first, unless the two times say otherwise. The comparison is only
+        # ever between the two halves of ONE row -- rows keep the order the
+        # service sent them, since re-sorting the whole conversation would be
+        # second-guessing the only party that heard it.
+        if a_at is not None and b_at is not None and b_at < a_at:
+            sides.reverse()
 
         out: list[TranscriptSegment] = []
         for index in range(max(len(a_turns), len(b_turns))):
-            for turns, speaker in ((a_turns, shape.a_speaker),
-                                   (b_turns, shape.b_speaker)):
+            for turns, speaker, at in sides:
                 said = turns[index] if index < len(turns) else ""
                 if said:
-                    out.append(TranscriptSegment(speaker=speaker, text=said))
+                    when = at if index == 0 else None
+                    out.append(TranscriptSegment(
+                        start=when, end=when, speaker=speaker, text=said,
+                    ))
         return tuple(out)
 
 
@@ -296,10 +339,47 @@ def _split_turns(value: Any, separator: str) -> list[str]:
 
 
 def _number(value: Any) -> float | None:
-    """A number, or None -- and a bool is never a number."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    """A number, or None -- and a bool is never a number.
+
+    A numeric string counts: a table exported as CSV, or read out of a
+    spreadsheet, sends "12.5" and means 12.5.
+    """
+    if isinstance(value, bool):
         return None
-    return float(value)
+    if isinstance(value, int | float):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _scaled(value: Any, scale: float) -> float | None:
+    """A time in the service's units, in seconds -- or None where it gave none.
+
+    None rather than 0.0, all the way to the screen: see engine/transcripts.py.
+    """
+    found = _number(value)
+    return None if found is None else found * scale
+
+
+def _first(group: list[dict[str, Any]], key: str) -> str:
+    """The first non-empty value for `key` across one call's rows."""
+    for row in group:
+        found = _text(row.get(key))
+        if found:
+            return found
+    return ""
+
+
+def _first_number(group: list[dict[str, Any]], key: str) -> float | None:
+    for row in group:
+        found = _number(row.get(key))
+        if found is not None:
+            return found
+    return None
 
 
 def _fill(template: Any, batch: list[str]) -> Any:

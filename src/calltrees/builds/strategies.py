@@ -289,7 +289,10 @@ class InlineRecordsStrategy(SourceStrategy):
         self, request: BuildRequest, config: AppConfig, progress: Progress
     ) -> CallSource:
         records = request.records or []
-        report = parse_records(records, config.fields, config.params.minimal_call_length)
+        report = parse_records(
+            records, config.fields, config.params.minimal_call_length,
+            maximal_call_length=config.params.maximal_call_length,
+        )
         progress(f"parsed {len(records)} inline record(s): {report.summary()}")
         say_rejections(progress, report)
         if not report.calls:

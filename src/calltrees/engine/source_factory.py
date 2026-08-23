@@ -62,7 +62,10 @@ def make_source(
         path = config.source.path
         if not path:
             raise ConfigError("source type 'file' needs a 'path'")
-        report = load_calls(path, config.fields, config.params.minimal_call_length)
+        report = load_calls(
+            path, config.fields, config.params.minimal_call_length,
+            maximal_call_length=config.params.maximal_call_length,
+        )
         say(f"loaded {config.source.path}: {report.summary()}")
         say_rejections(say, report)
         return LocalCallSource(report.calls)
@@ -86,11 +89,13 @@ def make_source(
         exclude=config.params.phone_numbers_exclude,
         circle=config.params.phone_numbers_circle,
         min_call_length=config.params.minimal_call_length,
+        max_call_length=config.params.maximal_call_length,
     )
     return RemoteCallSource(
         fetcher,
         fields=config.fields,
         minimal_call_length=config.params.minimal_call_length,
+        maximal_call_length=config.params.maximal_call_length,
         chunk_size=source.chunk_size,
         max_workers=source.max_workers,
         max_retries=source.max_retries,

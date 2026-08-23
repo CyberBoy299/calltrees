@@ -6,7 +6,7 @@ builder, the same score fold, the same identity and transcript parsers.
 
     PYTHONPATH=src python tools/viewer_payloads.py /tmp/viewer-fixtures
 
-Three payloads come out, and each one is a case the viewer must survive:
+Four payloads come out, and each one is a case the viewer must survive:
 
     payload-full.json     everything on -- scores (including a batch that
                           failed, so the error colour is drawn), identity
@@ -14,6 +14,9 @@ Three payloads come out, and each one is a case the viewer must survive:
     payload-partial.json  a forest still growing, as `on_layer` publishes it
     payload-bare.json     none of the optional things, which must render
                           exactly as it always did
+    payload-untimed.json  the same forest, with transcripts the service gave
+                          no times for -- a turn with no offset must draw no
+                          offset, never 0:00
 """
 
 from __future__ import annotations
@@ -29,6 +32,9 @@ from calltrees.engine.transcripts import apply_transcripts
 from calltrees.identity import IdentityConfig, IdentityFetcher
 from calltrees.scoring import ResponseShape
 from calltrees.scoring.client import _logics
+from calltrees.transcripts import (
+    ResponseShape as SpeechShape,  # the scorer has one of these too
+)
 from calltrees.transcripts import TranscriptConfig, TranscriptFetcher
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,9 +113,25 @@ def build(out: Path) -> None:
     bare = {"meta": full["meta"], "forests": full["forests"],
             "metrics": full["metrics"]}
 
+    # The same forest with transcripts a service gave no times for -- the shape
+    # that sends one whole field per side of the call. Its own payload because
+    # the branch it exercises is a *missing* value: a turn with no offset must
+    # draw no offset, and drawing 0:00 there would look exactly like a
+    # measurement. Nothing else about the build differs.
+    untimed_speech = TranscriptFetcher(TranscriptConfig(
+        enabled=True, url="http://mock",
+        response=SpeechShape(a_text_key="a_text", b_text_key="b_text"),
+    ))
+    untimed_items = untimed_speech._parse(_load("transcripts-two-field.json"))
+    untimed = dict(full)
+    untimed["transcripts"] = apply_transcripts(
+        result, untimed_items, asked=len(untimed_items)
+    ).as_dict()
+
     _write(out / "payload-full.json", full)
     _write(out / "payload-partial.json", layers[1] if len(layers) > 1 else layers[0])
     _write(out / "payload-bare.json", bare)
+    _write(out / "payload-untimed.json", untimed)
 
     print(f"{result.size()} call(s) in {result.tree_count()} tree(s), "
           f"{len(layers)} layer snapshot(s)")
@@ -121,7 +143,10 @@ def build(out: Path) -> None:
           f"logics: {len(applied)} distinct on {len(result.scores.logics)} call(s) | "
           f"cards: {len(result.identities.cards)} | "
           f"transcripts: {len(result.transcripts.items)}")
-    print(f"wrote 3 payload(s) to {out}")
+    timed = sum(1 for talk in untimed_items.values()
+                for segment in talk.segments if segment.start is not None)
+    print(f"untimed: {len(untimed_items)} transcript(s), {timed} timed turn(s)")
+    print(f"wrote 4 payload(s) to {out}")
 
 
 def _payload(result) -> dict:

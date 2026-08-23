@@ -128,6 +128,15 @@ def run_to_completion(client: TestClient, payload: dict, timeout: float = 15.0) 
     raise AssertionError(f"job {job_id} did not finish within {timeout}s")
 
 
+def _walk(tree: dict):
+    """Every call node in one rendered tree, roots and all their descendants."""
+    stack = list(tree["roots"])
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(node.get("children", []))
+
+
 # --------------------------------------------------------------------------
 # health and the registry
 # --------------------------------------------------------------------------
@@ -282,6 +291,71 @@ def test_negative_thresholds_are_rejected_by_the_schema(client: TestClient):
     created = client.post(
         "/api/builds",
         json={"provider": "plain", "params": {**PARAMS, "minimal_tree_width": -1}},
+    )
+    assert created.status_code == 422, created.text
+
+
+def test_a_maximum_call_length_drops_the_long_calls(client: TestClient):
+    """The other end of minimal_call_length, and it reaches the forest."""
+    whole = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    assert whole["status"] == "done", whole["error"]
+
+    calls = json.loads(
+        client.get(f"/api/builds/{whole['id']}/result?format=json").text
+    )
+    longest = max(
+        node["duration_sec"]
+        for forest in calls["forests"]
+        for tree in forest["trees"]
+        for node in _walk(tree)
+    )
+    assert longest > 60, "the fixture needs a call long enough to filter out"
+
+    capped = run_to_completion(
+        client,
+        {"provider": "plain",
+         "params": {**PARAMS, "maximal_call_length": 60}},
+    )
+    assert capped["status"] == "done", capped["error"]
+    assert capped["summary"]["calls"] < whole["summary"]["calls"]
+
+    kept = json.loads(
+        client.get(f"/api/builds/{capped['id']}/result?format=json").text
+    )
+    for forest in kept["forests"]:
+        for tree in forest["trees"]:
+            for node in _walk(tree):
+                assert node["duration_sec"] <= 60, node["call_id"]
+    # The ceiling travels with the result, so a page can say what was asked for.
+    assert kept["meta"]["maximal_call_length"] == 60
+
+
+def test_no_maximum_call_length_is_the_default(client: TestClient):
+    """Omitting it must build exactly what it always did."""
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+    result = json.loads(
+        client.get(f"/api/builds/{view['id']}/result?format=json").text
+    )
+    assert result["meta"]["maximal_call_length"] == 0
+
+
+def test_a_ceiling_below_the_floor_is_rejected_immediately(client: TestClient):
+    """No call can be both, so it is a 4xx rather than an empty forest."""
+    created = client.post(
+        "/api/builds",
+        json={"provider": "plain",
+              "params": {**PARAMS, "minimal_call_length": 120,
+                         "maximal_call_length": 60}},
+    )
+    assert created.status_code == 400, created.text
+
+
+def test_a_negative_maximum_call_length_is_rejected_by_the_schema(
+    client: TestClient,
+):
+    created = client.post(
+        "/api/builds",
+        json={"provider": "plain", "params": {**PARAMS, "maximal_call_length": -1}},
     )
     assert created.status_code == 422, created.text
 

@@ -93,6 +93,8 @@ typed value — so `"{{numbers}}"` is sent as a JSON array, not as text.
 | `{{since}}` / `{{until}}` | the time bounds, rendered per `time_format` | number or string |
 | `{{exclude}}` | numbers to filter out (from the build's `phone_numbers_exclude`) | array |
 | `{{min_call_length}}` | drop calls shorter than this, seconds (the build's `minimal_call_length`) | number |
+| `{{max_call_length}}` | drop calls longer than this, seconds (the build's `maximal_call_length`; `0` = no ceiling) | number |
+| `{{circle}}` | when set, only calls whose other party is in this array matter (the build's `phone_numbers_circle`) | array |
 
 ```json
 "source": {
@@ -116,9 +118,9 @@ typed value — so `"{{numbers}}"` is sent as a JSON array, not as text.
 `body_template` replaces the flat `*_key` body when set; `role_values` still
 decides what `{{role}}` resolves to (first value up-tree, second down-tree).
 `${ENV_VAR}` interpolation runs over the template too, so a token can sit
-inside it. `{{exclude}}` and `{{min_call_length}}` are hints for server-side
-filtering — the builder enforces both regardless, so a provider that ignores
-them still returns correct trees.
+inside it. `{{exclude}}`, `{{circle}}` and the two length bounds are hints for
+server-side filtering — the builder enforces all of them regardless, so a
+provider that ignores them still returns correct trees.
 
 ### One provider, partitioned by prefix
 
@@ -314,8 +316,9 @@ would have been a `409`.
 `params` mirrors the library's `TreeParams` exactly — `start_time`, `end_time`,
 `time_difference_between_calls`, `phone_numbers_expansion`,
 `phone_numbers_exclude`, `is_tree_up`, `max_layers`, `minimal_call_length`,
-`fan_out_limit`, `minimal_tree_layers`, `minimal_tree_width`. An optional
-`fields` object overrides the provider's mapping for one request.
+`maximal_call_length`, `fan_out_limit`, `minimal_tree_layers`,
+`minimal_tree_width`. An optional `fields` object overrides the provider's
+mapping for one request.
 
 Any field may name **one key or a list of keys**, tried in order until one the
 row actually carries is found:

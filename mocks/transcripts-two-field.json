@@ -3,8 +3,9 @@
     "The same speech as transcripts.json, in the OTHER shape a speech",
     "service commonly answers in: one field per side of the call, each",
     "holding that side's turns with a marker where the other side takes",
-    "over. Generated from transcripts.json, so the words are identical",
-    "and only the encoding differs -- which is the point of having it.",
+    "over. Generated from transcripts.json by tools/transcript_shapes.py,",
+    "so the words are identical and only the encoding differs -- which is",
+    "the point of having it.",
     "",
     "  { \"results\": [ { \"call_id\": \"d0-c4\",",
     "      \"a_text\": \"first thing A said #stop# second thing A said\",",
@@ -332,6 +333,54 @@
       "confidence": 0.88,
       "a_text": "It's the taxi office. You rang about a fare to Harbour Street. #stop# I know. There's a car stuck behind the depot gate and I'm short. #stop# Six minutes. Carla's empty at the station and she's coming to you. #stop# You won't need to. She's already moving.",
       "b_text": "An hour ago, yes. #stop# So am I still waiting or am I not? #stop# Six minutes, and then I walk."
+    },
+    {
+      "call_id": "d0-rep-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91,
+      "a_text": "Farah? It's Iris at the yard. The NT-330 is back in with the same fault. #stop# The same. I'll not sign it off a third time.",
+      "b_text": "The gearbox again? #stop# Leave it with me, I'll tell Alice when she's off the line."
+    },
+    {
+      "call_id": "d0-rep-b",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88,
+      "a_text": "Me again. Who authorised the part that went in on Tuesday? #stop# Then somebody signed my name to it.",
+      "b_text": "It came through on the depot handset, not mine. #stop# Don't say that on this line."
+    },
+    {
+      "call_id": "d0-rep-c",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "Last time, I promise. Is George still down as the driver on it? #stop# Right. Then he needs to hear this from me, not from the paperwork.",
+      "b_text": "He is, until the contract ends. #stop# Ring him yourself. I've a shift to run."
+    },
+    {
+      "call_id": "d0-pair-a",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92,
+      "a_text": "George, it's Jonas. Are you taking the airport run or am I? #stop# Again?",
+      "b_text": "You are. I'm still at Depot 4 waiting on the barrier. #stop# Again."
+    },
+    {
+      "call_id": "d0-pair-b",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9,
+      "a_text": "It's me. Dmitri wants to know why the 330 was signed off. #stop# He will. He's ringing the depot now.",
+      "b_text": "Tell him to ask the yard, not me."
+    },
+    {
+      "call_id": "d0-long",
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86,
+      "a_text": "Alice, I'll leave the line open while I work through the sheets. #stop# Read me the first column when you have it. #stop# Take it. I'm not going anywhere.",
+      "b_text": "That's fine, I'm here until two. #stop# Give me a minute."
     },
     {
       "call_id": "d1-h3",

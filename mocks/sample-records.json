@@ -108,6 +108,60 @@
     "end_time": "2026-07-20T12:20:00Z"
   },
   {
+    "call_id": "d0-rep-a",
+    "caller": "+15550000011",
+    "receiver": "+15550000006",
+    "caller_name": "Iris Bauer",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-20T11:54:00Z",
+    "end_time": "2026-07-20T11:55:30Z"
+  },
+  {
+    "call_id": "d0-rep-b",
+    "caller": "+15550000011",
+    "receiver": "+15550000006",
+    "caller_name": "Iris Bauer",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-20T11:57:30Z",
+    "end_time": "2026-07-20T11:58:30Z"
+  },
+  {
+    "call_id": "d0-rep-c",
+    "caller": "+15550000011",
+    "receiver": "+15550000006",
+    "caller_name": "Iris Bauer",
+    "receiver_name": "Farah Haddad",
+    "start_time": "2026-07-20T12:03:00Z",
+    "end_time": "2026-07-20T12:05:00Z"
+  },
+  {
+    "call_id": "d0-pair-a",
+    "caller": "+15550000012",
+    "receiver": "+15550000007",
+    "caller_name": "Jonas Weber",
+    "receiver_name": "George Miller",
+    "start_time": "2026-07-20T11:52:00Z",
+    "end_time": "2026-07-20T11:54:00Z"
+  },
+  {
+    "call_id": "d0-pair-b",
+    "caller": "+15550000012",
+    "receiver": "+15550000007",
+    "caller_name": "Jonas Weber",
+    "receiver_name": "George Miller",
+    "start_time": "2026-07-20T11:58:00Z",
+    "end_time": "2026-07-20T12:00:00Z"
+  },
+  {
+    "call_id": "d0-long",
+    "caller": "+15550000013",
+    "receiver": "+15550000001",
+    "caller_name": "Karim Aziz",
+    "receiver_name": "Alice Carter",
+    "start_time": "2026-07-20T11:52:00Z",
+    "end_time": "2026-07-20T12:12:00Z"
+  },
+  {
     "call_id": "d1-h0",
     "caller": "+15550000002",
     "receiver": "+15550000001",

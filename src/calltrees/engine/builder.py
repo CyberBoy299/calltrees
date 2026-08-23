@@ -155,6 +155,7 @@ class BuildResult:
                 "window": self.params.time_difference_between_calls,
                 "max_layers": self.params.max_layers,
                 "minimal_call_length": self.params.minimal_call_length,
+                "maximal_call_length": self.params.maximal_call_length,
                 "fan_out_limit": self.params.fan_out_limit,
                 "minimal_tree_layers": self.params.minimal_tree_layers,
                 "minimal_tree_width": self.params.minimal_tree_width,

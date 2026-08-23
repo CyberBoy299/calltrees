@@ -57,6 +57,7 @@ class RemoteCallSource:
         max_retries: int = 6,
         limiter: AdaptiveLimiter | None = None,
         progress: Callable[[str], None] | None = None,
+        maximal_call_length: float = 0.0,
     ):
         if chunk_size < 1:
             raise ValueError("chunk_size must be at least 1")
@@ -64,6 +65,7 @@ class RemoteCallSource:
         self.fetch_batch = fetch_batch
         self.fields = fields
         self.minimal_call_length = minimal_call_length
+        self.maximal_call_length = maximal_call_length
         self.chunk_size = chunk_size
         self.max_workers = max_workers
         self.max_retries = max_retries
@@ -181,7 +183,10 @@ class RemoteCallSource:
             self.stats.requests += 1
             self.stats.records_received += len(raw)
 
-            report = parse_records(raw, self.fields, self.minimal_call_length)
+            report = parse_records(
+                raw, self.fields, self.minimal_call_length,
+                maximal_call_length=self.maximal_call_length,
+            )
             if report.errors:
                 self.stats.records_rejected += len(report.errors)
                 # Every reason with its count, not one row picked out of the
@@ -229,7 +234,15 @@ class RemoteCallSource:
 # Placeholders a body_template may use, filled per request. The {{...}} syntax
 # is deliberately distinct from the registry's load-time ${ENV_VAR} expansion,
 # so a template can carry both a static token and these dynamic values.
-_PLACEHOLDER = re.compile(r"\{\{(numbers|since|until|role|exclude|min_call_length)\}\}")
+#
+# Every key of the `values` dict below belongs in here. `circle` was documented
+# and passed but missing from the pattern, so `{{circle}}` reached the provider
+# as those nine literal characters -- a filter that reads as a filter and is
+# not one. Adding a value without adding it here does that again.
+_PLACEHOLDER = re.compile(
+    r"\{\{(numbers|since|until|role|exclude|circle"
+    r"|min_call_length|max_call_length)\}\}"
+)
 
 
 def _format_time(epoch: float, time_format: str) -> object:
@@ -313,6 +326,7 @@ def http_json_fetcher(
     exclude: Sequence[str] = (),
     circle: Sequence[str] = (),
     min_call_length: float = 0.0,
+    max_call_length: float = 0.0,
 ) -> FetchBatch:
     """Build a fetch_batch that POSTs JSON, using only the standard library.
 
@@ -332,8 +346,10 @@ def http_json_fetcher(
         {{circle}}           when set, only calls whose OTHER party is in this
                              array matter (a JSON array; empty = no restriction)
         {{min_call_length}}  drop calls shorter than this many seconds
+        {{max_call_length}}  drop calls longer than this many seconds (0 = no
+                             ceiling, which is the normal case)
       `records_path` says where the records array sits in the response (dotted,
-      e.g. "data.rows"). {{exclude}}, {{circle}} and {{min_call_length}} are
+      e.g. "data.rows"). {{exclude}}, {{circle}} and the two length bounds are
       also enforced by the builder, so a source that ignores them still yields
       correct trees -- honouring them just returns fewer wasted rows.
     """
@@ -349,6 +365,7 @@ def http_json_fetcher(
                 "exclude": list(exclude),
                 "circle": list(circle),
                 "min_call_length": min_call_length,
+                "max_call_length": max_call_length,
             }
             payload = _fill_template(body_template, values)
         else:

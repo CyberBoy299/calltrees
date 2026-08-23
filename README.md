@@ -293,6 +293,7 @@ script or a download. The data formats are unaffected.
 | `is_tree_up` | `true` = many callers → one (backwards). `false` = one → many (forwards). |
 | `max_layers` | Expansion **steps**. A tree has `max_layers + 1` tiers of calls. |
 | `minimal_call_length` | Drop calls shorter than this, seconds. |
+| `maximal_call_length` | Drop calls longer than this, seconds. `0` means no ceiling. Not `max_call_duration`: this filters what enters the forest, that only widens what gets fetched. |
 | `fan_out_limit` | Max children per node. Guards against hub numbers. |
 | `minimal_tree_layers` | Keep only trees reaching this many expansion **steps**, same units as `max_layers`. `0` keeps every tree. |
 | `minimal_tree_width` | Keep only trees with this many calls in their widest tier. A straight chain is width 1. `0` keeps every tree. |

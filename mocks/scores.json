@@ -228,6 +228,123 @@
       ]
     },
     {
+      "call_id": "d0-rep-a",
+      "score": 12.5,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 4.0,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 6.1,
+          "detail": "same pair, three times inside ten minutes",
+          "calls_in_run": 3
+        }
+      ]
+    },
+    {
+      "call_id": "d0-rep-b",
+      "score": 88.2,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 4.0,
+          "party": "פרח חדאד",
+          "number": "+15550000006"
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 6.1,
+          "detail": "same pair, three times inside ten minutes",
+          "calls_in_run": 3
+        },
+        {
+          "logic": "flagged-handset",
+          "score": 61.4,
+          "detail": "the calling handset is on the watch list",
+          "list": "handsets-2026-07"
+        },
+        {
+          "logic": "seed-adjacent",
+          "detail": "three hops from the seed"
+        }
+      ]
+    },
+    {
+      "call_id": "d0-rep-c",
+      "score": null,
+      "logics": [
+        {
+          "logic": "repeated-contact",
+          "score": 6.1,
+          "detail": "same pair, three times inside ten minutes",
+          "calls_in_run": 3
+        }
+      ]
+    },
+    {
+      "call_id": "d0-pair-a",
+      "score": 31.0,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 9.3,
+          "party": "George Miller",
+          "number": "+15550000007"
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 6.1,
+          "detail": "same pair, twice inside eight minutes",
+          "calls_in_run": 2
+        }
+      ]
+    },
+    {
+      "call_id": "d0-pair-b",
+      "score": 46.6,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 9.3,
+          "party": "George Miller",
+          "number": "+15550000007"
+        },
+        {
+          "logic": "repeated-contact",
+          "score": 6.1,
+          "detail": "same pair, twice inside eight minutes",
+          "calls_in_run": 2
+        },
+        {
+          "logic": "high-traffic-originator",
+          "score": 23.7,
+          "calls_seen": 14
+        }
+      ]
+    },
+    {
+      "call_id": "d0-long",
+      "score": 8.0,
+      "logics": [
+        {
+          "logic": "known-party",
+          "score": 2.4,
+          "party": "Alice Carter",
+          "number": "+15550000001"
+        },
+        {
+          "logic": "long-call",
+          "score": 5.6,
+          "detail": "twenty minutes, well past the median",
+          "seconds": 1200
+        }
+      ]
+    },
+    {
       "call_id": "d1-h0",
       "score": 55.2,
       "logics": [

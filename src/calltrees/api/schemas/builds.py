@@ -67,6 +67,12 @@ class BuildParams(BaseModel):
     minimal_call_length: float = Field(
         0.0, ge=0, description="Drop calls shorter than this, in seconds"
     )
+    maximal_call_length: float = Field(
+        0.0, ge=0,
+        description="Drop calls longer than this, in seconds; 0 means no ceiling. "
+                    "Not max_call_duration: this filters what enters the forest, "
+                    "while that only widens the range that gets fetched",
+    )
     fan_out_limit: int | None = Field(
         None, ge=1, description="Max children per node; guards against hub numbers"
     )

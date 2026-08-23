@@ -16,6 +16,7 @@ the real thing answers in.
 | identity | `identities.json` | the directory's answer | see below |
 | speech | `transcripts.json` | the speech service's answer | see below |
 | speech | `transcripts-two-field.json` | the same answer, one field per side | see below |
+| speech | `transcripts-rows.json` | the same answer, a table of turns with times | see below |
 
 All three answer files are wired the same way, and it is worth understanding
 once: `config/<feature>.json` points `url` at the file with an **absolute**
@@ -27,9 +28,28 @@ it stays correct at any `batch_size`.
 
 ## The provider
 
-`sample-records.json` — 68 records, 10 seeds, one scenario per calendar day so
-no case bleeds into another. Already wired as `local-sample` in
+`sample-records.json` — 74 records, one scenario per calendar day so no case
+bleeds into another. Already wired as `local-sample` in
 `config/providers.json`; the same entry appears in `providers.example.json`.
+
+**Day 0 also holds the cases the default UI parameters build**, because that is
+the search somebody runs first and it should show what the tool does:
+
+- **a run of three** (`d0-rep-a/b/c`, Iris Bauer → Farah Haddad) and **a run of
+  two** (`d0-pair-a/b`, Jonas Weber → George Miller). Consecutive calls between
+  the same pair, which the graph draws as one arrow with a ×N badge and the
+  details panel takes apart into a tab per call. Their scores are deliberately
+  far apart — 12.5, 88.2 and one the service had no opinion about — so the
+  arrow's colour (the highest, 88.2) is visibly not the tree's number (a mean,
+  around 42), and the unscored tab reads as unscored rather than as zero.
+- **a twenty-minute call** (`d0-long`, Karim Aziz → Alice Carter), which is
+  what `maximal_call_length` is for: set it to 600 and this is the one call
+  that goes. It is a root with no branch of its own, so removing it changes the
+  forest's shape and nothing else.
+
+Karim Aziz has **no identity card**, so the views fall back to the
+identification the CDR itself carries — the middle step of the three-step name
+preference, in the same tree as parties who do have cards.
 
 Seeds: `+15550100001` up-tree cascade with decoys (pinned by the test suite),
 `+15550200001` fan-out hub, `+15550300001` 8-hop chain, `+15550400001` /
@@ -188,3 +208,49 @@ like one the engine measured. And speakers here are **channels**: `d5-ov1`,
 where the handset is passed to a third person mid-call, comes back with that
 voice on side B, which is what a two-channel recording of that call would
 actually hold.
+
+Both derived files are **generated**, not maintained: run
+`python tools/transcript_shapes.py` after editing `transcripts.json` and they
+are rewritten from it, so the words stay identical across all three and only
+the encoding differs.
+
+### The same speech again, as a table of turns
+
+`transcripts-rows.json` is the third shape, and the one a service that answers
+out of a database tends to send: **a row per turn** rather than a row per call.
+The call id repeats down the table, and each row holds one thing each side said
+with the seconds after the call started that they said it.
+
+```json
+{ "results": [
+  { "ID": "d0-c4", "A_speaker_text": "are you at the depot", "A_time": 0.0,
+                   "B_speaker_text": "the gate is shut",     "B_time": 4.6 },
+  { "ID": "d0-c4", "A_speaker_text": "then take the rank",   "A_time": 10.2,
+                   "B_speaker_text": "on my way",            "B_time": 17.0 } ] }
+```
+
+To run against it, point `config/transcripts.json` at this file and set in its
+`response`:
+
+```json
+"id_key": "ID",
+"a_text_key": "A_speaker_text", "b_text_key": "B_speaker_text",
+"a_time_key": "A_time",         "b_time_key": "B_time"
+```
+
+**Rows sharing an id are one call**, read in the order they arrived. There is no
+switch for that and no third code path: it is the two-field shape one line at a
+time, and a field holding a single turn simply splits into one piece. What it
+replaced was a real hazard — keying rows straight into a dictionary by call id
+would have kept the *last* row of each conversation and dropped the rest without
+a word.
+
+Unlike `transcripts-two-field.json`, **this shape does carry times**, because
+the table has a column for them; drop the two `*_time_key` lines and the turns
+arrive with none, which the viewer draws as no time rather than as `0:00`.
+Within one row the two times decide who spoke first; across rows the order is
+the service's own and is never re-sorted. The calls `transcripts.json` returns
+as whole undivided text are one row here with no time columns at all.
+
+The language, engine and confidence sit on the **first row of each call only** —
+one call has one of each however many rows carried it.

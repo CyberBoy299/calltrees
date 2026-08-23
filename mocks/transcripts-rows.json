@@ -1,0 +1,1403 @@
+{
+  "_comment": [
+    "The same speech as transcripts.json, in the shape a service answers with",
+    "when it sends a TABLE OF TURNS rather than a row per call: the call id",
+    "repeats down the table, and each row holds one thing each side said with",
+    "the seconds after the call started that they said it.",
+    "",
+    "  { \"results\": [",
+    "      { \"ID\": \"d0-c7\", \"A_speaker_text\": \"...\", \"A_time\": 0.0,",
+    "                        \"B_speaker_text\": \"...\", \"B_time\": 4.6 },",
+    "      { \"ID\": \"d0-c7\", \"A_speaker_text\": \"...\", \"A_time\": 10.2, ... } ] }",
+    "",
+    "Rows sharing an id are ONE call, read in the order they arrived. There is",
+    "no switch for that -- it is the two-channel shape one line at a time, and",
+    "a field holding a single turn simply splits into one piece.",
+    "",
+    "To run against this instead, point config/transcripts.json at this file",
+    "and set in its \"response\":",
+    "",
+    "  \"id_key\": \"ID\",",
+    "  \"a_text_key\": \"A_speaker_text\", \"b_text_key\": \"B_speaker_text\",",
+    "  \"a_time_key\": \"A_time\",         \"b_time_key\": \"B_time\"",
+    "",
+    "UNLIKE transcripts-two-field.json, THIS SHAPE CARRIES TIMES, because the",
+    "table has a column for them. Drop the two *_time_key lines and the turns",
+    "arrive with no times at all -- which the viewer draws as no time, never",
+    "as 0:00.",
+    "",
+    "The language, engine and confidence sit on the FIRST row of each call",
+    "only -- one call has one of each however many rows carried it.",
+    "",
+    "The calls transcripts.json returns as whole undivided text are one row",
+    "here with no time columns at all, which is the same call and the same",
+    "absence of a measurement.",
+    "",
+    "Generated from transcripts.json by tools/transcript_shapes.py, so the",
+    "words are identical and only the encoding differs. Speakers are CHANNELS",
+    "here: where transcripts.json has a third voice (d5-ov1, the handset",
+    "passed to somebody else mid-call) that voice shares side B, because that",
+    "is what a two-channel recording of the call would have been."
+  ],
+  "results": [
+    {
+      "ID": "d0-c7",
+      "A_speaker_text": "Farah? It's Hana. Are you covering the desk or is Alice on it?",
+      "A_time": 0.0,
+      "B_speaker_text": "Alice has it until two. I'm only in early for the airport runs.",
+      "B_time": 4.6,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d0-c7",
+      "A_speaker_text": "Fine. Tell whoever's listening that the barrier at Depot 4 is dragging again.",
+      "A_time": 10.2,
+      "B_speaker_text": "Dragging how? It lifted for me at six.",
+      "B_time": 17.0
+    },
+    {
+      "ID": "d0-c7",
+      "A_speaker_text": "Half way and then it stops. George nearly took the roof off the NT-330 on it.",
+      "A_time": 23.9,
+      "B_speaker_text": "I'll pass it on. Don't let anyone force it, the arm bends and then nobody gets out.",
+      "B_time": 31.5
+    },
+    {
+      "ID": "d0-c6",
+      "A_speaker_text": "Dmitri, it's George. The gate arm at four is bent.",
+      "A_time": 0.0,
+      "B_speaker_text": "Bent, or slow?",
+      "B_time": 5.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d0-c6",
+      "A_speaker_text": "Bent. It goes up about a foot and sits there humming.",
+      "A_time": 9.4,
+      "B_speaker_text": "That's the third time this week. I'll come down and release it by hand.",
+      "B_time": 16.8
+    },
+    {
+      "ID": "d0-c6",
+      "A_speaker_text": "Do it before the afternoon shift or you'll have six cars stacked up on the ramp.",
+      "A_time": 24.5,
+      "B_speaker_text": "Understood. Give me twenty minutes.",
+      "B_time": 31.4
+    },
+    {
+      "ID": "d0-c5",
+      "A_speaker_text": "כרמלה? זו פרח מהמוקד.",
+      "A_time": 0.0,
+      "B_speaker_text": "כן, אני בדרך למרכז. מה קרה?",
+      "B_time": 4.4,
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.89
+    },
+    {
+      "ID": "d0-c5",
+      "A_speaker_text": "השער במחסן ארבע תקוע שוב. אל תיכנסי משם, תעקפי מרחוב הנמל.",
+      "A_time": 11.6,
+      "B_speaker_text": "הבנתי. ובן? הוא כבר שם עם נוסע במונה.",
+      "B_time": 19.5
+    },
+    {
+      "ID": "d0-c5",
+      "A_speaker_text": "דמיטרי יורד לשחרר את זה ידנית. תגידי לבן לא לנסות לצאת לאחור אל הכביש הראשי.",
+      "A_time": 27.4,
+      "B_speaker_text": "אני מעדכנת אותו עכשיו.",
+      "B_time": 35.5
+    },
+    {
+      "ID": "d0-c3",
+      "A_speaker_text": "Ben, it's Dmitri. Are you still at the gate?",
+      "A_time": 0.0,
+      "B_speaker_text": "Still at the gate. Nothing has moved.",
+      "B_time": 4.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d0-c3",
+      "A_speaker_text": "I'm walking down now with the release key. Kill the engine, it'll be five minutes.",
+      "A_time": 10.7,
+      "B_speaker_text": "I've got a fare on the meter. She can see the numbers going round.",
+      "B_time": 18.4
+    },
+    {
+      "ID": "d0-c3",
+      "A_speaker_text": "Then stop the meter and tell her the company is covering the wait. Do not reverse out onto the main road.",
+      "A_time": 26.5,
+      "B_speaker_text": "I wasn't going to. There's a bus lane right behind me.",
+      "B_time": 35.4
+    },
+    {
+      "ID": "d0-c3",
+      "A_speaker_text": "Good. Elena will call you about the fare, don't argue with her about it.",
+      "A_time": 43.5,
+      "B_speaker_text": "I never argue with Elena.",
+      "B_time": 52.4
+    },
+    {
+      "ID": "d0-c4",
+      "A_speaker_text": "Ben? Elena, accounts. Dmitri says you're stopped at the gate.",
+      "A_time": 0.0,
+      "B_speaker_text": "Fifteen minutes now. The meter was running for the first eight.",
+      "B_time": 5.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d0-c4",
+      "A_speaker_text": "Then void the wait and re-open the fare from the moment you move. I'll note it against the depot, not against you.",
+      "A_time": 11.5,
+      "B_speaker_text": "She's asked twice whether she's paying for this.",
+      "B_time": 19.5
+    },
+    {
+      "ID": "d0-c4",
+      "A_speaker_text": "She isn't. Tell her that in those words, not 'we'll sort it out later'.",
+      "A_time": 25.4,
+      "B_speaker_text": "Right. And the airport run at one?",
+      "B_time": 33.5
+    },
+    {
+      "ID": "d0-c4",
+      "A_speaker_text": "Reassigned to Carla. You won't make it and I'm not having two late fares in one afternoon.",
+      "A_time": 40.4
+    },
+    {
+      "ID": "d0-c8",
+      "A_speaker_text": "Hello? Is there a car coming or not?",
+      "A_time": 0.0,
+      "B_speaker_text": "You're through to Northline dispatch. Which pickup is this?",
+      "B_time": 4.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85
+    },
+    {
+      "ID": "d0-c8",
+      "A_speaker_text": "Harbour Street. I booked it twenty minutes ago.",
+      "A_time": 11.5,
+      "B_speaker_text": "The driver is held at our depot gate. I can send another car and it will be with you in six minutes.",
+      "B_time": 17.5
+    },
+    {
+      "ID": "d0-c8",
+      "A_speaker_text": "Six. Not another twenty.",
+      "A_time": 26.4,
+      "B_speaker_text": "Six. I'm putting it out now.",
+      "B_time": 31.5
+    },
+    {
+      "ID": "d0-c2",
+      "A_speaker_text": "Carla calling in about the Harbour Street fare. She says she is empty on the rank at the station and can be there in six minutes if Ben is still stuck at the gate. Alice confirms and asks her to take the one o'clock airport run as well."
+    },
+    {
+      "ID": "d0-c1",
+      "A_speaker_text": "Northline, this is Alice.",
+      "A_time": 0.0,
+      "B_speaker_text": "It's Ben. The barrier still hasn't lifted.",
+      "B_time": 3.6,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94
+    },
+    {
+      "ID": "d0-c1",
+      "A_speaker_text": "I know. Dmitri's on his way down with the key.",
+      "A_time": 9.8,
+      "B_speaker_text": "He's been on his way for ten minutes. My fare has got out of the car.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d0-c1",
+      "A_speaker_text": "She's not your fare any more, I've given Harbour Street to Carla. Six minutes.",
+      "A_time": 22.5,
+      "B_speaker_text": "So I sit here.",
+      "B_time": 29.4
+    },
+    {
+      "ID": "d0-c1",
+      "A_speaker_text": "You sit there, and when the gate goes up you come straight back to the rank. Elena has voided the wait, so don't take it up with her again.",
+      "A_time": 35.4,
+      "B_speaker_text": "Understood. Tell Dmitri to hurry.",
+      "B_time": 44.5
+    },
+    {
+      "ID": "d0-c1",
+      "A_speaker_text": "He can hear you from here.",
+      "A_time": 49.4
+    },
+    {
+      "ID": "d0-dec-offanchor",
+      "A_speaker_text": "Morning. Nobody's answering the depot line.",
+      "A_time": 0.0,
+      "B_speaker_text": "It's seven, there's only me. What do you need?",
+      "B_time": 5.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88
+    },
+    {
+      "ID": "d0-dec-offanchor",
+      "A_speaker_text": "The gate code. It's changed and my card doesn't open the barrier.",
+      "A_time": 12.4,
+      "B_speaker_text": "Nothing has changed. The barrier is faulty. I'll log it.",
+      "B_time": 20.5
+    },
+    {
+      "ID": "d1-h0",
+      "A_speaker_text": "Alice, is the afternoon board up yet?",
+      "A_time": 0.0,
+      "B_speaker_text": "Not yet. The office system went down at eleven.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d1-h0",
+      "A_speaker_text": "So do I start at two or at three?",
+      "A_time": 10.5,
+      "B_speaker_text": "Two. Same as last week. I'll call everyone rather than wait for the board.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d1-h1",
+      "A_speaker_text": "It's Carla. Am I on the airport rota?",
+      "A_time": 0.0,
+      "B_speaker_text": "You are, from two.",
+      "B_time": 3.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d1-h1",
+      "A_speaker_text": "Then somebody needs to tell Hana, she thinks she has it.",
+      "A_time": 8.4,
+      "B_speaker_text": "I'll tell her. Don't the two of you sort it out between yourselves this time.",
+      "B_time": 14.4
+    },
+    {
+      "ID": "d1-h2",
+      "A_speaker_text": "Alice, Dmitri. The board is down, I know.",
+      "A_time": 0.0,
+      "B_speaker_text": "Everyone knows. You're the fourth call in four minutes.",
+      "B_time": 4.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94
+    },
+    {
+      "ID": "d1-h2",
+      "A_speaker_text": "I'm calling about the gate, not the board. It's fixed. Properly this time, new arm.",
+      "A_time": 11.4,
+      "B_speaker_text": "That is the first good news today.",
+      "B_time": 18.4
+    },
+    {
+      "ID": "d1-h4",
+      "A_speaker_text": "אליס, זו פרח. אני מתחילה בשמונה או בתשע?",
+      "A_time": 0.0,
+      "B_speaker_text": "בשמונה. הלוח עדיין לא עלה, אז אני מודיעה לכולם בטלפון.",
+      "B_time": 4.4,
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d1-h4",
+      "A_speaker_text": "בסדר. ותגידי לג׳ורג׳ שהוא משאיר לי את הרכב מלא הפעם.",
+      "A_time": 10.4,
+      "B_speaker_text": "אני אגיד לו. הוא לא יקשיב, אבל אני אגיד.",
+      "B_time": 17.4
+    },
+    {
+      "ID": "d1-h7",
+      "A_speaker_text": "שלום, זו פרח מהמוקד.",
+      "A_time": 0.0,
+      "B_speaker_text": "כן, אני בדרך לתחנה. תגידי לו שאני מאחר בעשר דקות.",
+      "B_time": 3.5,
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.84
+    },
+    {
+      "ID": "d1-h7",
+      "A_speaker_text": "אני מעדכנת אותו עכשיו.",
+      "A_time": 9.6
+    },
+    {
+      "ID": "d1-h8",
+      "A_speaker_text": "Is that dispatch? Nobody has called me back.",
+      "A_time": 0.0,
+      "B_speaker_text": "You're on the list. Two o'clock, station rank.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85
+    },
+    {
+      "ID": "d1-h8",
+      "A_speaker_text": "I was told the depot.",
+      "A_time": 10.4,
+      "B_speaker_text": "The rank. The depot gate has been out all week and I'm not sending anyone through it.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d1-h1c1",
+      "A_speaker_text": "Ben, it's Elena. Your fuel card was declined again.",
+      "A_time": 0.0,
+      "B_speaker_text": "Same as Tuesday.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d1-h1c1",
+      "A_speaker_text": "Tuesday was the pump. Today it's the card. Use the depot pump until I've reissued it.",
+      "A_time": 9.4
+    },
+    {
+      "ID": "d1-h1c4",
+      "A_speaker_text": "Ben? Hana. Did Alice give you the airport run?",
+      "A_time": 0.0,
+      "B_speaker_text": "She gave it to Carla.",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d1-h1c4",
+      "A_speaker_text": "Of course she did.",
+      "A_time": 8.4,
+      "B_speaker_text": "Take it up with Alice, not with me. I only drive where I'm sent.",
+      "B_time": 14.4
+    },
+    {
+      "ID": "d2-hop6",
+      "A_speaker_text": "Farah, George. Somebody left a bag on my back seat.",
+      "A_time": 0.0,
+      "B_speaker_text": "What sort of bag?",
+      "B_time": 5.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d2-hop6",
+      "A_speaker_text": "A laptop bag. Airport run, this morning, the one that paid cash.",
+      "A_time": 11.4,
+      "B_speaker_text": "Then it goes to the office, not the lost property box. I'll pass it up.",
+      "B_time": 19.4
+    },
+    {
+      "ID": "d2-hop5",
+      "A_speaker_text": "אלנה, יש תיק מחשב שנשאר במונית של ג׳ורג׳.",
+      "A_time": 0.0,
+      "B_speaker_text": "מהנסיעה לשדה התעופה?",
+      "B_time": 4.9,
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d2-hop5",
+      "A_speaker_text": "כן. שילמו במזומן, אז אין לנו שם.",
+      "A_time": 11.4,
+      "B_speaker_text": "אני מעבירה לדמיטרי. אל תשאירו אותו במשרד בלילה.",
+      "B_time": 18.4
+    },
+    {
+      "ID": "d2-hop4",
+      "A_speaker_text": "Dmitri, Elena. Lost laptop bag, George's car.",
+      "A_time": 0.0,
+      "B_speaker_text": "Cash fare?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d2-hop4",
+      "A_speaker_text": "Cash fare. No name, no number.",
+      "A_time": 10.4,
+      "B_speaker_text": "Then it sits in the safe and we wait to be called. I'll tell Carla in case they ring the rank.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d2-hop3",
+      "A_speaker_text": "Carla, it's Dmitri. If anyone rings about a laptop bag, it's in the office safe.",
+      "A_time": 0.0,
+      "B_speaker_text": "Airport run this morning?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d2-hop3",
+      "A_speaker_text": "That's the one. Don't describe it to them, make them describe it to you.",
+      "A_time": 10.4,
+      "B_speaker_text": "I know how it works.",
+      "B_time": 17.4
+    },
+    {
+      "ID": "d2-hop2",
+      "A_speaker_text": "Ben, has anyone asked you about a bag today?",
+      "A_time": 0.0,
+      "B_speaker_text": "A woman at the station asked. I sent her to the office.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d2-hop2",
+      "A_speaker_text": "Good. It's in the safe. She'll have to describe it before anyone hands it over.",
+      "A_time": 9.4,
+      "B_speaker_text": "She described it to me. Grey, with a red strap.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d2-hop2",
+      "A_speaker_text": "Then tell Alice that, it saves the whole performance.",
+      "A_time": 21.4
+    },
+    {
+      "ID": "d2-hop1",
+      "A_speaker_text": "Alice, the bag from this morning -- grey, red strap.",
+      "A_time": 0.0,
+      "B_speaker_text": "And the woman at the station said the same?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94
+    },
+    {
+      "ID": "d2-hop1",
+      "A_speaker_text": "Word for word, to me, before anyone told her.",
+      "A_time": 10.4,
+      "B_speaker_text": "Then she can have it. I'll call the office and put her name against it.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d2-hop1",
+      "A_speaker_text": "Six people to move one bag across a car park.",
+      "A_time": 23.4,
+      "B_speaker_text": "That is the job, Ben.",
+      "B_time": 29.4
+    },
+    {
+      "ID": "d4-e0",
+      "A_speaker_text": "Ben, it's Alice. Come back to the depot when you drop.",
+      "A_time": 0.0,
+      "B_speaker_text": "Something wrong?",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94
+    },
+    {
+      "ID": "d4-e0",
+      "A_speaker_text": "Nothing wrong. Everyone in, fifteen minutes, and I'm not saying it eight more times.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e1",
+      "A_speaker_text": "Carla, depot, fifteen minutes.",
+      "A_time": 0.0,
+      "B_speaker_text": "I've got a fare to the airport.",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d4-e1",
+      "A_speaker_text": "Finish it and then come. You're the only one with a good excuse today.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e3",
+      "A_speaker_text": "Elena, are you still in the office?",
+      "A_time": 0.0,
+      "B_speaker_text": "Where else would I be.",
+      "B_time": 3.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.94
+    },
+    {
+      "ID": "d4-e3",
+      "A_speaker_text": "Stay there. I'm bringing all of them in and someone has to hold the phones.",
+      "A_time": 7.4
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "Alice, I want this on the record. That was the third time this week.",
+      "A_time": 0.0,
+      "B_speaker_text": "It's on the record. It has been on the record since Monday.",
+      "B_time": 6.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "Then why is the arm still bent? George reported it, Hana reported it, I sat under it for twenty minutes.",
+      "A_time": 14.5,
+      "B_speaker_text": "Because the part comes from the manufacturer and the manufacturer has a two-week lead time. Dmitri has ordered it twice.",
+      "B_time": 26.5
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "Twice? So the first order went nowhere.",
+      "A_time": 38.5,
+      "B_speaker_text": "The first order went to the wrong depot. Hold on, he's here, I'll put him on.",
+      "B_time": 47.5
+    },
+    {
+      "ID": "d5-ov1",
+      "B_speaker_text": "Ben, it's Dmitri. The part is at Depot 2. I'm collecting it tonight.",
+      "B_time": 60.0
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "Tonight, or tonight the way the key was going to take five minutes?",
+      "A_time": 70.5,
+      "B_speaker_text": "Tonight. And until it's on, nobody goes through that gate -- everyone starts and ends at the station rank.",
+      "B_time": 80.5
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "That is what I have been asking for since Monday.",
+      "A_time": 94.5,
+      "B_speaker_text": "And now it is the instruction. Ben, take the rest of the shift from the rank and put the wait through as depot time.",
+      "B_time": 105.0
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "Elena voided the last one.",
+      "A_time": 118.5,
+      "B_speaker_text": "Elena voided the fare. The wait is yours and you are being paid for it. There is a difference and you know there is.",
+      "B_time": 126.5
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "Fine. From the rank.",
+      "A_time": 139.0,
+      "B_speaker_text": "I'll call you when the arm is on. Probably before your morning run.",
+      "B_time": 147.5
+    },
+    {
+      "ID": "d5-ov1",
+      "A_speaker_text": "I'll believe it when it lifts.",
+      "A_time": 158.5
+    },
+    {
+      "ID": "d5-ov2",
+      "A_speaker_text": "Ben, are you on with Alice? Your line's engaged.",
+      "A_time": 0.0,
+      "B_speaker_text": "Still on with her. And Dmitri now.",
+      "B_time": 5.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d5-ov2",
+      "A_speaker_text": "Then tell them the rank is full. Eleven cars and nowhere to put the twelfth.",
+      "A_time": 12.4,
+      "B_speaker_text": "That will go down well. Hold on.",
+      "B_time": 20.4
+    },
+    {
+      "ID": "d5-ov2",
+      "A_speaker_text": "I'm not holding on, I'm blocking a bus stop. Just say it to them.",
+      "A_time": 30.5
+    },
+    {
+      "ID": "d7-m1c",
+      "A_speaker_text": "Ben, Hana. Are you at the station or the depot?",
+      "A_time": 0.0,
+      "B_speaker_text": "The rank. Nobody's allowed through the gate.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d7-m1c",
+      "A_speaker_text": "Since when?",
+      "A_time": 9.4,
+      "B_speaker_text": "Since Friday. Read your messages once a week and you'd know.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d7-m2c",
+      "A_speaker_text": "Is this the taxi office? I was cut off.",
+      "A_time": 0.0,
+      "B_speaker_text": "This is a driver's phone. I can put it through.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86
+    },
+    {
+      "ID": "d7-m2c",
+      "A_speaker_text": "I've been trying since this morning about a bag.",
+      "A_time": 10.4,
+      "B_speaker_text": "Grey, red strap? It's in the office safe. Ask for Alice and describe it to her, not to me.",
+      "B_time": 17.4
+    },
+    {
+      "ID": "d9-rep-c",
+      "A_speaker_text": "Ben, the car won't start.",
+      "A_time": 0.0,
+      "B_speaker_text": "Which one?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d9-rep-c",
+      "A_speaker_text": "NT-207. It turns over and dies.",
+      "A_time": 9.4
+    },
+    {
+      "ID": "d9-rep-b",
+      "A_speaker_text": "It's me again. It caught, then died again.",
+      "A_time": 0.0,
+      "B_speaker_text": "Leave it. You'll flatten the battery and then it's a tow.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d9-rep-b",
+      "A_speaker_text": "I've got a school run in twenty minutes.",
+      "A_time": 10.4
+    },
+    {
+      "ID": "d9-rep-a",
+      "A_speaker_text": "Third time. It's dead.",
+      "A_time": 0.0,
+      "B_speaker_text": "Right. Take mine, it's on the rank with the keys over the visor.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d9-rep-a",
+      "A_speaker_text": "And what do you drive?",
+      "A_time": 10.4,
+      "B_speaker_text": "Nothing, apparently. I'll call Alice.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d9-root",
+      "A_speaker_text": "Alice, NT-207 is dead on the depot forecourt.",
+      "A_time": 0.0,
+      "B_speaker_text": "Dead how?",
+      "B_time": 5.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d9-root",
+      "A_speaker_text": "Turns over, catches, dies. Carla tried it three times in six minutes.",
+      "A_time": 11.4,
+      "B_speaker_text": "Then she's flattened it. Tell her to stop.",
+      "B_time": 18.4
+    },
+    {
+      "ID": "d9-root",
+      "A_speaker_text": "I told her. She's taken my car and I'm standing here.",
+      "A_time": 26.4,
+      "B_speaker_text": "Of course she has. Get the spare keys from Elena and I'll book the recovery for the 207.",
+      "B_time": 32.4
+    },
+    {
+      "ID": "not-in-this-forest",
+      "A_speaker_text": "Belongs to somebody else's query.",
+      "A_time": 0.0,
+      "language": "en",
+      "engine": "mock-stt-1"
+    },
+    {
+      "ID": "d0-dec-short",
+      "A_speaker_text": "Ben? You're breaking up --",
+      "A_time": 0.0,
+      "B_speaker_text": "Say again, I'm right under the gate.",
+      "B_time": 2.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.61
+    },
+    {
+      "ID": "d0-dec-gap",
+      "A_speaker_text": "An early call, two hours before any of the rest: a school-contract passenger who has dialled a driver's mobile trying to reach the office. He is told the office answers after eleven, says he has already tried twice, and is given Elena's direct number instead. Nothing to do with the gate."
+    },
+    {
+      "ID": "d0-dec-wrongdir",
+      "A_speaker_text": "It's the taxi office. You rang about a fare to Harbour Street.",
+      "A_time": 0.0,
+      "B_speaker_text": "An hour ago, yes.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88
+    },
+    {
+      "ID": "d0-dec-wrongdir",
+      "A_speaker_text": "I know. There's a car stuck behind the depot gate and I'm short.",
+      "A_time": 10.4,
+      "B_speaker_text": "So am I still waiting or am I not?",
+      "B_time": 18.4
+    },
+    {
+      "ID": "d0-dec-wrongdir",
+      "A_speaker_text": "Six minutes. Carla's empty at the station and she's coming to you.",
+      "A_time": 25.4,
+      "B_speaker_text": "Six minutes, and then I walk.",
+      "B_time": 34.4
+    },
+    {
+      "ID": "d0-dec-wrongdir",
+      "A_speaker_text": "You won't need to. She's already moving.",
+      "A_time": 40.4
+    },
+    {
+      "ID": "d0-rep-a",
+      "A_speaker_text": "Farah? It's Iris at the yard. The NT-330 is back in with the same fault.",
+      "A_time": 0.0,
+      "B_speaker_text": "The gearbox again?",
+      "B_time": 5.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d0-rep-a",
+      "A_speaker_text": "The same. I'll not sign it off a third time.",
+      "A_time": 7.9,
+      "B_speaker_text": "Leave it with me, I'll tell Alice when she's off the line.",
+      "B_time": 11.4
+    },
+    {
+      "ID": "d0-rep-b",
+      "A_speaker_text": "Me again. Who authorised the part that went in on Tuesday?",
+      "A_time": 0.0,
+      "B_speaker_text": "It came through on the depot handset, not mine.",
+      "B_time": 4.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88
+    },
+    {
+      "ID": "d0-rep-b",
+      "A_speaker_text": "Then somebody signed my name to it.",
+      "A_time": 8.3,
+      "B_speaker_text": "Don't say that on this line.",
+      "B_time": 11.2
+    },
+    {
+      "ID": "d0-rep-c",
+      "A_speaker_text": "Last time, I promise. Is George still down as the driver on it?",
+      "A_time": 0.0,
+      "B_speaker_text": "He is, until the contract ends.",
+      "B_time": 4.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d0-rep-c",
+      "A_speaker_text": "Right. Then he needs to hear this from me, not from the paperwork.",
+      "A_time": 7.5,
+      "B_speaker_text": "Ring him yourself. I've a shift to run.",
+      "B_time": 12.6
+    },
+    {
+      "ID": "d0-pair-a",
+      "A_speaker_text": "George, it's Jonas. Are you taking the airport run or am I?",
+      "A_time": 0.0,
+      "B_speaker_text": "You are. I'm still at Depot 4 waiting on the barrier.",
+      "B_time": 4.6,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d0-pair-a",
+      "A_speaker_text": "Again?",
+      "A_time": 8.8,
+      "B_speaker_text": "Again.",
+      "B_time": 11.2
+    },
+    {
+      "ID": "d0-pair-b",
+      "A_speaker_text": "It's me. Dmitri wants to know why the 330 was signed off.",
+      "A_time": 0.0,
+      "B_speaker_text": "Tell him to ask the yard, not me.",
+      "B_time": 4.5,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d0-pair-b",
+      "A_speaker_text": "He will. He's ringing the depot now.",
+      "A_time": 7.3
+    },
+    {
+      "ID": "d0-long",
+      "A_speaker_text": "Alice, I'll leave the line open while I work through the sheets.",
+      "A_time": 0.0,
+      "B_speaker_text": "That's fine, I'm here until two.",
+      "B_time": 5.0,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86
+    },
+    {
+      "ID": "d0-long",
+      "A_speaker_text": "Read me the first column when you have it.",
+      "A_time": 7.7,
+      "B_speaker_text": "Give me a minute.",
+      "B_time": 11.1
+    },
+    {
+      "ID": "d0-long",
+      "A_speaker_text": "Take it. I'm not going anywhere.",
+      "A_time": 13.5
+    },
+    {
+      "ID": "d1-h3",
+      "A_speaker_text": "Alice, it's Elena. How many have called you now?",
+      "A_time": 0.0,
+      "B_speaker_text": "Six. In eight minutes.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d1-h3",
+      "A_speaker_text": "Put the two o'clock list on paper and I'll read it out to the rest.",
+      "A_time": 9.4,
+      "B_speaker_text": "There is no list. That is what the board was for.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d1-h3",
+      "A_speaker_text": "Then tell me who you've promised what, and I'll write it as you speak.",
+      "A_time": 24.4
+    },
+    {
+      "ID": "d1-h5",
+      "A_speaker_text": "Alice, George. Am I two or three?",
+      "A_time": 0.0,
+      "B_speaker_text": "Two.",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d1-h5",
+      "A_speaker_text": "Hana said three.",
+      "A_time": 8.4,
+      "B_speaker_text": "Hana is guessing, the same as you are. Two, and be at the rank, not the depot.",
+      "B_time": 14.4
+    },
+    {
+      "ID": "d1-h5",
+      "A_speaker_text": "The rank. Right.",
+      "A_time": 22.4
+    },
+    {
+      "ID": "d1-h6",
+      "A_speaker_text": "Alice, I've had George on saying I'm wrong about the airport.",
+      "A_time": 0.0,
+      "B_speaker_text": "You are wrong about the airport. Carla has it.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d1-h6",
+      "A_speaker_text": "Then why was I told on Friday --",
+      "A_time": 9.4,
+      "B_speaker_text": "Because on Friday it was yours and today it is not. The board went down, not my memory.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d1-h6",
+      "A_speaker_text": "Fine. What have I got?",
+      "A_time": 24.4,
+      "B_speaker_text": "Station rank from two, same as George. The pair of you can share the argument there.",
+      "B_time": 30.4
+    },
+    {
+      "ID": "d1-h1c0",
+      "A_speaker_text": "Ben, has Alice called you back yet?",
+      "A_time": 0.0,
+      "B_speaker_text": "Not yet.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d1-h1c0",
+      "A_speaker_text": "Nor me. I've told her the gate is fixed and she's still sending everyone to the rank.",
+      "A_time": 8.4,
+      "B_speaker_text": "Then she hasn't heard you. She's had the phone to her ear all morning.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d1-h1c0",
+      "A_speaker_text": "I'll ring her again on the hour.",
+      "A_time": 22.4
+    },
+    {
+      "ID": "d1-h1c2",
+      "A_speaker_text": "Ben, it's Farah. Is the office answering you?",
+      "A_time": 0.0,
+      "B_speaker_text": "Eventually. You have to keep trying.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.89
+    },
+    {
+      "ID": "d1-h1c2",
+      "A_speaker_text": "I've tried four times. I'd rather hear it from you -- is it two o'clock or is it not?",
+      "A_time": 9.4,
+      "B_speaker_text": "It's two. She said two to me and two to Dmitri.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d1-h1c2",
+      "A_speaker_text": "That'll do. I'm not ringing her a fifth time.",
+      "A_time": 23.4
+    },
+    {
+      "ID": "d1-h1c3",
+      "A_speaker_text": "Ben. Did she put you on the rank as well?",
+      "A_time": 0.0,
+      "B_speaker_text": "The rank, from two.",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d1-h1c3",
+      "A_speaker_text": "Then there'll be five of us on it and three fares all afternoon.",
+      "A_time": 8.4,
+      "B_speaker_text": "Take it up with the board. When somebody puts the board back.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d1-h1c3",
+      "A_speaker_text": "That's what I said to her. Word for word.",
+      "A_time": 23.4
+    },
+    {
+      "ID": "d3-cycA-c",
+      "A_speaker_text": "Carla, tell Ben the insurance forms have to be in by Friday.",
+      "A_time": 0.0,
+      "B_speaker_text": "Tell him yourself, he's on the rank.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d3-cycA-c",
+      "A_speaker_text": "I've got the phone glued to my ear. Pass it on, that's all I'm asking.",
+      "A_time": 9.4,
+      "B_speaker_text": "Fine. Friday, insurance forms.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d3-cycA-b",
+      "A_speaker_text": "Ben. Insurance forms, Friday. From Alice.",
+      "A_time": 0.0,
+      "B_speaker_text": "Mine went in on Monday.",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d3-cycA-b",
+      "A_speaker_text": "Then tell her that, because she's asking me and I don't keep your paperwork.",
+      "A_time": 8.4,
+      "B_speaker_text": "I'll call her.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d3-cycA-a",
+      "A_speaker_text": "Alice, Carla says you want my insurance forms by Friday.",
+      "A_time": 0.0,
+      "B_speaker_text": "I do.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d3-cycA-a",
+      "A_speaker_text": "You've had them since Monday. They're in the tray on your own desk.",
+      "A_time": 9.4,
+      "B_speaker_text": "So they are. I asked Carla to chase you, and she's chased me back round to it.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d3-cycA-a",
+      "A_speaker_text": "That's the second time this month.",
+      "A_time": 24.4
+    },
+    {
+      "ID": "d3-cycB-c",
+      "A_speaker_text": "Farah, who's holding the spare key for the depot shutter?",
+      "A_time": 0.0,
+      "B_speaker_text": "Elena had it last.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d3-cycB-c",
+      "A_speaker_text": "Ask her for me, would you. I'm on a fare.",
+      "A_time": 9.4,
+      "B_speaker_text": "I'll ask.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d3-cycB-b",
+      "A_speaker_text": "אלנה, המפתח של התריס אצלך?",
+      "A_time": 0.0,
+      "B_speaker_text": "החזרתי אותו לפני שבועיים.",
+      "B_time": 4.0,
+      "language": "he",
+      "engine": "mock-stt-1",
+      "confidence": 0.88
+    },
+    {
+      "ID": "d3-cycB-b",
+      "A_speaker_text": "דמיטרי חושב שהוא אצלך.",
+      "A_time": 9.4,
+      "B_speaker_text": "דמיטרי חתם עליו בעצמו. אני אתקשר אליו ואזכיר לו.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d3-cycB-a",
+      "A_speaker_text": "Dmitri, the shutter key. You signed it out on the ninth.",
+      "A_time": 0.0,
+      "B_speaker_text": "Did I.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d3-cycB-a",
+      "A_speaker_text": "Your name, your handwriting. Farah has just rung me looking for it on your behalf.",
+      "A_time": 9.4,
+      "B_speaker_text": "Then it's in my glovebox and I've sent her round in a circle. I'll bring it back tonight.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d4-e2",
+      "A_speaker_text": "Dmitri, depot, fifteen minutes.",
+      "A_time": 0.0,
+      "B_speaker_text": "All of us?",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.93
+    },
+    {
+      "ID": "d4-e2",
+      "A_speaker_text": "All of you. Don't ask me why on the phone, I've six more to call.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e4",
+      "A_speaker_text": "Farah. Depot, fifteen minutes.",
+      "A_time": 0.0,
+      "B_speaker_text": "I'm mid-fare.",
+      "B_time": 3.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d4-e4",
+      "A_speaker_text": "Drop them and come. Everyone else is already turning round.",
+      "A_time": 7.4
+    },
+    {
+      "ID": "d4-e5",
+      "A_speaker_text": "George, depot, fifteen minutes.",
+      "A_time": 0.0,
+      "B_speaker_text": "Is this about the gate?",
+      "B_time": 3.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d4-e5",
+      "A_speaker_text": "It is not about the gate. Fifteen minutes.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e6",
+      "A_speaker_text": "Hana. Depot, fifteen minutes, everyone.",
+      "A_time": 0.0,
+      "B_speaker_text": "Carla told me. She rang before you did.",
+      "B_time": 3.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d4-e6",
+      "A_speaker_text": "Of course she did. Come anyway.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e7",
+      "A_speaker_text": "It's the office. Are you working this afternoon?",
+      "A_time": 0.0,
+      "B_speaker_text": "On and off.",
+      "B_time": 3.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.87
+    },
+    {
+      "ID": "d4-e7",
+      "A_speaker_text": "Then be at the depot in fifteen minutes. On, not off.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e8",
+      "A_speaker_text": "Depot. Fifteen minutes. That's the ninth time I've said it.",
+      "A_time": 0.0,
+      "B_speaker_text": "Who is this?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.86
+    },
+    {
+      "ID": "d4-e8",
+      "A_speaker_text": "Alice. From the office. Fifteen minutes.",
+      "A_time": 9.4
+    },
+    {
+      "ID": "d4-e1c1",
+      "A_speaker_text": "Hana, are you going in for this?",
+      "A_time": 0.0,
+      "B_speaker_text": "She called me twice. So yes.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d4-e1c1",
+      "A_speaker_text": "Nobody has said what it's about. That's the part I don't like.",
+      "A_time": 9.4,
+      "B_speaker_text": "Fifteen minutes and we'll know.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d4-e1c2",
+      "A_speaker_text": "Did the office get you as well?",
+      "A_time": 0.0,
+      "B_speaker_text": "Just now.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.87
+    },
+    {
+      "ID": "d4-e1c2",
+      "A_speaker_text": "Then it's everyone, not a few of us. I'd rather it were a few of us.",
+      "A_time": 8.4
+    },
+    {
+      "ID": "d4-e2c1",
+      "A_speaker_text": "It's Carla from the rank. You've had Alice on, haven't you?",
+      "A_time": 0.0,
+      "B_speaker_text": "Somebody has. She wouldn't say what for.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.88
+    },
+    {
+      "ID": "d4-e2c1",
+      "A_speaker_text": "She hasn't said it to any of us. Come to the depot and we'll find out together.",
+      "A_time": 9.4
+    },
+    {
+      "ID": "d6-b2",
+      "A_speaker_text": "Ben, your line was engaged twice.",
+      "A_time": 0.0,
+      "B_speaker_text": "It's been engaged all afternoon.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d6-b2",
+      "A_speaker_text": "The airport board has three arrivals inside twenty minutes. Somebody has to tell Alice.",
+      "A_time": 9.4,
+      "B_speaker_text": "I'll tell her. Stay on the rank.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d6-b1",
+      "A_speaker_text": "Alice, three arrivals inside twenty minutes at the airport.",
+      "A_time": 0.0,
+      "B_speaker_text": "Says who?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d6-b1",
+      "A_speaker_text": "Carla, off the board, just now.",
+      "A_time": 9.4,
+      "B_speaker_text": "Then take two cars off the rank and go. I'll hold the phones.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d7-m3c",
+      "A_speaker_text": "Is that the taxi office? I've been passed around all morning.",
+      "A_time": 0.0,
+      "B_speaker_text": "This is Elena, I'm in the office. Go on.",
+      "B_time": 4.9,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.89
+    },
+    {
+      "ID": "d7-m3c",
+      "A_speaker_text": "A laptop bag. Grey, with a red strap. I left it in a car last Wednesday.",
+      "A_time": 10.4,
+      "B_speaker_text": "We have it. I'm not going to hand it over on a phone call, though.",
+      "B_time": 18.4
+    },
+    {
+      "ID": "d7-m3c",
+      "A_speaker_text": "I've just described it to you.",
+      "A_time": 26.4,
+      "B_speaker_text": "You have, and that is why I believe you. Come to the office and ask for Alice.",
+      "B_time": 34.4
+    },
+    {
+      "ID": "d7-m3c",
+      "A_speaker_text": "What are your hours?",
+      "A_time": 44.4,
+      "B_speaker_text": "Until six. Bring something with your name on it.",
+      "B_time": 52.4
+    },
+    {
+      "ID": "d7-m3",
+      "A_speaker_text": "Alice, the woman about the laptop bag has finally got through.",
+      "A_time": 0.0,
+      "B_speaker_text": "Did she describe it?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.92
+    },
+    {
+      "ID": "d7-m3",
+      "A_speaker_text": "Grey, red strap, last Wednesday -- before I had said a word.",
+      "A_time": 9.4,
+      "B_speaker_text": "Then it's hers. I'll put her name against it when she comes in.",
+      "B_time": 16.4
+    },
+    {
+      "ID": "d7-m2",
+      "A_speaker_text": "Alice, somebody rang my phone about that bag.",
+      "A_time": 0.0,
+      "B_speaker_text": "Grey, red strap?",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.9
+    },
+    {
+      "ID": "d7-m2",
+      "A_speaker_text": "That's what she said. I sent her to the office.",
+      "A_time": 9.4,
+      "B_speaker_text": "She got there. Elena has already had her. You're the third to tell me today.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d7-m1",
+      "A_speaker_text": "Alice, about the bag --",
+      "A_time": 0.0,
+      "B_speaker_text": "Grey. Red strap. Office safe.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.91
+    },
+    {
+      "ID": "d7-m1",
+      "A_speaker_text": "Right. Hana asked me and I said I'd check.",
+      "A_time": 9.4,
+      "B_speaker_text": "Tell Hana it's dealt with. Tell her before she rings me as well.",
+      "B_time": 15.4
+    },
+    {
+      "ID": "d8-dec-national",
+      "A_speaker_text": "Is that the taxi? I'm calling the number in the paper.",
+      "A_time": 0.0,
+      "B_speaker_text": "You've got a driver's mobile, not the office.",
+      "B_time": 4.4,
+      "language": "en",
+      "engine": "mock-stt-1",
+      "confidence": 0.85
+    },
+    {
+      "ID": "d8-dec-national",
+      "A_speaker_text": "It's the number I dialled. Oh five five five, and then the rest of it.",
+      "A_time": 9.4,
+      "B_speaker_text": "That's an old listing. The office is a different number now -- I'll text it to you.",
+      "B_time": 16.4
+    }
+  ]
+}

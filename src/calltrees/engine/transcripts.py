@@ -11,7 +11,8 @@ A list of **segments**: a stretch of speech, when it happened, and who was
 speaking. `start` and `end` are OFFSETS IN SECONDS FROM THE START OF THE CALL,
 not epochs -- that is what every speech engine emits, and it is also the only
 form that survives a CDR whose clock disagrees with the audio's. A view that
-wants a wall-clock time adds the call's own start, which it has.
+wants a wall-clock time adds the call's own start, which it has. They are None
+where the service gave no time, which is a different thing from zero.
 
 `speaker` is whatever the engine labelled the turn: "A"/"B", "caller", a
 diarisation id, a name. It is never assumed to be one of two, because a
@@ -53,10 +54,17 @@ __all__ = [
 
 @dataclass(frozen=True)
 class TranscriptSegment:
-    """One stretch of speech. Offsets are seconds from the start of the call."""
+    """One stretch of speech. Offsets are seconds from the start of the call.
 
-    start: float = 0.0
-    end: float = 0.0
+    `start` and `end` are None where the service gave no time, and None is not
+    zero: a shape that carries no times at all -- one whole field per side of
+    the call, say -- would otherwise have every turn claiming it happened at
+    0:00, which is a measurement nobody made. A view draws the offset it has and
+    nothing where it has none.
+    """
+
+    start: float | None = None
+    end: float | None = None
     speaker: str = ""
     text: str = ""
     # The engine's own confidence in this stretch, 0..1, or None where it does

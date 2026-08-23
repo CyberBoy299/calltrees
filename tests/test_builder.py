@@ -546,6 +546,17 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(ConfigError):
             build_trees(source_for(), up_params(max_layers=2, minimal_tree_layers=3))
 
+    def test_negative_maximum_call_length_rejected(self):
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(), up_params(maximal_call_length=-1))
+
+    def test_a_ceiling_below_the_floor_is_rejected(self):
+        # No call can be both, so every record would be filtered out and the
+        # forest would come back empty as though the data held nothing.
+        with self.assertRaises(ConfigError):
+            build_trees(source_for(),
+                        up_params(minimal_call_length=120, maximal_call_length=60))
+
 
 class TestCircle(unittest.TestCase):
     """phone_numbers_circle: trees restricted to a closed circle of numbers.

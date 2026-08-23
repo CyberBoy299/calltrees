@@ -30,6 +30,9 @@ export const DEFAULT_PARAMS = {
   is_tree_up: true,
   max_layers: 4,
   minimal_call_length: 30,
+  // Blank, not 0: the field is empty until somebody wants a ceiling, and an
+  // empty box reads as "no maximum" where a 0 reads as a setting.
+  maximal_call_length: '',
   fan_out_limit: '',
   minimal_tree_layers: 0,
   minimal_tree_width: 0,
@@ -102,6 +105,12 @@ export function toApiParams(form) {
   // Omitted rather than sent as null: no cap is the library's default.
   if (String(form.fan_out_limit).trim()) {
     params.fan_out_limit = Number(form.fan_out_limit)
+  }
+  // Same for the ceiling on call length. Sending 0 would mean the same thing to
+  // the API, but omitting it keeps "the analyst asked for no maximum" and "the
+  // analyst asked for a maximum of nothing" from looking identical on the wire.
+  if (String(form.maximal_call_length).trim()) {
+    params.maximal_call_length = Number(form.maximal_call_length)
   }
   return params
 }
@@ -229,6 +238,9 @@ export default function ParamsForm({
         </label>
       </div>
 
+      {/* The two length bounds sit together, because they are one decision
+          about which calls are worth looking at and reading them apart invites
+          setting a ceiling below the floor. */}
       <div className="row">
         <label className="field">
           <span>{t('params.minCall')}</span>
@@ -241,6 +253,21 @@ export default function ParamsForm({
           />
         </label>
 
+        <label className="field">
+          <span>{t('params.maxCall')}</span>
+          <input
+            type="number"
+            min="0"
+            value={value.maximal_call_length}
+            onChange={set('maximal_call_length')}
+            placeholder={t('params.maxCallPlaceholder')}
+            disabled={disabled}
+          />
+          <small>{t('params.maxCallHint')}</small>
+        </label>
+      </div>
+
+      <div className="row">
         <label className="field">
           <span>{t('params.fanOut')}</span>
           <input

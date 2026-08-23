@@ -360,6 +360,43 @@ class TestHttpJsonFetcher(unittest.TestCase):
         body, _ = self.run_fetcher([], body_template={"not": "{{exclude}}"})
         self.assertEqual(body["not"], [])
 
+    def test_max_call_length_placeholder(self):
+        body, _ = self.run_fetcher(
+            [], body_template={"max_len_call": "{{max_call_length}}"},
+            max_call_length=600,
+        )
+        self.assertEqual(body["max_len_call"], 600)   # a number, not text
+
+    def test_max_call_length_defaults_to_no_ceiling(self):
+        body, _ = self.run_fetcher([], body_template={"max": "{{max_call_length}}"})
+        self.assertEqual(body["max"], 0)
+
+    def test_circle_placeholder_is_substituted(self):
+        """It was documented, passed, and missing from the pattern that matches.
+
+        A template using it sent the provider those nine literal characters --
+        a filter that reads as a filter and is not one.
+        """
+        body, _ = self.run_fetcher(
+            [], body_template={"only": "{{circle}}"}, circle=["+1", "+9"],
+        )
+        self.assertEqual(body["only"], ["+1", "+9"])
+
+    def test_every_documented_placeholder_substitutes(self):
+        """No value may be passed to the template without the pattern knowing it.
+
+        The circle bug was one name missing from one regex, and nothing failed
+        -- the provider simply received a string. This is the guard against the
+        next one.
+        """
+        names = ["numbers", "since", "until", "role", "exclude", "circle",
+                 "min_call_length", "max_call_length"]
+        template = {name: "{{" + name + "}}" for name in names}
+        body, _ = self.run_fetcher([], body_template=template)
+        left = [name for name, sent in body.items()
+                if isinstance(sent, str) and "{{" in sent]
+        self.assertEqual(left, [])
+
     def test_records_path_walks_nested_response(self):
         response = {"hits": {"rows": [record("a", "1", "2")]}}
         _, records = self.run_fetcher(response, records_path="hits.rows")

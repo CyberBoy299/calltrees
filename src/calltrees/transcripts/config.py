@@ -72,6 +72,14 @@ class ResponseShape:
     (`a_text_key` / `b_text_key`, split on `turn_separator`). Set those and the
     two fields are read alternately back into ordinary segments; see
     `client._two_channel`.
+
+    That third shape also comes **a row per turn** rather than a row per call:
+    a table of `id, A_speaker_text, B_speaker_text` and, where the service
+    measured them, a time column per side (`a_time_key` / `b_time_key`, seconds
+    after the call started). Rows sharing an id are one call and are read in
+    the order they arrived -- there is no extra switch for it, because a field
+    holding one turn splits into one piece and everything downstream is the
+    same.
     """
 
     list_key: str = "results"
@@ -94,6 +102,11 @@ class ResponseShape:
     # one turn.
     a_text_key: str = ""
     b_text_key: str = ""
+    # When each side spoke, in the same units as everything else here (seconds
+    # after the call started, `time_scale` applied). Optional: without them the
+    # shape carries no times and the views draw none, which is the truth.
+    a_time_key: str = ""
+    b_time_key: str = ""
     turn_separator: str = "#stop#"
     # What to label each side with. These are the ENGINE's sides, A and B of a
     # channel pair -- not the call's caller and receiver, which nothing here
