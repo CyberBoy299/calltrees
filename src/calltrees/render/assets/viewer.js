@@ -1118,7 +1118,8 @@
       "lin.idle": "nothing selected — click a number, or a call",
       "lin.clear": "Clear",
       "lin.pair": "pair",
-      "lin.pairSummary": "· {calls} call(s) between them across {trees} tree(s){when}",
+      "lin.pairSummary": "· {calls} call(s) between them in this tree{when}",
+      "lin.pairElsewhere": " · {count} more between them elsewhere in the forest",
       "lin.pairWhen": ", first {first} and last {last}",
       "lin.hops": "· {hops} hop(s) from the seed call, in this tree only",
       "lin.overlap": "overlap",
@@ -1480,7 +1481,8 @@
       "lin.idle": "לא נבחר דבר — לחץ על מספר, או על שיחה",
       "lin.clear": "נקה",
       "lin.pair": "זוג",
-      "lin.pairSummary": "· {calls} שיחות ביניהם על פני {trees} עצים{when}",
+      "lin.pairSummary": "· {calls} שיחות ביניהם בעץ הזה{when}",
+      "lin.pairElsewhere": " · עוד {count} ביניהם במקומות אחרים ביער",
       "lin.pairWhen": ", הראשונה ב‑{first} והאחרונה ב‑{last}",
       "lin.hops": "· {hops} קפיצות משיחת הזרע, בעץ הזה בלבד",
       "lin.overlap": "חפיפה",
@@ -2556,10 +2558,18 @@
      * The same number in another tree is a different episode and stays dim,
      * which is the whole point of trees being disjoint.
      *
-     * Clicking a CALL asks "what else did these two say to each other?" --
-     * every call between the same pair lights up, across every tree. That is
-     * the run the ×N edge badge counts, and it reads in either direction:
-     * A calling B and B calling A is one relationship, not two.
+     * Clicking a CALL asks "what else did these two say to each other HERE?"
+     * -- every call between the same pair lights up, in either direction (A
+     * calling B and B calling A is one relationship, not two) and, like a
+     * number selection, only inside the tree the clicked call is in.
+     *
+     * That last part is the same rule for the same reason: trees are disjoint
+     * episodes, so the same two numbers in another tree are two other people-
+     * shaped facts, not more of this one. It also matches what the ×N edge
+     * badge counts and what the details panel's tabs list, both of which are
+     * per tree -- and it is the difference between one lit pair of cards and
+     * a graph where one number's card lights up in every tree on screen at
+     * once. What the pair did elsewhere is said in the strip instead.
      *
      * Clicking a TREE asks "what is this one, and why is it ranked here?" --
      * it lights nothing, because a whole tree lit is a tree with no shape
@@ -2602,8 +2612,14 @@
       return { lit: lit, strong: strong, direct: direct };
     }
 
-    function callsInPair(key) {
-      return flat.filter(function (n) { return pairKey(n.caller, n.receiver) === key; });
+    /* Every call between one pair of numbers -- inside `treeKey` when given,
+     * across the whole forest when not. Both are wanted, for different jobs:
+     * the highlight paints one episode, the strip counts the relationship. */
+    function callsInPair(key, treeKey) {
+      return flat.filter(function (n) {
+        return pairKey(n.caller, n.receiver) === key &&
+               (treeKey === undefined || n.__tree === treeKey);
+      });
     }
 
     function clearSelection() { selection = null; applyHighlight(); }
@@ -2647,9 +2663,14 @@
       }
 
       if (selection.kind === "pair") {
-        var calls = callsInPair(selection.key), trees = Object.create(null);
-        calls.forEach(function (n) { trees[n.__tree] = 1; });
-        var nTrees = Object.keys(trees).length;
+        // The strip counts what is LIT -- this tree's calls -- because a
+        // number beside a highlight that does not match it is the highlight
+        // being called a liar. What the pair did in other trees is still
+        // reported, as a sentence rather than as paint: the fact is worth
+        // having and the extra light was not.
+        var here = byId[selection.call];
+        var calls = callsInPair(selection.key, here ? here.__tree : undefined);
+        var elsewhere = callsInPair(selection.key).length - calls.length;
         var when = calls.length > 1
           ? T("lin.pairWhen", {
               first: clock(Math.min.apply(null, calls.map(function (c) { return c.start; }))),
@@ -2661,7 +2682,8 @@
           '<span class="sep">↔</span>' +
           '<span class="hop"><b><bdi dir="ltr">' + esc(selection.b) + "</bdi></b></span>" +
           '<span class="sep">' +
-          esc(T("lin.pairSummary", { calls: calls.length, trees: nTrees, when: when })) +
+          esc(T("lin.pairSummary", { calls: calls.length, when: when }) +
+              (elsewhere ? T("lin.pairElsewhere", { count: elsewhere }) : "")) +
           "</span>");
       } else {
         var seed = chain.length ? (down ? chain[0].caller : chain[0].receiver) : "";
@@ -2705,12 +2727,26 @@
         })[0];
         if (rep) chain = ancestry(rep);
       } else if (selection && selection.kind === "pair") {
-        callsInPair(selection.key).forEach(function (n) {
-          lit[n.__vid] = 1;
-          strong[n.__vid] = 1;
-        });
-        strongNums[selection.a] = 1;
-        strongNums[selection.b] = 1;
+        // Confined to the tree the clicked call is in, exactly as a number
+        // selection is. The same two numbers speaking inside another tree is
+        // another episode, and lighting their boxes there put the answer to
+        // "who was on this call" in several places at once -- in the graph
+        // most of all, where one number can hold a card in every tree on
+        // screen and all of them lit up together.
+        //
+        // Read off the call rather than remembered on the selection: a live
+        // build can move a call into another tree when two trees join, and
+        // the highlight has to follow the call, not the key it used to be in.
+        var clicked = byId[selection.call];
+        if (clicked) {
+          treeKey = clicked.__tree;
+          callsInPair(selection.key, treeKey).forEach(function (n) {
+            lit[n.__vid] = 1;
+            strong[n.__vid] = 1;
+          });
+          strongNums[selection.a] = 1;
+          strongNums[selection.b] = 1;
+        }
       }
 
       // A graph edge bundles several calls, so it answers for all of them.
@@ -4162,6 +4198,10 @@
             var g = svgEl("g", {
               "class": "gedge" + (bd.count > 1 ? " multi" : ""),
               "data-vid": rep.__vid,
+              // Which tree drew it. The nodes have carried this all along; the
+              // edges need it for the same reason, now that a selection is
+              // confined to one tree and something has to be able to check it.
+              "data-tree": treeKey,
               // every call this edge stands for, so highlighting a pair or a
               // track lights the bundle when ANY of them is in it
               "data-vids": bd.calls.map(function (c) { return c.__vid; }).join(","),

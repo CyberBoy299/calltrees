@@ -389,6 +389,55 @@ function run(label, lang, first, then) {
     }
   }
 
+  // -- a call selection lights one episode, not one number everywhere --------
+  //
+  // A busy number holds a card in nearly every tree on screen. Lighting all of
+  // them because one call was clicked answers "who was on this call" in ten
+  // places at once, and nine of them are other episodes.
+  click($('.tabs button[data-view="graph"]'), 'tab graph')
+  const cardTrees = new Map()
+  for (const node of $$('.graph .gnode')) {
+    if (!cardTrees.has(node.dataset.node)) cardTrees.set(node.dataset.node, new Set())
+    cardTrees.get(node.dataset.node).add(node.dataset.tree)
+  }
+  const busy = [...cardTrees].find(([, trees]) => trees.size > 1)
+  if (!busy) {
+    problems.push(`${label}: no number has a card in two trees, so nothing is proven`)
+  } else {
+    const [number] = busy
+    const edge = $$('.graph .gedge').find((e) => (e.dataset.text || '').includes(number))
+    if (!edge) problems.push(`${label}: no edge touches ${number}`)
+    else {
+      click(edge, `an edge on ${number}`)
+      const lit = $$('.graph .gnode.sel, .graph .gnode.anc')
+      if (!lit.length) problems.push(`${label}: clicking a call lit no cards at all`)
+      const trees = new Set(lit.map((n) => n.dataset.tree))
+      if (trees.size > 1) {
+        problems.push(
+          `${label}: a call selection lit cards in ${trees.size} trees, not 1`,
+        )
+      }
+      if (edge.dataset.tree && !trees.has(edge.dataset.tree)) {
+        problems.push(`${label}: the lit cards are not in the clicked call's tree`)
+      }
+      // The two parties of the call, and nothing else standing in for them.
+      if (lit.length > 2) {
+        problems.push(`${label}: a call selection lit ${lit.length} cards, not 2`)
+      }
+      // Its edges are confined the same way -- an edge lit in a tree whose
+      // cards are dark would be the same claim made twice over.
+      const litEdges = $$('.graph .gedge.sel, .graph .gedge.anc')
+      for (const el of litEdges) {
+        if (el.dataset.tree && !trees.has(el.dataset.tree)) {
+          problems.push(`${label}: an edge outside the clicked call's tree stayed lit`)
+          break
+        }
+      }
+      click($('.lineage .x-clear'), 'clear the selection')
+    }
+  }
+  click($('.tabs button[data-view="tree"]'), 'tab tree')
+
   // -- folding, focusing, depth ---------------------------------------------
   click($('.tcap .fold'), 'fold a tree')
   if (!$('.tsec.folded')) problems.push(`${label}: folding did nothing`)
