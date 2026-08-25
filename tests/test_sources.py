@@ -6,10 +6,13 @@ batching, caching, and 429 handling without a network or a real delay.
 
 from __future__ import annotations
 
+import socket
 import unittest
+import urllib.error
 
 from calltrees import Lookup, RateLimited, SourceError
 from calltrees.engine.domain import Call
+from calltrees.engine.errors import unreachable
 from calltrees.engine.sources import AdaptiveLimiter, LocalCallSource, RemoteCallSource
 
 
@@ -487,3 +490,53 @@ class TestCirclePrefetch(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestUnreachableMessage(unittest.TestCase):
+    """What a request that never got an answer says for itself.
+
+    urllib reports a name that does not resolve as `URLError(gaierror(...))`,
+    whose text names neither the host nor anything to do about it -- and reads
+    like an outage when nothing has been asked of the service yet. The message
+    has to separate those two, because a DNS name that is right on the network
+    the config was written on and wrong inside a cluster is the single most
+    common way this fails in a deployment.
+    """
+
+    def test_a_name_that_does_not_resolve_names_the_host(self):
+        reason = socket.gaierror(-2, "Name or service not known")
+        message = unreachable("https://cdr.internal:8443/v1/records", reason)
+
+        self.assertIn("cdr.internal", message)
+        self.assertIn("https://cdr.internal:8443/v1/records", message)
+        # It says which question to ask, rather than only that it failed.
+        self.assertIn("resolve", message)
+        self.assertIn("DNS", message)
+
+    def test_any_other_failure_is_reported_as_it_is(self):
+        """A refused connection is not a DNS problem and must not read as one."""
+        message = unreachable("http://127.0.0.1:9/x", ConnectionRefusedError(111))
+
+        self.assertIn("cannot reach http://127.0.0.1:9/x", message)
+        self.assertNotIn("resolve", message)
+
+    def test_a_dead_name_reaches_the_caller_through_the_fetcher(self):
+        """The wiring, not just the sentence: what a provider lookup raises."""
+        from unittest import mock
+
+        from calltrees.engine.sources.remote import http_json_fetcher
+
+        def fake_urlopen(request, timeout=None):
+            raise urllib.error.URLError(
+                socket.gaierror(-2, "Name or service not known")
+            )
+
+        fetch = http_json_fetcher("https://cdr.internal/v1/records")
+        with (
+            mock.patch("urllib.request.urlopen", fake_urlopen),
+            self.assertRaises(SourceError) as raised,
+        ):
+            fetch(["+15550100001"], Lookup.TO, 0, 100)
+
+        self.assertIn("cdr.internal", str(raised.exception))
+        self.assertIn("resolve", str(raised.exception))

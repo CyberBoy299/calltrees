@@ -1055,6 +1055,7 @@
       "an.matrix.most": "{count} calls",
 
       "an.trees": "Trees, ranked",
+      "an.trees.time": "Trees, in the order they happened",
       "an.trees.note": "Click a row to put that tree on its own in every view.",
       "an.th.tree": "tree",
       "an.th.seed": "seed",
@@ -1076,6 +1077,11 @@
       "btn.collapseAll": "Collapse all",
       "btn.depth": "Depth",
       "btn.depth.t": "Open every tree down to this layer and fold the rest",
+      "sort.label": "Order",
+      "sort.t": "Which tree to read first. It changes the order only -- a tree " +
+        "keeps its number, so tree 3 is tree 3 in either order.",
+      "sort.score": "by grade",
+      "sort.time": "chronological",
       "btn.depth.all": "all",
       "btn.details": "Details",
       "btn.details.t": "The panel that keeps a call, a number or a tree on screen " +
@@ -1173,10 +1179,12 @@
         "in this tree. Unscored is not a score of zero: it sorts after every " +
         "tree that has one.",
       "score.legend": "Trees ranked by score, highest first",
+      "score.legend.time": "Trees in the order they happened; colour is the score",
       "score.how.max": "highest",
       "score.how.mean": "mean",
       "score.how.sum": "sum",
       "score.partial": "{count} tree(s) came back unscored and sit at the end.",
+      "score.partial.time": "{count} tree(s) came back unscored.",
       "score.failed": "Scoring did not complete: {reason}",
       "score.errored": "not scored — request failed",
       "score.t.callError": "The request carrying this call's score failed, so " +
@@ -1418,6 +1426,7 @@
       "an.matrix.most": "{count} שיחות",
 
       "an.trees": "העצים, מדורגים",
+      "an.trees.time": "העצים, לפי סדר התרחשותם",
       "an.trees.note": "לחיצה על שורה מציגה את העץ הזה לבדו בכל התצוגות.",
       "an.th.tree": "עץ",
       "an.th.seed": "זרע",
@@ -1439,6 +1448,11 @@
       "btn.collapseAll": "כווץ הכול",
       "btn.depth": "עומק",
       "btn.depth.t": "פתח כל עץ עד השכבה הזו וקפל את השאר",
+      "sort.label": "סדר",
+      "sort.t": "באיזה עץ לקרוא קודם. משנה את הסדר בלבד — לכל עץ נשאר המספר " +
+        "שלו, כך שעץ 3 הוא עץ 3 בשני הסדרים.",
+      "sort.score": "לפי דירוג",
+      "sort.time": "כרונולוגי",
       "btn.depth.all": "הכול",
       "btn.details": "פרטים",
       "btn.details.t": "החלונית שמשאירה שיחה, מספר או עץ על המסך אחרי הלחיצה, " +
@@ -1535,10 +1549,12 @@
       "score.t.unscored": "שירות הדירוג לא החזיר ציון לאף שיחה בעץ זה. היעדר " +
         "ציון אינו ציון אפס: עץ כזה ממוין אחרי כל עץ שיש לו ציון.",
       "score.legend": "העצים מדורגים לפי ציון, מהגבוה לנמוך",
+      "score.legend.time": "העצים לפי סדר התרחשותם; הצבע הוא הציון",
       "score.how.max": "הגבוה ביותר",
       "score.how.mean": "הממוצע",
       "score.how.sum": "הסכום",
       "score.partial": "{count} עצים חזרו ללא ציון ומופיעים בסוף.",
+      "score.partial.time": "{count} עצים חזרו ללא ציון.",
       "score.failed": "הדירוג לא הושלם: {reason}",
       "score.errored": "לא דורג — הבקשה נכשלה",
       "score.t.callError": "הבקשה שנשאה את הציון של השיחה הזו נכשלה, ולכן איש לא " +
@@ -1979,16 +1995,24 @@
           t.__seed = f.seed;
           t.__score = SCORE_BY_KEY[fi + ":" + (ti + 1)] || null;
           treeByKey[t.__key] = t;
+          // When this tree happened: the EARLIEST call in it, which is the
+          // same number its caption prints as "started". Not the root's time
+          // -- an up-tree walks backwards, so its root is the LAST thing that
+          // happened in it, and ordering by that would put a tree on screen
+          // under a date no view of it shows.
+          t.__t0 = Infinity;
           t.roots.forEach(function (r) {
             (function walk(n, parent) {
               n.__vid = flat.length;
               n.__tree = t.__key;
+              if (n.start < t.__t0) t.__t0 = n.start;
               flat.push(n);
               byId[n.call_id] = n;
               if (parent) parentOf[n.__vid] = parent;
               n.children.forEach(function (c) { walk(c, n); });
             })(r, null);
           });
+          if (t.__t0 === Infinity) t.__t0 = 0;
         });
       });
 
@@ -2219,13 +2243,42 @@
         stops.join(", ") + ")";
     }
 
+    /* How the forest is ORDERED on screen. Two orders, and they answer two
+     * different questions:
+     *
+     *   score   what is worth reading first -- the ranking the scoring
+     *           service produced, which is the reason to have asked for it.
+     *   time    what happened first. The order the trees occurred in, by the
+     *           earliest call in each, which is the order somebody
+     *           reconstructing an evening wants and the one every caption
+     *           already prints.
+     *
+     * View state, not data: it survives a payload swap mid-build, like the
+     * folds and the focus. It defaults to score because a build that asked for
+     * scores asked to be ranked by them, and the control is only offered where
+     * there ARE scores -- without them there is nothing to choose between.
+     *
+     * What it never touches is what a tree is CALLED. `__index` is the build
+     * position, the caption prints it and the score is filed under it, so
+     * "tree 3" is the same tree in every view, in either order, and in the
+     * JSON. Re-ordering the reading is not re-numbering the forest. */
+    var sortBy = "score";
+
+    function setSort(next) {
+      sortBy = next === "time" ? "time" : "score";
+      render();
+    }
+
     /* Trees in display order, each still carrying the index it was built with.
-     * Sorting changes the order trees are READ in; it never changes what they
-     * are called, so "tree 3" is the same tree in every view and in the JSON.
      * Unscored trees keep their build order and sit after every scored one --
      * they were not judged and found dull, they were not judged. */
     function orderedTrees(f) {
       var list = f.trees.slice();
+      if (sortBy === "time") {
+        return list.sort(function (a, b) {
+          return (a.__t0 - b.__t0) || (a.__index - b.__index);
+        });
+      }
       if (!SCORES) return list;
       return list.sort(function (a, b) {
         var x = a.__score, y = b.__score;
@@ -2318,6 +2371,13 @@
       // The query is a phone number or a call id either way, so the box stays LTR.
       '<input type="search" class="q" dir="ltr" placeholder="' + esc(T("filter.placeholder")) +
       '" aria-label="' + esc(T("filter.aria")) + '">' +
+      // Ordering sits with the filter rather than with the zoom: both are
+      // about which forest you are reading, not how large it is drawn.
+      '<label class="ghost x-sortwrap" title="' + esc(T("sort.t")) + '">' +
+      esc(T("sort.label")) + ' <select class="x-sort">' +
+      '<option value="score">' + esc(T("sort.score")) + "</option>" +
+      '<option value="time">' + esc(T("sort.time")) + "</option>" +
+      "</select></label>" +
       '<button class="ghost x-expand">' + esc(T("btn.expandAll")) + "</button>" +
       '<button class="ghost x-collapse">' + esc(T("btn.collapseAll")) + "</button>" +
       '<label class="ghost x-depthwrap" title="' + esc(T("btn.depth.t")) + '">' +
@@ -3628,14 +3688,18 @@
           esc(T("score.brokeTrees", { count: broke })) + "</div>";
       }
       if (unscored) {
+        // Where the unscored trees sit is a fact about the ORDER, so it is
+        // only true while the score is what the order is made of.
         notes += '<div class="snote">' +
-          esc(T("score.partial", { count: unscored })) + "</div>";
+          esc(T(sortBy === "time" ? "score.partial.time" : "score.partial",
+                { count: unscored })) + "</div>";
       }
       // A gradient with no key is decoration, and the two off-ramp colours
       // need naming most of all: they are the ones a reader has no way to
       // guess at, and one of them means the tool failed rather than the tree.
       el.innerHTML =
-        '<div class="slegend"><span>' + esc(T("score.legend")) + "</span>" +
+        '<div class="slegend"><span>' +
+        esc(T(sortBy === "time" ? "score.legend.time" : "score.legend")) + "</span>" +
         '<span class="lend">' + esc(String(SCALE_MIN)) + "</span>" +
         '<span class="sramp" style="background:' + rampCss() + '"></span>' +
         '<span class="lend">' + esc(String(SCALE_MAX)) + "</span>" +
@@ -4971,7 +5035,9 @@
         visibleTrees(f).forEach(function (t) { rows.push(t); });
       });
       if (rows.length) {
-        var treesCard = card(T("an.trees"), T("an.trees.note"), true);
+        // The heading names the order the rows are in, so it follows it.
+        var treesCard = card(T(sortBy === "time" ? "an.trees.time" : "an.trees"),
+                             T("an.trees.note"), true);
         var biggest = rows.reduce(function (a, t) { return Math.max(a, t.calls); }, 0);
         var table = document.createElement("table");
         table.className = "atable";
@@ -5179,6 +5245,10 @@
       applyHighlight();   // a selection survives switching views
       var focusable = view !== "table";
       var drawn = view === "graph" || view === "cards";   // the two SVG views
+      // Nothing to choose between without scores: the forest is already in
+      // the order it happened, so a control offering that is a control that
+      // does nothing.
+      $(".x-sortwrap").hidden = !SCORES;
       $(".x-expand").hidden = view !== "tree";
       $(".x-collapse").hidden = view !== "tree";
       $(".x-depthwrap").hidden = view !== "tree";
@@ -5304,6 +5374,9 @@
     });
     $(".x-depth").addEventListener("change", function () {
       setDepth(Number(this.value));
+    });
+    $(".x-sort").addEventListener("change", function () {
+      setSort(this.value);
     });
     $(".x-details").addEventListener("click", function () {
       inspectorSet(this.getAttribute("aria-pressed") !== "true");

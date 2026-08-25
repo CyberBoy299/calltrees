@@ -26,6 +26,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from calltrees.engine.errors import unreachable
+
 __all__ = ["post_json"]
 
 
@@ -72,7 +74,7 @@ def post_json(
             "cannot reach the %s service at %s: %s", event, url, exc.reason,
             extra={"event": f"{event}.unreachable", "error": str(exc.reason)},
         )
-        raise RuntimeError(f"cannot reach {url}: {exc.reason}") from None
+        raise RuntimeError(unreachable(url, exc.reason)) from None
 
 
 def error_body(exc: urllib.error.HTTPError, limit: int = 500) -> str:

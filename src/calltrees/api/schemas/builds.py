@@ -259,3 +259,9 @@ class JobView(BaseModel):
     # build re-fetches `/result?live=true` when this changes and does nothing
     # when it does not, so polling costs one small response rather than a page.
     partial_seq: int = 0
+    # What each part of the build is doing, in the order the parts run:
+    # {"trees": {"state": "done", "note": "36 call(s) in 4 tree(s)"},
+    #  "scores": {"state": "running", "note": ""}}.
+    # "running" covers the whole build, so without this a client cannot tell a
+    # forest still gaining scores from one whose scores came back empty.
+    phases: dict[str, Any] = Field(default_factory=dict)

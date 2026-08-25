@@ -9,13 +9,58 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
 from calltrees import BuildResult, ForestMetrics
 
-__all__ = ["Job", "JobStatus"]
+__all__ = ["Job", "JobStatus", "Phase", "PhaseState"]
+
+
+class PhaseState(StrEnum):
+    """Where one part of a build has got to.
+
+    A build is not one thing happening. The forest is built, and then up to
+    four commentaries are fetched onto it -- scores, cards, transcripts,
+    summaries -- each a round trip to a different service, each taking as long
+    as that service takes. Until this existed the job said "running" for the
+    whole of it, so a reader watching a finished-looking forest had no way to
+    tell whether the scores were still coming or had already decided not to.
+
+    SKIPPED and FAILED are deliberately not the same state. Skipped means
+    nobody asked, or there was nothing to ask about, or the deployment has no
+    such service -- the forest is complete as it stands. Failed means the
+    question WAS asked and went unanswered, so what is missing might have been
+    there. Reading the second as the first is how an outage becomes a finding.
+    """
+
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    SKIPPED = "skipped"
+    FAILED = "failed"
+
+    @property
+    def finished(self) -> bool:
+        return self is not PhaseState.PENDING and self is not PhaseState.RUNNING
+
+
+@dataclass(frozen=True)
+class Phase:
+    """One part of a build, and what it has to say for itself.
+
+    `note` is the short human sentence -- "36 of 40 call(s)", "not configured
+    on this server" -- so a pill in the UI can say what happened without the
+    reader opening the progress log.
+    """
+
+    state: PhaseState = PhaseState.PENDING
+    note: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"state": self.state.value, "note": self.note}
 
 
 class JobStatus(StrEnum):
@@ -50,6 +95,9 @@ class Job:
     # Bumped with each one, so a client can tell "new layer" from "same layer,
     # polled again" without comparing payloads.
     partial_seq: int = 0
+    # What each part of this build is doing, in the order they run. Insertion
+    # order IS the display order, which is why it is planned in one call.
+    phases: dict[str, Phase] = field(default_factory=dict)
 
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -76,6 +124,21 @@ class Job:
             self.status = JobStatus.ERROR
             self.error = message
             self.finished_at = time.time()
+
+    def plan_phases(self, names: Sequence[str]) -> None:
+        """Declare the parts this build will have, all of them pending.
+
+        Declared up front rather than as each one starts, so a reader sees
+        "scores: pending" while the forest is still being built and knows
+        something more is coming -- rather than watching parts appear one at a
+        time with no way to tell whether the last one has been and gone.
+        """
+        with self._lock:
+            self.phases = {name: Phase() for name in names}
+
+    def set_phase(self, name: str, state: PhaseState, note: str = "") -> None:
+        with self._lock:
+            self.phases[name] = Phase(state, note)
 
     def log(self, message: str) -> None:
         with self._lock:
@@ -126,6 +189,9 @@ class Job:
                 "summary": summary,
                 "source_stats": self.source_stats,
                 "partial_seq": self.partial_seq,
+                "phases": {
+                    name: phase.as_dict() for name, phase in self.phases.items()
+                },
             }
 
     def partial_payload(self) -> dict[str, Any] | None:

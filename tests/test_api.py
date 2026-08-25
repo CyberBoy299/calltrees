@@ -728,3 +728,68 @@ def test_api_key_never_blocks_the_ui(registry_file: Path, tmp_path: Path):
     with TestClient(create_app(settings)) as client:
         assert client.get("/").status_code == 200          # UI open
         assert client.get("/api/providers").status_code == 401  # API guarded
+
+
+# ---------------------------------------------------------------------------
+# What the build is doing, part by part
+# ---------------------------------------------------------------------------
+# A build is one status covering up to five separate waits: the forest, then
+# the scores, the cards, the words and the sentences, each a round trip to a
+# different service. The forest lands first, so the screen looks finished while
+# three services are still being asked -- and "running" says nothing about
+# which. These pin the part that a reader acts on: that a part which was never
+# asked and a part that was asked and failed are never the same state.
+
+
+def test_a_plain_build_reports_the_one_part_it_has(client: TestClient):
+    view = run_to_completion(client, {"provider": "plain", "params": PARAMS})
+
+    assert list(view["phases"]) == ["trees"]
+    assert view["phases"]["trees"]["state"] == "done"
+    # The note is what a pill shows without opening the log.
+    assert "call(s)" in view["phases"]["trees"]["note"]
+
+
+def test_a_part_this_server_cannot_do_is_skipped_not_failed(client: TestClient):
+    """No scoring service configured is not a scoring service that failed.
+
+    Skipped means the forest is complete as it stands. Failed would mean
+    something was asked and went unanswered, so what is missing might have been
+    there -- reading the second as the first is how an outage becomes a
+    finding.
+    """
+    view = run_to_completion(
+        client,
+        {"provider": "plain", "params": PARAMS, "score": True, "transcribe": True},
+    )
+
+    assert view["status"] == "done"
+    assert list(view["phases"]) == ["trees", "scores", "transcripts"]
+    for part in ("scores", "transcripts"):
+        assert view["phases"][part]["state"] == "skipped"
+        assert view["phases"][part]["note"] == "not configured on this server"
+
+
+def test_parts_are_declared_before_they_run(client: TestClient):
+    """Declared up front, so "still coming" is visible while the trees build.
+
+    A part that only appeared once it started would leave a reader unable to
+    tell a scoring pass that has not begun from one that has been and gone.
+    """
+    created = client.post(
+        "/api/builds",
+        json={"provider": "plain", "params": PARAMS, "score": True},
+    )
+    job_id = created.json()["id"]
+
+    seen: list[str] = []
+    deadline = time.time() + 15.0
+    while time.time() < deadline:
+        view = client.get(f"/api/builds/{job_id}").json()
+        seen.extend(view.get("phases", {}))
+        if view["status"] in ("done", "error"):
+            break
+        time.sleep(0.01)
+
+    # However fast the build was, the finished snapshot names both parts.
+    assert set(seen) >= {"trees", "scores"}

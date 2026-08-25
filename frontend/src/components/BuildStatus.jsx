@@ -47,6 +47,64 @@ function perfItems(job, t) {
   ].map(([key, value]) => [key, value, t(`perf.${key}`), t(`perf.${key}Hint`)])
 }
 
+/* What each part of the build is doing, as one pill per part.
+ *
+ * A build reports one status for up to five separate waits: the forest, then
+ * the scores, the cards, the transcripts and the summaries, each a round trip
+ * to a different service. The forest lands first and the viewer draws it, so
+ * the screen looks finished while three services are still being asked --
+ * and the only way to tell used to be to open the progress log and read it.
+ *
+ * The two states worth keeping apart are "skipped" and "failed": nobody asked
+ * versus asked and unanswered. A scoring service that was down must never
+ * read as a forest nothing wanted to score.
+ *
+ * The notes ("36 of 40 call(s)") are the server's own words, like the progress
+ * lines, so they are not translated and stay LTR.
+ */
+function Phases({ phases, t }) {
+  const names = Object.keys(phases ?? {})
+  // One phase is the plain build, and the heading beside it already says
+  // whether that is running or done.
+  if (names.length < 2) return null
+
+  return (
+    <div className="phases" role="status" aria-label={t('phase.aria')}>
+      {names.map((name) => {
+        const { state, note } = phases[name]
+        const label = `${t(`phase.${name}`)} — ${t(`phase.${state}`)}`
+        return (
+          <span className={`phase ${state}`} key={name} title={note || label}>
+            {state === 'running' ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <span className="pmark" aria-hidden="true">
+                {MARKS[state] ?? ''}
+              </span>
+            )}
+            <b>{t(`phase.${name}`)}</b>
+            <span className="pstate">{t(`phase.${state}`)}</span>
+            {note && (
+              <span className="pnote" dir="ltr">
+                {note}
+              </span>
+            )}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+// A glyph rather than colour alone: colour is the second signal here, never
+// the only one.
+const MARKS = {
+  pending: '·',
+  done: '✓',
+  skipped: '–',
+  failed: '✕',
+}
+
 export default function BuildStatus({ job, error, running }) {
   const { t } = useI18n()
 
@@ -88,6 +146,8 @@ export default function BuildStatus({ job, error, running }) {
       </h2>
 
       {failed && <p className="message">{job.error}</p>}
+
+      <Phases phases={job.phases} t={t} />
 
       {metrics && metrics.calls > 0 && (
         <div className="tiles">

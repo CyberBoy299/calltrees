@@ -95,6 +95,8 @@ A **routed provider** (`routes` in the catalog instead of a single `source`) par
 
 Builds are **async jobs**: `POST /api/builds` resolves config synchronously (so bad input is a 4xx immediately) then returns a job id; the client polls `GET /api/builds/{id}` and fetches `?format=` from `/result`. The library's existing `progress` callback feeds the job's progress buffer and the SSE stream.
 
+**A job's `phases` say which part is still running.** One `status` covers up to five waits — the forest, then scores, cards, transcripts, summaries — and the forest lands first, so the screen looks finished while three services are still being asked. `Job.plan_phases` declares the requested parts as `pending` *before* any of them runs (a part that only appeared once it started could not be told from one already finished), and each fetcher returns its own `(PhaseState, note)`. **`skipped` and `failed` are different states and must stay different**: nobody asked, versus asked and unanswered. Merging them turns an outage into a finding, which is the same mistake the scoring colours exist to avoid. `BuildService._phase` is the belt and braces — an exception on the way through marks the part failed rather than leaving a pill spinning forever over something that stopped.
+
 ### Live builds (a forest you watch, not a wait)
 
 `build_trees(..., on_layer=...)` publishes the forest after every expansion step — regrouped and repeat-marked, so what a caller gets is a legitimate forest that merely stopped early. `BuildService` turns each into a payload (`as_dict()` + metrics) on the job (`Job.record_partial`, `partial_seq`), and `GET /result?live=true` renders it (`LIVE_FORMATS` — html and json only; the rest would need a `BuildResult` to walk, and a CSV of half a forest looks like a whole one). A finished job ignores `live` and serves its real result, so the flag only ever *adds* an answer where there was a 409.
@@ -271,6 +273,19 @@ Sorting changes the order trees are *read* in, never what they are *called*, so
 "tree 3" is the same tree in every view and in the JSON. All six views use it,
 so switching tabs cannot reshuffle the page. `visibleTrees(f)` wraps it with
 the focus filter, and is what every renderer actually calls.
+
+**Two orders, and the page never claims the wrong one.** `sortBy` (the `Order`
+control in the toolbar) picks between the ranking — what is worth reading first
+— and **chronological**, which is what happened first: `t.__t0`, the earliest
+call in the tree, computed in `indexForest`. Not the root's time: an up-tree
+walks backwards, so its root is the *last* thing in it, and ordering by that
+would put a tree under a date no view of it shows — `__t0` is the number every
+caption already prints as "started". The control is offered only where there
+are scores, since without them there is nothing to choose between, and it is
+view state like the folds, so a landing layer does not reset it. Every sentence
+that *describes* the order follows it (`score.legend`, `score.partial`,
+`an.trees`): a legend reading "ranked by score, highest first" above trees in
+time order is the page lying about itself.
 
 `t.__key` is a *different* key and is **not** a position: it is
 `<forest>:<first root's call id>`. Position is not stable while a build runs —

@@ -9,6 +9,8 @@ build logic and this class stays free of HTTP.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from calltrees import BuildResult, build_trees, measure
@@ -25,7 +27,7 @@ from calltrees.render import DEFAULT_LANGUAGE
 from ..api.schemas import BuildRequest
 from ..exceptions import JobNotFoundError, ResultNotReadyError
 from ..identity import IdentityFetcher
-from ..jobs import Job, JobExecutor, JobStatus, JobStore
+from ..jobs import Job, JobExecutor, JobStatus, JobStore, PhaseState
 from ..llm import HopSummarizer
 from ..scoring import CallScorer
 from ..transcripts import TranscriptFetcher
@@ -122,6 +124,20 @@ class BuildService:
         """The body of one build, on the worker thread."""
         source = strategy.create_source(request, config, progress)
 
+        # What this build is going to consist of, declared before any of it
+        # runs. A build is one status ("running") covering up to five separate
+        # waits, and without this a reader watching a complete-looking forest
+        # cannot tell whether the scores are still coming or have already been
+        # and found nothing. Only the parts this request actually asked for are
+        # listed: a pill for a service nobody asked about is noise.
+        job.plan_phases(
+            ["trees"]
+            + (["scores"] if request.score else [])
+            + (["identities"] if request.identify else [])
+            + (["transcripts"] if request.transcribe else [])
+            + (["summaries"] if request.summarize else [])
+        )
+
         def publish(result: BuildResult) -> None:
             """Hand the job a copy of the forest as it stands.
 
@@ -134,8 +150,14 @@ class BuildService:
             payload["metrics"] = measure(result).as_dict()
             job.record_partial(payload)
 
+        job.set_phase("trees", PhaseState.RUNNING)
         result = build_trees(
             source, config.params, progress=progress, on_layer=publish
+        )
+        job.set_phase(
+            "trees",
+            PhaseState.DONE,
+            f"{result.size()} call(s) in {result.tree_count()} tree(s)",
         )
 
         # Fetch counters, when the source kept any (RemoteCallSource.stats).
@@ -151,19 +173,50 @@ class BuildService:
         # a live viewer gains colours, then cards, then words, rather than
         # waiting for the last of them.
         if request.score:
-            self._score(result, progress, request.package_id or "")
+            with self._phase(job, "scores"):
+                job.set_phase(
+                    "scores",
+                    *self._score(result, progress, request.package_id or ""),
+                )
             publish(result)
         if request.identify:
-            self._identify(result, progress)
+            with self._phase(job, "identities"):
+                job.set_phase("identities", *self._identify(result, progress))
             publish(result)
         if request.transcribe:
-            self._transcribe(result, progress)
+            with self._phase(job, "transcripts"):
+                job.set_phase("transcripts", *self._transcribe(result, progress))
             publish(result)
         if request.summarize:
-            self._summarize(result, progress)
+            with self._phase(job, "summaries"):
+                job.set_phase("summaries", *self._summarize(result, progress))
         return result
 
-    def _score(self, result, progress: Progress, package_id: str = "") -> None:
+    @contextmanager
+    def _phase(self, job: Job, name: str) -> Iterator[None]:
+        """Mark one commentary running, and never leave it that way.
+
+        The four fetchers below catch their own failures and report them, so
+        the ordinary path sets the finished state itself. This is for the
+        extraordinary one: an exception on the way through would otherwise
+        leave a pill spinning for the lifetime of the job, which says "still
+        working" about something that stopped. A part that blew up says so and
+        the build carries on -- these are commentaries, and none of them may
+        fail a forest.
+        """
+        job.set_phase(name, PhaseState.RUNNING)
+        try:
+            yield
+        except Exception as exc:  # noqa: BLE001 - a commentary never fails a build
+            job.set_phase(name, PhaseState.FAILED, f"{type(exc).__name__}: {exc}")
+            logger.exception(
+                "%s failed", name,
+                extra={"event": f"build.{name}_failed", "error": str(exc)},
+            )
+
+    def _score(
+        self, result, progress: Progress, package_id: str = ""
+    ) -> tuple[PhaseState, str]:
         """Attach a score to every tree, if this deployment can fetch them.
 
         Runs after the forest is complete and never raises, for the same reason
@@ -179,11 +232,11 @@ class BuildService:
         """
         if self._scorer is None or not self._scorer.available():
             progress("scores: not configured on this server, skipping")
-            return
+            return PhaseState.SKIPPED, "not configured on this server"
 
         call_ids = plan_scoring(result)
         if not call_ids:
-            return
+            return PhaseState.SKIPPED, "no calls to score"
 
         progress(
             f"scoring {len(call_ids)} call(s)"
@@ -237,8 +290,14 @@ class BuildService:
                    "scored_trees": report.scored_trees,
                    "calls": len(call_ids), "scored_calls": len(report.calls)},
         )
+        # Asked and unanswered is a failure; asked and answered "nothing to
+        # say" is not. The difference is whether anything came back at all.
+        if fetched.error and not report.calls:
+            return PhaseState.FAILED, fetched.error
+        note = f"{report.scored_trees} of {len(report.trees)} tree(s)"
+        return PhaseState.DONE, note + (", some batches failed" if fetched.error else "")
 
-    def _identify(self, result, progress: Progress) -> None:
+    def _identify(self, result, progress: Progress) -> tuple[PhaseState, str]:
         """Attach a card to every number, if this deployment can look one up.
 
         Runs after the forest is complete and never raises, for the same reason
@@ -253,11 +312,11 @@ class BuildService:
         """
         if self._identifier is None or not self._identifier.available():
             progress("identities: not configured on this server, skipping")
-            return
+            return PhaseState.SKIPPED, "not configured on this server"
 
         numbers = plan_identities(result)
         if not numbers:
-            return
+            return PhaseState.SKIPPED, "no numbers to look up"
 
         progress(f"identifying {len(numbers)} number(s)...")
         fetched = self._identifier.identify(numbers)
@@ -287,8 +346,12 @@ class BuildService:
             extra={"event": "build.identified", "numbers": len(numbers),
                    "cards": len(book.cards)},
         )
+        if fetched.error and not book.cards:
+            return PhaseState.FAILED, fetched.error
+        note = f"{len(book.cards)} of {len(numbers)} number(s)"
+        return PhaseState.DONE, note + (", some batches failed" if fetched.error else "")
 
-    def _transcribe(self, result, progress: Progress) -> None:
+    def _transcribe(self, result, progress: Progress) -> tuple[PhaseState, str]:
         """Attach what was said, if this deployment can fetch it.
 
         The sweep is capped and deliberately so -- transcribing a whole forest
@@ -298,11 +361,11 @@ class BuildService:
         """
         if self._transcriber is None or not self._transcriber.available():
             progress("transcripts: not configured on this server, skipping")
-            return
+            return PhaseState.SKIPPED, "not configured on this server"
 
         call_ids = plan_transcripts(result)
         if not call_ids:
-            return
+            return PhaseState.SKIPPED, "no calls to transcribe"
 
         progress(f"transcribing {len(call_ids)} call(s)...")
         fetched = self._transcriber.fetch(call_ids)
@@ -328,8 +391,16 @@ class BuildService:
             extra={"event": "build.transcribed", "calls": len(call_ids),
                    "transcripts": len(book.items)},
         )
+        if fetched.error and not book.items:
+            return PhaseState.FAILED, fetched.error
+        # The cap is not a failure and never reads as one: what it left out is
+        # a click away in the viewer, which is the bargain the cap exists for.
+        note = f"{len(book.items)} of {len(call_ids)} call(s)"
+        if book.truncated:
+            note += f", {book.truncated} past the cap"
+        return PhaseState.DONE, note + (", some batches failed" if fetched.error else "")
 
-    def _summarize(self, result, progress: Progress) -> None:
+    def _summarize(self, result, progress: Progress) -> tuple[PhaseState, str]:
         """Attach one sentence per hop, if this deployment can write them.
 
         Runs after the forest is complete and never raises: the trees are the
@@ -340,11 +411,11 @@ class BuildService:
         """
         if self._summarizer is None or not self._summarizer.available():
             progress("summaries: not configured on this server, skipping")
-            return
+            return PhaseState.SKIPPED, "not configured on this server"
 
         hops = plan_hops(result)
         if not hops:
-            return
+            return PhaseState.SKIPPED, "no hops to summarise"
 
         progress(f"summarising {len(hops)} hop(s)...")
         summary = self._summarizer.summarize(hops)
@@ -359,6 +430,10 @@ class BuildService:
             extra={"event": "build.summarised", "hops": len(hops),
                    "written": len(summary.sentences)},
         )
+        if summary.error and not summary.sentences:
+            return PhaseState.FAILED, summary.error
+        note = f"{len(summary.sentences)} of {len(hops)} hop(s)"
+        return PhaseState.DONE, note + (", partly failed" if summary.error else "")
 
     def job(self, job_id: str) -> Job:
         found = self._store.get(job_id)

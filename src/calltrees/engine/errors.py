@@ -6,10 +6,41 @@ also swallowing genuine bugs.
 
 from __future__ import annotations
 
+import socket
+import urllib.parse
+
 __all__ = [
     "CallTreesError", "ConfigError", "RecordError",
-    "SourceError", "RateLimited",
+    "SourceError", "RateLimited", "unreachable",
 ]
+
+
+def unreachable(url: str, reason: object) -> str:
+    """One sentence for a request that never got an answer.
+
+    Every HTTP-speaking corner of this codebase reports a dead endpoint the
+    same way, and the case worth spelling out is name resolution. urllib hands
+    it over as `URLError(gaierror(...))`, whose text -- "[Errno 8] nodename nor
+    servname provided, or not known" on BSD and macOS, "[Errno -2] Name or
+    service not known" on glibc -- names neither the host that failed nor
+    anything the reader can act on, and reads like the service is down when
+    nothing has been asked of it yet.
+
+    So the message names the host, and says which of the two questions to ask.
+    Inside a cluster the answer is nearly always the second one: the name is
+    right for the network the config was written on and wrong for the one the
+    pod is in.
+    """
+    if not isinstance(reason, socket.gaierror):
+        return f"cannot reach {url}: {reason}"
+    host = urllib.parse.urlsplit(url).hostname or url
+    return (
+        f"cannot reach {url}: the hostname {host!r} does not resolve from here "
+        f"({reason}). Nothing was asked of the service, so this is a name "
+        f"rather than an outage: check it is spelled as THIS network knows it "
+        f"-- inside a cluster an internal host usually needs its full domain "
+        f"-- and that this pod can reach the DNS server that holds it."
+    )
 
 
 class CallTreesError(Exception):

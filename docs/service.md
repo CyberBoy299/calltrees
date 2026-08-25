@@ -255,6 +255,51 @@ All environment variables, prefix `CALLTREES_`:
 | `CALLTREES_JOB_TTL_SECONDS` | `3600` | How long finished jobs are kept |
 | `CALLTREES_MAX_JOBS` | `200` | Cap on remembered jobs |
 
+### In a cluster (OpenShift, Kubernetes)
+
+Two settings decide whether the pod is reachable, and both fail in ways that
+read like something else.
+
+**Bind to every interface.** `CALLTREES_HOST` is an interface of *this
+container*, never the name of the Service or Route in front of it. The default
+`127.0.0.1` is correct on a laptop and wrong in a pod, where nothing outside
+the pod can reach a loopback socket — so the Route answers with connection
+errors while the container looks perfectly healthy. Set `CALLTREES_HOST=0.0.0.0`
+(the image already does). Startup logs a warning if it finds itself bound to
+loopback inside a cluster.
+
+Putting the Service or Route hostname there instead fails the other way: the
+name does not resolve *inside* the pod, and uvicorn's own error for that names
+nothing you set —
+
+```
+socket.gaierror: [Errno -2] Name or service not known
+socket.gaierror: [Errno 8] nodename nor servname provided, or not known
+```
+
+(the errno depends on the libc — glibc gives -2, BSD and macOS 8). `main.py`
+resolves the address before uvicorn does and refuses with a sentence naming
+`CALLTREES_HOST` instead. Starting through `uvicorn calltrees.app:app` directly
+skips that check.
+
+**The same error from a build, not from startup**, means a *provider* hostname
+does not resolve from inside the cluster — very often a name that is correct on
+the network `providers.json` was written on and unknown to the cluster's DNS.
+Those messages name the host and the URL. Ask for the fully qualified name, or
+add the search domain the pod is missing.
+
+**Mount the config.** The image carries no `config/` directory:
+`CALLTREES_REGISTRY` must point at a mounted ConfigMap or Secret
+(`/app/config/providers.json` by default). A missing or malformed
+`providers.json` is fatal at startup and says so — deliberately, since there is
+no service without providers. The four optional feature configs are the
+opposite: missing means the feature is simply off.
+
+**Arbitrary UID.** OpenShift runs the container as a random UID in the `root`
+group, so nothing may depend on the `calltrees` user existing or on writing
+inside the image. It does not: the service writes no files, and keeps jobs in
+memory.
+
 ## API
 
 A build runs in the background: `POST` returns a job, you poll it, then fetch
@@ -266,7 +311,7 @@ come back from the `POST` itself as a 4xx, not as a job that fails later.
 | `GET /api/health` | Liveness; never requires the API key. `features` reports optional capabilities (`summaries`, `scores`, `identities`, `transcripts`) so a client can hide a control it cannot use |
 | `GET /api/providers` | Configured providers and their field mappings (no secrets) |
 | `POST /api/builds` | Start a build → `202 {id, status}`. The four commentary flags — `summarize`, `score`, `identify`, `transcribe` — are ignored when the server has no service for them, and none of them can fail a build |
-| `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats, `partial_seq` |
+| `GET /api/builds/{id}` | Status, progress lines, metrics, fetch stats, `partial_seq`, `phases` |
 | `GET /api/builds/{id}/result?format=` | `tree`, `unicode`, `json`, `csv`, `dot`, `html`; `&lang=en\|he` translates the `html` page and sets its direction; `&live=true` renders the forest as it stands rather than 409-ing while the build runs (`html` and `json` only) |
 | `GET /api/builds/{id}/transcript/{call_id}` | What was said on one call, fetched now if the build's capped sweep did not cover it |
 | `GET /api/builds/{id}/stream` | SSE progress |
@@ -302,6 +347,32 @@ widening the range or raising `max_layers` finds *less*, not more — a genuinel
 new question is still a new build. The job must be finished; an unknown or
 unfinished id is a `400` on the `POST`, because the id is an input to this
 request.
+
+### Which part is still running
+
+`status` is one word for up to five separate waits: the forest is built, then
+the scores, the cards, the transcripts and the summaries are fetched onto it,
+each a round trip to a different service. The forest lands first, so a client
+showing it looks finished while three services are still being asked.
+
+`phases` on the job view says which is which, in the order they run and
+including only the parts this request asked for:
+
+```jsonc
+"phases": {
+  "trees":       { "state": "done",    "note": "36 call(s) in 4 tree(s)" },
+  "scores":      { "state": "done",    "note": "4 of 4 tree(s)" },
+  "transcripts": { "state": "running", "note": "" },
+  "summaries":   { "state": "pending", "note": "" }
+}
+```
+
+Five states: `pending`, `running`, `done`, `skipped`, `failed`. **`skipped` and
+`failed` are not the same thing** — skipped means nobody asked, there was
+nothing to ask about, or this deployment has no such service, and the forest is
+complete as it stands; failed means the question *was* asked and went
+unanswered, so what is missing might have been there. A commentary still never
+fails a build: a failed phase is reported and the trees are returned.
 
 ### Watching a build
 

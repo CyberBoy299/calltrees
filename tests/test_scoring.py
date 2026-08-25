@@ -885,3 +885,63 @@ class TestHealthAdvertisesScoring(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestScoringReportsWhatItDid(unittest.TestCase):
+    """The phase a build publishes for its scoring pass.
+
+    A build says "running" for the whole of itself, and the forest lands well
+    before the scores do. So the pass has to report its own outcome, and the
+    distinction that matters is between an unanswered question and a question
+    nobody asked: a scoring service that was down must never read as a forest
+    nothing wanted to score.
+    """
+
+    def _service(self, scorer):
+        from calltrees.builds import BuildResolver, BuildService, ResultRenderer
+        from calltrees.jobs import JobExecutor, JobStore
+        from calltrees.registry import ProviderCatalog
+
+        store = JobStore()
+        return BuildService(
+            resolver=BuildResolver.default(ProviderCatalog({}), store),
+            store=store,
+            executor=JobExecutor(max_workers=1),
+            renderer=ResultRenderer(),
+            scorer=scorer,
+        )
+
+    def _score(self, scorer):
+        from calltrees.jobs import PhaseState
+
+        result = _built()
+        state, note = self._service(scorer)._score(result, lambda line: None)
+        return PhaseState(state), note
+
+    def test_a_pass_that_scored_says_how_much_of_the_forest(self):
+        from calltrees.jobs import PhaseState
+
+        result = _built()
+        ids = plan_scoring(result)
+        scorer, _ = _scorer({"results": [{"call_id": i, "score": 40} for i in ids]})
+
+        state, note = self._score(scorer)
+        self.assertIs(state, PhaseState.DONE)
+        self.assertIn("tree(s)", note)
+
+    def test_a_service_that_could_not_be_reached_is_a_failure(self):
+        from calltrees.jobs import PhaseState
+
+        scorer, _ = _scorer({})
+        scorer._post = StubTransport({}, fail=RuntimeError("cannot reach http://x"))  # noqa: SLF001
+
+        state, note = self._score(scorer)
+        self.assertIs(state, PhaseState.FAILED)
+        self.assertIn("cannot reach", note)
+
+    def test_a_server_with_no_scoring_at_all_skips(self):
+        from calltrees.jobs import PhaseState
+
+        state, note = self._score(CallScorer(ScoringConfig(enabled=False)))
+        self.assertIs(state, PhaseState.SKIPPED)
+        self.assertIn("not configured", note)

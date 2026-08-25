@@ -70,6 +70,33 @@ function mergedRun(payload) {
   return null
 }
 
+/* The order the trees ought to appear in chronologically, read straight off
+ * the payload: earliest call in each tree, forests kept in their own order.
+ * Computed here rather than trusted from the viewer, so this checks the
+ * ordering rather than agreeing with it. */
+function chronological(payload) {
+  const keys = []
+  for (const [fi, forest] of (payload.forests || []).entries()) {
+    const trees = (forest.trees || []).map((tree, ti) => {
+      let t0 = Infinity
+      const walk = (node) => {
+        if (node.start < t0) t0 = node.start
+        for (const child of node.children || []) walk(child)
+      }
+      for (const root of tree.roots || []) walk(root)
+      const first = (tree.roots || [])[0]
+      return {
+        key: `${fi}:${first ? first.call_id : ti}`,
+        t0: t0 === Infinity ? 0 : t0,
+        index: ti + 1,
+      }
+    })
+    trees.sort((a, b) => a.t0 - b.t0 || a.index - b.index)
+    for (const tree of trees) keys.push(tree.key)
+  }
+  return keys
+}
+
 function run(label, lang, first, then) {
   const dom = new JSDOM(
     '<!doctype html><html><body><div id="app"></div></body></html>',
@@ -461,6 +488,50 @@ function run(label, lang, first, then) {
   }
   click($('.x-collapse'), 'collapse all')
   click($('.x-expand'), 'expand all')
+
+  // -- ordering: the reading order moves, the numbering does not ------------
+  const sorter = $('.x-sort')
+  const sortWrap = $('.x-sortwrap')
+  if (!sorter || !sortWrap) {
+    problems.push(`${label}: no order control`)
+  } else if (!first.scores) {
+    // Nothing to order by, so it must not be offering to.
+    if (!sortWrap.hidden) {
+      problems.push(`${label}: the order control showed on a payload with no scores`)
+    }
+  } else {
+    if (sortWrap.hidden) {
+      problems.push(`${label}: the order control hid itself on a scored payload`)
+    }
+    const captions = () =>
+      new Map(
+        $$('.tsec').map((section) => [
+          section.dataset.tree,
+          section.querySelector('.tcap').textContent.trim(),
+        ]),
+      )
+    const named = captions()
+    sorter.value = 'time'
+    sorter.dispatchEvent(new window.Event('change', { bubbles: true }))
+    const reordered = captions()
+    const shown = [...reordered.keys()].join('|')
+    const wanted = chronological(first).join('|')
+    if (shown !== wanted) {
+      problems.push(
+        `${label}: chronological order was ${shown}, expected ${wanted}`,
+      )
+    }
+    for (const [key, caption] of named) {
+      if (reordered.get(key) !== caption) {
+        problems.push(`${label}: sorting renumbered tree ${key}`)
+      }
+    }
+    sorter.value = 'score'
+    sorter.dispatchEvent(new window.Event('change', { bubbles: true }))
+    if ([...captions().keys()].join('|') !== [...named.keys()].join('|')) {
+      problems.push(`${label}: switching back did not restore the score order`)
+    }
+  }
 
   // -- the filter reaches further than what is printed -----------------------
   const q = $('.q')

@@ -26,7 +26,7 @@ from datetime import UTC
 from typing import Any
 
 from ..domain import Call, FieldMap, Lookup
-from ..errors import RateLimited, SourceError
+from ..errors import RateLimited, SourceError, unreachable
 from ..parsing import normalize_number, parse_records
 from .ratelimit import AdaptiveLimiter
 from .stats import SourceStats
@@ -420,7 +420,7 @@ def http_json_fetcher(
                 extra={"event": "provider.unreachable", "provider_url": url,
                        "error": str(exc.reason)},
             )
-            raise SourceError(f"cannot reach {url}: {exc.reason}") from None
+            raise SourceError(unreachable(url, exc.reason)) from None
 
         return _extract_records(body, records_path, records_key, url)
 
