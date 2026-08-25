@@ -37,8 +37,10 @@ export default function ProviderPicker({
       {providers.length === 0 ? (
         <p className="hint">{t('provider.none')}</p>
       ) : (
-        <label className="field">
-          <span>{t('provider.source')}</span>
+        // No label above it: the panel heading already says Provider, and a
+        // second word saying the same thing costs a line of a column that is
+        // sized to show everything at once.
+        <label className="field" aria-label={t('provider.source')}>
           <select
             value={value}
             onChange={(event) => onChange(event.target.value)}

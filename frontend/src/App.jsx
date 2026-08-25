@@ -14,6 +14,7 @@ import { getHealth, listProviders } from './api/client.js'
 import { useI18n } from './i18n.jsx'
 import { useBuild } from './useBuild.js'
 import LanguageToggle from './components/LanguageToggle.jsx'
+import Logo from './components/Logo.jsx'
 import ProviderPicker from './components/ProviderPicker.jsx'
 import ParamsForm, { DEFAULT_PARAMS, toApiParams } from './components/ParamsForm.jsx'
 import BuildStatus from './components/BuildStatus.jsx'
@@ -28,6 +29,14 @@ export default function App() {
   // Optional server features. Defaults to off, so a server that cannot
   // answer simply shows the baseline UI rather than a broken control.
   const [features, setFeatures] = useState({})
+
+  // Whether the per-field explanations are showing. Off by default, because
+  // they are what pushes the parameters past the bottom of the screen and the
+  // whole point of this column is that all of it is visible at once. The
+  // switch in the Parameters heading brings them all back at once -- which is
+  // deliberately not a tooltip per field: a form that pops a box under the
+  // cursor at every control is worse to use than one you scroll.
+  const [hints, setHints] = useState(false)
 
   // The last build that finished with calls in it -- what a re-run runs on.
   // Kept across the next build so the button does not vanish the moment you
@@ -108,9 +117,16 @@ export default function App() {
     <div className="app">
       <header className="masthead">
         <div className="brand">
-          {/* The product name is a name, not a word: it stays as it is in
-              every language, and stays LTR inside an RTL page. */}
-          <h1 dir="ltr">{t('app.title')}</h1>
+          {/* The mark and the name are one lockup, and the lockup is the
+              title: the product name is a name, not a word, so it stays as
+              it is in every language and stays LTR inside an RTL page. The
+              tagline sits beside it rather than under it -- the masthead is
+              a band across a page that must not scroll, so every row it does
+              not take is a row the parameters get. */}
+          <h1 className="wordmark" dir="ltr">
+            <Logo />
+            <span>{t('app.title')}</span>
+          </h1>
           <p>{t('app.tagline')}</p>
         </div>
         <LanguageToggle />
@@ -123,7 +139,7 @@ export default function App() {
       )}
 
       <div className="layout">
-        <form className="controls" onSubmit={submit}>
+        <form className={`controls${hints ? '' : ' compact'}`} onSubmit={submit}>
           <ProviderPicker
             providers={providers}
             value={provider}
@@ -136,22 +152,30 @@ export default function App() {
             value={form}
             onChange={setForm}
             disabled={running}
+            hints={hints}
+            onToggleHints={() => setHints((on) => !on)}
             summariesAvailable={features.summaries === true}
             scoresAvailable={features.scores === true}
             identitiesAvailable={features.identities === true}
             transcriptsAvailable={features.transcripts === true}
           />
-          <button type="submit" className="run" disabled={!canRun}>
-            {running ? t('app.running') : t('app.run')}
-          </button>
-          {lastBuild && (
-            <div className="rerun">
-              <button type="button" onClick={rerun} disabled={running}>
-                {t('app.rerun')}
-              </button>
-              <small>{t('app.rerunHint')}</small>
-            </div>
-          )}
+          {/* Pinned to the bottom of the column. If the parameters do come
+              out taller than the screen -- a short window, every optional
+              service configured -- what must never scroll out of reach is the
+              button that runs them. */}
+          <div className="actions">
+            <button type="submit" className="run" disabled={!canRun}>
+              {running ? t('app.running') : t('app.run')}
+            </button>
+            {lastBuild && (
+              <div className="rerun">
+                <button type="button" onClick={rerun} disabled={running}>
+                  {t('app.rerun')}
+                </button>
+                <small>{t('app.rerunHint')}</small>
+              </div>
+            )}
+          </div>
         </form>
 
         <main className="results">

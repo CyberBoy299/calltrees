@@ -68,6 +68,24 @@
 
 * { box-sizing: border-box; }
 
+/* ---------------------------------------------------------------------------
+   One screen, and the page itself never scrolls
+   ---------------------------------------------------------------------------
+   This is a control panel beside a picture, and both halves are things you
+   read WHILE changing the other. When the page scrolls as a whole, setting a
+   parameter means scrolling away from the forest it changes, and reading the
+   forest means scrolling away from the parameter -- so you never see the
+   answer and the question together, which is the only view that helps.
+
+   So the app is exactly the height of the window, and scrolling is pushed
+   down into the two columns, which are sized never to need it: the controls
+   are laid out to fit (see .compact below) with the run button pinned to the
+   bottom, and the results column gives whatever is left to the viewer.
+
+   Below the breakpoint there is no second column to be beside, so the whole
+   thing reverts to an ordinary scrolling page -- see the end of this file. */
+html, body { height: 100%; }
+
 body {
   margin: 0;
   background: var(--plane);
@@ -76,17 +94,32 @@ body {
      boundary is the other half of the two-products problem. */
   font: 14px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow: hidden;
 }
 
 code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
-.app { max-width: 1500px; margin: 0 auto; padding: 22px 24px 40px; }
+.app {
+  /* No max-width. The forest is the product and it is a drawing that pans --
+     every pixel this column does not use is a pixel of it you have to drag
+     to see. The controls beside it are a fixed-width column, so a wider
+     window spends all of its extra width on the picture and the details
+     panel beside it, which is where it is worth something. */
+  margin: 0 auto;
+  padding: 12px 16px 14px;
+  /* dvh, not vh: on a phone the toolbar retracts as you scroll and a 100vh
+     box is taller than the window for as long as it is showing. */
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 /* masthead */
 
 .masthead {
-  margin-bottom: 18px;
-  padding-bottom: 16px;
+  flex: none;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -94,14 +127,37 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   gap: 16px;
   flex-wrap: wrap;
 }
-.masthead .brand { min-width: 0; }
+/* One band, not two rows: the tagline reads alongside the lockup rather than
+   under it, because every row the masthead takes is a row the parameters and
+   the forest below it do not get. */
+.masthead .brand {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .masthead h1 {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.015em;
 }
-.masthead p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.masthead p { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* The lockup: the mark and the name, set as one thing. The mark is drawn from
+   the viewer's own depth ramp (--L2 / --L3 there), so the logo is in the same
+   palette as the trees it stands for -- and it is inline SVG, so it costs no
+   request on a network that has none to spare. */
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.wordmark .logo { flex: none; display: block; }
+.logo-edges { stroke: #5598e7; }
+.logo-leaf { fill: #5598e7; }
+.logo-root { fill: var(--accent); }
 
 /* language switch: a two-up segmented control, each label in its own script.
    Same shape as the viewer's view tabs, so the two toolbars rhyme. */
@@ -132,29 +188,62 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 /* layout */
 
+/* The two columns fill whatever the masthead left, and neither of them makes
+   the page taller: `min-height: 0` is what lets a grid item be shorter than
+   its content so its own overflow rule can take effect. Wider than it was --
+   the parameters are two and three to a line now, and they need the room. */
 .layout {
   display: grid;
-  grid-template-columns: minmax(300px, 360px) 1fr;
-  gap: 20px;
-  align-items: start;
+  grid-template-columns: minmax(330px, 400px) 1fr;
+  gap: 14px;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
-@media (max-width: 960px) {
-  .layout { grid-template-columns: 1fr; }
+/* Scrolling here is the safety net, not the plan: at an ordinary window
+   height everything in this column is already on screen. `contain` keeps a
+   wheel that reaches the end of it from scrolling something else instead. */
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The gutter is reserved whether or not there is a scrollbar in it. Left to
+     appear on demand it changes the width of the column, which re-wraps every
+     label inside -- so ticking a switch or finishing a build would visibly
+     shift the whole form. */
+  scrollbar-gutter: stable;
 }
 
-.controls { display: flex; flex-direction: column; gap: 14px; }
-.results { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* What the build is doing shrinks before the forest does, and scrolls inside
+   itself rather than pushing the viewer off the screen. */
+.results > .panel.status {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
 .panel {
   background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: 11px 13px;
 }
 
 .panel h2 {
-  margin: 0 0 14px;
+  margin: 0 0 9px;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -163,19 +252,51 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 20px;
+}
+
+/* A heading's own switch, sized to the heading rather than to a form. */
+.hints-toggle {
+  margin-inline-start: auto;
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: transparent;
+}
+.hints-toggle[aria-pressed="true"] {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 /* form fields */
 
-.field { display: block; margin-bottom: 14px; }
-.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
-.field small { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; line-height: 1.45; }
+.field { display: block; margin-bottom: 6px; }
+.field > span { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
+.field small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.45; }
+
+/* ---------------------------------------------------------------------------
+   Compact: the hints come off, nothing else does
+   ---------------------------------------------------------------------------
+   Every parameter is still here and still labelled; what goes is the sentence
+   under each one, which is what made the column twice the height of a screen.
+   Each field keeps the same sentence as a `title`, so it is a hover away, and
+   the switch in the Parameters heading puts them all back. */
+.controls.compact small { display: none; }
+/* And they are hidden rather than moved into a `title`: a tooltip on every
+   field means a box popping up under the cursor wherever it rests, and one
+   popping again each time it crosses from a row into the field inside it. */
 
 input[type="text"], input[type="number"], input[type="datetime-local"],
 select, textarea {
   width: 100%;
   min-width: 0; /* let grid/flex items shrink instead of overflowing the panel */
-  padding: 8px 10px;
+  padding: 6px 10px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--sunken);
@@ -208,29 +329,65 @@ button:focus-visible, summary:focus-visible {
 
 input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
 
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* `min-width: 0` is the whole trick: a grid item defaults to never being
+   narrower than its content, and a datetime-local carries an intrinsic width
+   of about 240px. Without this the row simply pushes a horizontal scrollbar
+   under the column instead of sharing the width it has. */
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row > * { min-width: 0; }
+/* Three narrow numbers on one line: how far a link may reach, how many steps,
+   and how wide one step may get. They are read together, so they sit together
+   -- and three short boxes cost the height of one. */
+.row.three { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+/* A row whose controls have a floor below which they clip rather than shrink
+   -- the two date pickers. auto-fit means they sit side by side on a column
+   wide enough for both and stack on one that is not, without a breakpoint
+   here having to know how wide a date picker is in this browser. */
+.row.roomy { grid-template-columns: repeat(auto-fit, minmax(236px, 1fr)); }
 
+/* The two directions are one either/or and belong on one line. Two columns
+   rather than a wrapping flex row: the labels are sentences, and left to wrap
+   they take two lines each and the fieldset costs more than the choice is
+   worth. A grid gives each exactly half and both stay on one line. */
 .direction {
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  padding: 8px 12px 12px;
-  margin: 0 0 14px;
+  padding: 2px 11px 7px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
 }
-.direction legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
-.direction label { display: block; font-size: 13.5px; margin-top: 5px; cursor: pointer; }
-.direction input { margin-inline-end: 7px; accent-color: var(--accent); }
+.direction legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; }
+.direction label { font-size: 12.5px; margin: 0; cursor: pointer; min-width: 0; }
+.direction input { margin-inline-end: 6px; accent-color: var(--accent); }
+
+/* The commentaries, two to a line. They are short switches with long
+   explanations, so in compact mode they are the cheapest thing in the form to
+   pair up -- and they belong together anyway: none of them changes which
+   forest gets built, only what is written about it. */
+.checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.checks:empty { display: none; }
 
 /* an opt-in switch with its own explanation, e.g. the experimental summaries */
 .check {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2px 9px;
-  margin-bottom: 12px;
-  padding: 9px 11px;
+  align-content: start;
+  margin: 0;
+  padding: 8px 10px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--sunken);
 }
+/* The scoring switch carries a field of its own, which does not fit a half. */
+.check.wide { grid-column: 1 / -1; }
 .check input { margin: 2px 0 0; accent-color: var(--accent); }
 /* The switch's own caption, whether it is the <span> of a wrapping label or
    the <label for> of a group that also holds a field of its own. */
@@ -273,19 +430,34 @@ button:hover:not(:disabled) { background: var(--accent-wash); border-color: var(
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .run {
+  width: 100%;
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
   font-weight: 600;
-  padding: 11px;
+  padding: 10px;
   font-size: 14px;
 }
 .run:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 
+/* Pinned to the foot of the controls column. The parameters are laid out to
+   fit, but a short window or a deployment with every optional service wired
+   can still outrun the screen -- and the one control that must never be out
+   of reach is the one that runs them. Opaque, so rows pass underneath. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  background: var(--plane);
+  padding-top: 6px;
+  margin-top: -2px;
+}
+
 /* Asking the same question differently. Deliberately quieter than Run and
    below it: it is the cheap follow-up, not the thing you came here to do, and
    it only appears once there is a build to run it on. */
-.rerun { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rerun { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rerun button { width: 100%; }
 .rerun small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.45; }
 
@@ -308,14 +480,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   font-size: 12px;
 }
 
-.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 11px; }
 
 .tile {
-  flex: 1 1 92px;
+  flex: 1 1 88px;
   background: var(--sunken);
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  padding: 10px 13px;
+  padding: 8px 12px;
 }
 
 /* Proportional figures on a big standalone number: tabular-nums gives every
@@ -361,7 +533,10 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top
   line-height: 1.6;
   white-space: pre;
   overflow-x: auto;
-  max-height: 320px;
+  /* Shorter than it was: this sits above the forest in a column that does not
+     grow, so a long log used to push the picture off the screen. It scrolls
+     inside itself and is pinned to its last line by the browser anyway. */
+  max-height: 168px;
   color: var(--ink-2);
 }
 
@@ -392,14 +567,15 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top
   flex-wrap: wrap;
 }
 
-/* Tall, because the viewer scrolls inside itself and its own toolbar sticks
-   to the top of that scroll -- a short frame would leave nothing to scroll.
-   The background is the PAGE PLANE, not white: the viewer paints its own
+/* The frame takes whatever the column has left rather than a fixed height:
+   the viewer scrolls inside itself and its own toolbar sticks to the top of
+   that scroll, so the more of the window it gets the less of it scrolls at
+   all. The background is the PAGE PLANE, not white: the viewer paints its own
    surfaces, and a white box behind a dark-mode page flashes on every load. */
 .viewer {
   width: 100%;
-  height: 80vh;
-  min-height: 560px;
+  flex: 1 1 auto;
+  min-height: 200px;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--plane);
@@ -407,5 +583,38 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top
 }
 
 /* The result panel is the page's main event: let it sit flush with the frame
-   rather than padding a box around a box. */
-.panel.result { padding: 14px; }
+   rather than padding a box around a box, and let it have every pixel the
+   status panel above it did not need. */
+.panel.result {
+  padding: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.result-bar { margin-bottom: 0; flex: none; }
+.panel.result > .message, .panel.result > .hint { flex: none; }
+
+/* ---------------------------------------------------------------------------
+   Narrow: one column, and an ordinary scrolling page
+   ---------------------------------------------------------------------------
+   Under the breakpoint the controls are no longer BESIDE the forest, so there
+   is nothing left to keep on screen together and a window-height box would
+   only mean two scrollbars where one would do. Everything here is undoing the
+   fit-to-viewport rules above, in one place, rather than qualifying each of
+   them where it is written. */
+@media (max-width: 960px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100dvh; padding-bottom: 40px; }
+  .layout { grid-template-columns: 1fr; align-items: start; flex: none; }
+  .controls, .results > .panel.status { overflow: visible; }
+  .actions { position: static; }
+  .viewer { height: 78vh; flex: none; }
+  .panel.result { display: block; }
+}
+
+/* Two to a line stops helping once a line is this narrow. */
+@media (max-width: 560px) {
+  .row, .row.three, .checks { grid-template-columns: 1fr; }
+}

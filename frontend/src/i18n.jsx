@@ -44,6 +44,9 @@ const STRINGS = {
       'Which key in this provider’s rows holds each field. Change one only for this run; leave blank to use the provider’s own.',
 
     'params.heading': 'Parameters',
+    'params.hints': 'hints',
+    'params.hintsHint':
+      'Show the explanation under every field. Off by default so the whole form fits on one screen.',
     'params.startTime': 'Start time (UTC)',
     'params.endTime': 'End time (UTC)',
     'params.rangeHint':
@@ -157,6 +160,9 @@ const STRINGS = {
       'איזה מפתח ברשומות של ספק זה מחזיק כל שדה. שינוי כאן חל על ההרצה הזו בלבד; השאר ריק כדי להשתמש במיפוי של הספק.',
 
     'params.heading': 'פרמטרים',
+    'params.hints': 'הסברים',
+    'params.hintsHint':
+      'הצגת ההסבר מתחת לכל שדה. כבוי כברירת מחדל כדי שכל הטופס ייכנס למסך אחד.',
     'params.startTime': 'זמן התחלה (UTC)',
     'params.endTime': 'זמן סיום (UTC)',
     'params.rangeHint':

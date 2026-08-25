@@ -106,7 +106,7 @@
    * gutter-bleeding so rows pass underneath rather than through it. */
   .viz-root .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center;
     position:sticky; top:0; z-index:30; background:var(--plane);
-    margin:0 -24px 12px; padding:10px 24px; border-bottom:1px solid var(--border); }
+    margin:0 -16px 12px; padding:10px 16px; border-bottom:1px solid var(--border); }
   .viz-root.big .bar { margin:0 -20px 12px; padding:10px 20px; }   /* matches the enlarged padding */
   .viz-root .tabs { display:flex; gap:2px; background:var(--surface-1);
     border:1px solid var(--border); border-radius:8px; padding:2px; }
@@ -498,16 +498,36 @@
    * still there for the glance; this is for the reading. */
   .viz-root .work { display:flex; gap:14px; align-items:flex-start; }
   .viz-root .work > .panel { flex:1 1 auto; min-width:0; }
-  .viz-root .insp { flex:0 0 322px; align-self:stretch;
+  /* Beside the views, and STILL beside them when the page is not enlarged.
+   * This panel is read against what is on screen -- you click a call in the
+   * graph and read who it was, then click the next one -- so a details block
+   * stacked above the views is a details block you scroll away from to use
+   * the thing it describes. It therefore stays a column down to a width that
+   * genuinely cannot hold two (a phone), narrowing rather than jumping: 322px
+   * up to 400px on a wide screen, no less than 236px, which still fits a
+   * card, a score and a line of transcript. The basis is a proportion rather
+   * than a fixed 322px because the page is no longer capped at a reading
+   * column: on a wide screen the room the views do not need is room this
+   * panel can use, and it is the one thing here that holds prose.
+   *
+   * And it is sticky, so it does not merely start beside the views but stays
+   * there: a forest is taller than any window, and a panel that scrolled off
+   * with the first tree would be gone exactly when the reader reached the
+   * calls they were curious about. Its offset clears the toolbar, which is sticky
+   * at 0 and paints over this one (z-index 30 against 5). */
+  .viz-root .insp { flex:0 1 clamp(236px, 24%, 400px); min-width:236px;
+    align-self:flex-start;
+    position:sticky; top:58px; z-index:5;
     background:var(--surface-1); border:1px solid var(--border);
     border-radius:12px; padding:0; overflow:hidden;
-    display:flex; flex-direction:column; max-height:min(78vh, 900px); }
-  .viz-root.big .insp { max-height:calc(100vh - 240px); }
-  /* Under about 1100px there is no room for a column beside the views, so it
-   * becomes a block above them rather than squeezing both. */
-  @media (max-width: 1100px) {
+    display:flex; flex-direction:column; max-height:calc(100vh - 78px); }
+  .viz-root.big .insp { top:62px; max-height:calc(100vh - 82px); }
+  /* Narrower than this there is no second column to be, so it becomes a block
+   * above the views rather than squeezing both into nothing. */
+  @media (max-width: 720px) {
     .viz-root .work { flex-direction:column; }
-    .viz-root .insp { flex:none; width:100%; max-height:none; }
+    .viz-root .insp { flex:none; width:100%; position:static;
+      min-width:0; max-height:none; }
   }
   .viz-root .insp-h { display:flex; align-items:center; gap:8px;
     padding:9px 13px; border-bottom:1px solid var(--grid);

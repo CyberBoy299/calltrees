@@ -4,21 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
+<!-- The mark, inline as a data: URI. This file has to work with no network at
+     all, so an icon that is a request is an icon that is a broken tab. Same
+     geometry as the app's masthead logo and its favicon. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Cg%20fill='none'%20stroke='%235598e7'%20stroke-width='2'%20stroke-linecap='round'%3E%3Cpath%20d='M6.5%208.5%2016%2023'/%3E%3Cpath%20d='M16%208.5%2016%2023'/%3E%3Cpath%20d='M25.5%208.5%2016%2023'/%3E%3C/g%3E%3Cg%20fill='%235598e7'%3E%3Ccircle%20cx='6.5'%20cy='7'%20r='3.6'/%3E%3Ccircle%20cx='16'%20cy='7'%20r='3.6'/%3E%3Ccircle%20cx='25.5'%20cy='7'%20r='3.6'/%3E%3C/g%3E%3Ccircle%20cx='16'%20cy='24.5'%20r='5'%20fill='%232a78d6'/%3E%3C/svg%3E">
 <style>
   :root { color-scheme: light; --plane:#f9f9f7; --ink:#0b0b0b; }
   @media (prefers-color-scheme: dark) {
     :root:where(:not([data-theme="light"])) { color-scheme: dark; --plane:#0d0d0d; --ink:#fff; }
   }
   :root[data-theme="dark"] { color-scheme: dark; --plane:#0d0d0d; --ink:#fff; }
-  body { margin:0; background:var(--plane); color:var(--ink); padding:24px;
+  body { margin:0; background:var(--plane); color:var(--ink); padding:16px;
     font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  .page { max-width:1180px; margin:0 auto; }
-  h1 { font-size:19px; font-weight:600; margin:0 0 12px; letter-spacing:-.01em; }
+  /* No column cap. Every view here is a drawing rather than prose -- a graph
+     that pans, a timeline, a table -- so width is not something to protect a
+     reader from, it is the thing being read. Capped at 1180px this page left
+     a third of a wide screen empty while the forest inside it needed
+     dragging, and the details panel beside the views was squeezed for room
+     that was sitting unused in the margin. */
+  .page { margin:0 auto; }
+  /* The mark sits at the leading edge of the title, whichever way the page
+     reads -- flex + gap, so RTL needs nothing of its own. */
+  h1 { font-size:19px; font-weight:600; margin:0 0 12px; letter-spacing:-.01em;
+    display:flex; align-items:center; gap:9px; }
+  h1 svg { flex:none; }
 </style>
 </head>
 <body>
 <div class="page">
-  <h1>__TITLE__</h1>
+  <h1><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><g fill="none" stroke="#5598e7" stroke-width="2" stroke-linecap="round"><path d="M6.5 8.5 16 23"/><path d="M16 8.5 16 23"/><path d="M25.5 8.5 16 23"/></g><g fill="#5598e7"><circle cx="6.5" cy="7" r="3.6"/><circle cx="16" cy="7" r="3.6"/><circle cx="25.5" cy="7" r="3.6"/></g><circle cx="16" cy="24.5" r="5" fill="#2a78d6"/></svg><span>__TITLE__</span></h1>
   <div id="app"></div>
 </div>
 

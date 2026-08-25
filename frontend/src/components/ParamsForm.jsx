@@ -119,6 +119,8 @@ export default function ParamsForm({
   value,
   onChange,
   disabled,
+  hints,
+  onToggleHints,
   summariesAvailable,
   scoresAvailable,
   identitiesAvailable,
@@ -140,36 +142,59 @@ export default function ParamsForm({
 
   return (
     <section className="panel">
-      <h2>{t('params.heading')}</h2>
+      {/* The hints are the panel's own switch rather than a global setting:
+          they are what makes this form too tall to read at a glance, and
+          hiding them is how every parameter gets to be on screen together.
+          They are one click from being back, and they are off rather than
+          on hover: a tooltip on every field turns a sweep across the form
+          into a sequence of boxes popping up under the cursor. */}
+      <h2>
+        {t('params.heading')}
+        <button
+          type="button"
+          className="hints-toggle"
+          aria-pressed={hints === true}
+          onClick={onToggleHints}
+         
+        >
+          {t('params.hints')}
+        </button>
+      </h2>
 
       {/* Timestamps and phone numbers are pinned LTR: both mix digits with
           neutral characters (slashes, a leading "+") that the bidi algorithm
           would otherwise park at the wrong end of the value. The plain number
           fields are NOT pinned -- digits render LTR anyway, so leaving them
           alone lets them sit at the start of the line like their labels. */}
-      <label className="field">
-        <span>{t('params.startTime')}</span>
-        <input
-          type="datetime-local"
-          step="1"
-          dir="ltr"
-          value={toPickerValue(value.start_time)}
-          onChange={setDate('start_time')}
-          disabled={disabled}
-        />
-      </label>
+      {/* The two ends of the range are one decision, so they share a line
+          wherever the column is wide enough for two date pickers and stack
+          where it is not -- see .row.roomy. A clipped date is worse than a
+          second line. */}
+      <div className="row roomy">
+        <label className="field">
+          <span>{t('params.startTime')}</span>
+          <input
+            type="datetime-local"
+            step="1"
+            dir="ltr"
+            value={toPickerValue(value.start_time)}
+            onChange={setDate('start_time')}
+            disabled={disabled}
+          />
+        </label>
 
-      <label className="field">
-        <span>{t('params.endTime')}</span>
-        <input
-          type="datetime-local"
-          step="1"
-          dir="ltr"
-          value={toPickerValue(value.end_time)}
-          onChange={setDate('end_time')}
-          disabled={disabled}
-        />
-      </label>
+        <label className="field">
+          <span>{t('params.endTime')}</span>
+          <input
+            type="datetime-local"
+            step="1"
+            dir="ltr"
+            value={toPickerValue(value.end_time)}
+            onChange={setDate('end_time')}
+            disabled={disabled}
+          />
+        </label>
+      </div>
       <small>{t('params.rangeHint')}</small>
 
       <label className="field">
@@ -185,33 +210,39 @@ export default function ParamsForm({
         <small>{t('params.seedsHint')}</small>
       </label>
 
-      <label className="field">
-        <span>{t('params.circle')}</span>
-        <textarea
-          rows={2}
-          dir="ltr"
-          value={value.phone_numbers_circle}
-          onChange={set('phone_numbers_circle')}
-          placeholder={t('params.circlePlaceholder')}
-          disabled={disabled}
-        />
-        <small>{t('params.circleHint')}</small>
-      </label>
-
-      <label className="field">
-        <span>{t('params.exclude')}</span>
-        <textarea
-          rows={2}
-          dir="ltr"
-          value={value.phone_numbers_exclude}
-          onChange={set('phone_numbers_exclude')}
-          placeholder={t('params.excludePlaceholder')}
-          disabled={disabled}
-        />
-        <small>{t('params.excludeHint')}</small>
-      </label>
-
+      {/* Both are number lists that shape which numbers may appear at all --
+          one an allow-list, one a deny-list -- so they read as a pair. */}
       <div className="row">
+        <label className="field">
+          <span>{t('params.circle')}</span>
+          <textarea
+            rows={1}
+            dir="ltr"
+            value={value.phone_numbers_circle}
+            onChange={set('phone_numbers_circle')}
+            placeholder={t('params.circlePlaceholder')}
+            disabled={disabled}
+          />
+          <small>{t('params.circleHint')}</small>
+        </label>
+
+        <label className="field">
+          <span>{t('params.exclude')}</span>
+          <textarea
+            rows={1}
+            dir="ltr"
+            value={value.phone_numbers_exclude}
+            onChange={set('phone_numbers_exclude')}
+            placeholder={t('params.excludePlaceholder')}
+            disabled={disabled}
+          />
+          <small>{t('params.excludeHint')}</small>
+        </label>
+      </div>
+
+      {/* How far the expansion goes: what counts as a link, how many steps,
+          and how wide a single step may get. */}
+      <div className="row three">
         <label className="field">
           <span>{t('params.window')}</span>
           <input
@@ -225,7 +256,10 @@ export default function ParamsForm({
           <small>{t('params.windowHint')}</small>
         </label>
 
-        <label className="field">
+        <label
+          className="field"
+         
+        >
           <span>{t('params.maxLayers')}</span>
           <input
             type="number"
@@ -235,6 +269,19 @@ export default function ParamsForm({
             disabled={disabled}
           />
           <small>{t('params.maxLayersHint', { tiers: Number(value.max_layers) + 1 })}</small>
+        </label>
+
+        <label className="field">
+          <span>{t('params.fanOut')}</span>
+          <input
+            type="number"
+            min="1"
+            value={value.fan_out_limit}
+            onChange={set('fan_out_limit')}
+            placeholder={t('params.fanOutPlaceholder')}
+            disabled={disabled}
+          />
+          <small>{t('params.fanOutHint')}</small>
         </label>
       </div>
 
@@ -264,21 +311,6 @@ export default function ParamsForm({
             disabled={disabled}
           />
           <small>{t('params.maxCallHint')}</small>
-        </label>
-      </div>
-
-      <div className="row">
-        <label className="field">
-          <span>{t('params.fanOut')}</span>
-          <input
-            type="number"
-            min="1"
-            value={value.fan_out_limit}
-            onChange={set('fan_out_limit')}
-            placeholder={t('params.fanOutPlaceholder')}
-            disabled={disabled}
-          />
-          <small>{t('params.fanOutHint')}</small>
         </label>
       </div>
 
@@ -314,6 +346,10 @@ export default function ParamsForm({
       </div>
       <small>{t('params.shapeHint')}</small>
 
+      {/* The commentaries, two to a line. None of them changes which forest
+          gets built, only what is written about it, so they sit together in
+          a block of their own below the analysis parameters. */}
+      <div className="checks">
       {/* Experimental, and only offered when the server can actually do it --
           the backend reports that in /api/health. Hidden rather than disabled:
           on a deployment with no LLM configured this is not a switch the user
@@ -341,7 +377,11 @@ export default function ParamsForm({
           it is what the scoring service is asked ABOUT, so it belongs to that
           control and not to the analysis parameters above. */}
       {scoresAvailable && (
-        <div className="check">
+        /* Wide: it carries a field of its own, which does not fit a half. */
+        <div
+          className={`check${value.score === true ? ' wide' : ''}`}
+         
+        >
           <input
             id="score-switch"
             type="checkbox"
@@ -351,18 +391,26 @@ export default function ParamsForm({
           />
           <label htmlFor="score-switch">{t('params.score')}</label>
           <small>{t('params.scoreHint')}</small>
-          <label className="check-field field">
-            <span>{t('params.packageId')}</span>
-            <input
-              type="text"
-              dir="ltr"
-              value={value.package_id}
-              onChange={set('package_id')}
-              placeholder={t('params.packageIdPlaceholder')}
-              disabled={disabled || value.score !== true}
-            />
-            <small>{t('params.packageIdHint')}</small>
-          </label>
+          {/* Shown with the switch rather than beside it, greyed out. A field
+              that cannot be typed into until you tick something above it is a
+              question the form is asking too early -- and it was holding a
+              row of the screen open for a service this build is not using.
+              Ticking the box widens the switch to a full line and reveals it,
+              which is also how you find out the id is wanted at all. */}
+          {value.score === true && (
+            <label className="check-field field">
+              <span>{t('params.packageId')}</span>
+              <input
+                type="text"
+                dir="ltr"
+                value={value.package_id}
+                onChange={set('package_id')}
+                placeholder={t('params.packageIdPlaceholder')}
+                disabled={disabled}
+              />
+              <small>{t('params.packageIdHint')}</small>
+            </label>
+          )}
         </div>
       )}
 
@@ -393,6 +441,7 @@ export default function ParamsForm({
           <small>{t('params.transcribeHint')}</small>
         </label>
       )}
+      </div>
 
       <fieldset className="direction">
         <legend>{t('params.direction')}</legend>
