@@ -33,6 +33,11 @@ const STRINGS = {
     'app.rerunHint':
       'Runs everything again over the calls the last build already fetched — a different window, filters, direction or commentary, with no provider traffic and no waiting. It cannot reach calls that were never fetched, so a wider range will find less, not more.',
 
+    'app.collapse': 'Hide parameters',
+    'app.expand': 'Show parameters',
+    'app.collapseHint':
+      'Folds the parameters away and gives the whole window to the forest. They keep whatever you set; showing them again changes nothing.',
+
     'lang.label': 'Language',
 
     'provider.heading': 'Provider',
@@ -148,6 +153,11 @@ const STRINGS = {
     'app.rerun': 'הרצה חוזרת על השיחות האלה',
     'app.rerunHint':
       'מריץ הכול מחדש על השיחות שהבנייה האחרונה כבר שלפה — חלון אחר, מסננים, כיוון או פרשנות, בלי תעבורה אל הספק ובלי המתנה. אי אפשר להגיע לשיחות שמעולם לא נשלפו, ולכן טווח רחב יותר ימצא פחות, לא יותר.',
+
+    'app.collapse': 'הסתרת הפרמטרים',
+    'app.expand': 'הצגת הפרמטרים',
+    'app.collapseHint':
+      'מקפל את הפרמטרים ונותן את כל החלון לעצים. מה שהוגדר נשמר; הצגה חוזרת אינה משנה דבר.',
 
     'lang.label': 'שפה',
 

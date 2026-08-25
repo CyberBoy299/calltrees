@@ -105,21 +105,24 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
      to see. The controls beside it are a fixed-width column, so a wider
      window spends all of its extra width on the picture and the details
      panel beside it, which is where it is worth something. */
-  margin: 0 auto;
-  padding: 12px 16px 14px;
+  margin: 0;
+  /* Edge to edge. The gutter is the smallest that still keeps a panel's
+     border off the window frame -- on this screen the margin is not
+     whitespace doing a job, it is graph nobody can see. */
+  padding: 10px 10px 12px;
   /* dvh, not vh: on a phone the toolbar retracts as you scroll and a 100vh
      box is taller than the window for as long as it is showing. */
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 /* masthead */
 
 .masthead {
   flex: none;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -159,6 +162,30 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .logo-leaf { fill: #5598e7; }
 .logo-root { fill: var(--accent); }
 
+/* The masthead's right-hand cluster: the fold switch and the language switch,
+   two controls of the same height sitting together. */
+.mast-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* Folding the parameters away is a view control, so it looks like one --
+   the same segmented-control chrome as the language switch beside it, not a
+   button that could be mistaken for something that acts on the build. */
+.fold {
+  flex: none;
+  font-size: 13px;
+  padding: 6px 13px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+.fold:hover { color: var(--ink); }
+.fold[aria-expanded="false"] {
+  background: var(--accent-wash);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+
 /* language switch: a two-up segmented control, each label in its own script.
    Same shape as the viewer's view tabs, so the two toolbars rhyme. */
 .langs {
@@ -194,12 +221,19 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
    the parameters are two and three to a line now, and they need the room. */
 .layout {
   display: grid;
-  grid-template-columns: minmax(330px, 400px) 1fr;
-  gap: 14px;
+  grid-template-columns: minmax(310px, 360px) 1fr;
+  gap: 12px;
   align-items: stretch;
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* Folded: there is no second column, so the forest and the details panel
+   beside it get the whole window. The form is still mounted -- `display:none`
+   rather than unmounted -- so every parameter is exactly as it was left when
+   it comes back. */
+.layout.solo { grid-template-columns: 1fr; }
+.layout.solo > .controls { display: none; }
 
 /* Scrolling here is the safety net, not the plan: at an ordinary window
    height everything in this column is already on screen. `contain` keeps a
@@ -239,7 +273,7 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   background: var(--panel);
   border: 1px solid var(--edge);
   border-radius: var(--radius);
-  padding: 11px 13px;
+  padding: 10px 12px;
 }
 
 .panel h2 {
@@ -276,7 +310,7 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 /* form fields */
 
-.field { display: block; margin-bottom: 6px; }
+.field { display: block; margin-bottom: 5px; }
 .field > span { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
 .field small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.45; }
 
@@ -296,7 +330,7 @@ input[type="text"], input[type="number"], input[type="datetime-local"],
 select, textarea {
   width: 100%;
   min-width: 0; /* let grid/flex items shrink instead of overflowing the panel */
-  padding: 6px 10px;
+  padding: 5px 9px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--sunken);
@@ -338,7 +372,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
 /* Three narrow numbers on one line: how far a link may reach, how many steps,
    and how wide one step may get. They are read together, so they sit together
    -- and three short boxes cost the height of one. */
-.row.three { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+.row.three { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
 /* A row whose controls have a floor below which they clip rather than shrink
    -- the two date pickers. auto-fit means they sit side by side on a column
    wide enough for both and stack on one that is not, without a breakpoint
@@ -352,14 +386,14 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
 .direction {
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-  padding: 2px 11px 7px;
+  padding: 1px 10px 6px;
   margin: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px 12px;
 }
 .direction legend { font-size: 12.5px; font-weight: 600; padding: 0 4px; }
-.direction label { font-size: 12.5px; margin: 0; cursor: pointer; min-width: 0; }
+.direction label { font-size: 12px; margin: 0; cursor: pointer; min-width: 0; line-height: 1.35; }
 .direction input { margin-inline-end: 6px; accent-color: var(--accent); }
 
 /* The commentaries, two to a line. They are short switches with long
@@ -369,8 +403,8 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
 .checks {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 7px;
-  margin-bottom: 8px;
+  gap: 6px;
+  margin-bottom: 7px;
 }
 .checks:empty { display: none; }
 
@@ -381,7 +415,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
   gap: 2px 9px;
   align-content: start;
   margin: 0;
-  padding: 8px 10px;
+  padding: 7px 9px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
   background: var(--sunken);
@@ -392,7 +426,7 @@ input:disabled, select:disabled, textarea:disabled { opacity: 0.55; }
 /* The switch's own caption, whether it is the <span> of a wrapping label or
    the <label for> of a group that also holds a field of its own. */
 .check > span,
-.check > label:not(.check-field) { font-size: 13px; font-weight: 600; cursor: pointer; }
+.check > label:not(.check-field) { font-size: 12.5px; font-weight: 600; cursor: pointer; line-height: 1.35; }
 .check small { grid-column: 2; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .check .beta {
   font-style: normal;
@@ -480,10 +514,14 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   font-size: 12px;
 }
 
-.tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 11px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 9px; }
 
+/* Sized to their contents rather than stretched across the column. A tile is
+   a number to read, and five of them spread over a 1400px window are five
+   boxes of air above the picture that wanted the room. */
 .tile {
-  flex: 1 1 88px;
+  flex: 0 0 auto;
+  min-width: 88px;
   background: var(--sunken);
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
@@ -499,8 +537,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
  * read, but kept a step below the headline tiles: smaller values, a muted
  * caption, and a rule marking it as secondary. */
 .perf {
-  margin: 4px 0 0;
-  padding-top: 13px;
+  margin: 3px 0 0;
+  padding-top: 9px;
   border-top: 1px solid var(--line);
 }
 .perf-h {
@@ -509,9 +547,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
-  margin-bottom: 9px;
+  margin-bottom: 6px;
 }
-.perf-items { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+.perf-items { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .perf-item { display: flex; flex-direction: column; cursor: default; }
 .perf-item strong {
   font-size: 15px;
@@ -520,6 +558,53 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   font-variant-numeric: tabular-nums;
 }
 .perf-item span { font-size: 11px; color: var(--muted); }
+
+/* ---------------------------------------------------------------------------
+   The finished band, folded into one line
+   ---------------------------------------------------------------------------
+   While a build runs this panel is the whole story and it is laid out as one:
+   heading, tiles, counters, an open log. The moment it finishes, the story
+   moves into the viewer below -- which says the same five numbers and four
+   more besides -- and every row this panel keeps is a row of the forest the
+   reader cannot see. So it folds: the same elements, unstacked into a single
+   band, the tiles set as label-and-number pairs rather than boxes. Nothing is
+   removed, and a failed build never folds, because then this panel IS the
+   result. */
+.status.slim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 7px 12px;
+}
+.status.slim h2 { margin: 0; }
+.status.slim .tiles { margin: 0; gap: 14px; }
+.status.slim .tile {
+  background: none;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+.status.slim .tile strong { display: inline; font-size: 14px; }
+.status.slim .perf {
+  margin: 0;
+  padding: 0 0 0;
+  border-top: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.status.slim .perf-h { margin: 0; }
+.status.slim .perf-items { gap: 12px; }
+.status.slim .perf-item { flex-direction: row; align-items: baseline; gap: 5px; }
+.status.slim .perf-item strong { font-size: 14px; }
+/* The log keeps its own line under the band, closed until asked for. */
+.status.slim > details { flex: 1 0 100%; }
+.status.slim > details summary { margin-top: 2px; }
+.status.slim .message, .status.slim .warn { flex: 1 0 100%; margin: 0; }
 
 details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 10px; }
 
@@ -586,7 +671,7 @@ details summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-top
    rather than padding a box around a box, and let it have every pixel the
    status panel above it did not need. */
 .panel.result {
-  padding: 8px;
+  padding: 6px;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;

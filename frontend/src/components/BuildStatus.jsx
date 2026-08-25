@@ -69,9 +69,15 @@ export default function BuildStatus({ job, error, running }) {
 
   const metrics = job.metrics
   const failed = job.status === 'error'
+  // A finished build's numbers are said again, and said better, by the viewer
+  // directly below them -- so once there is a forest to look at this band
+  // folds into one line and hands the rows it was using to the picture. It
+  // loses nothing: the same tiles, the same counters, the same progress log,
+  // set small and side by side instead of stacked.
+  const slim = job.status === 'done' && !failed
 
   return (
-    <section className={`panel status ${failed ? 'error' : ''}`}>
+    <section className={`panel status${failed ? ' error' : ''}${slim ? ' slim' : ''}`}>
       <h2>
         {running && <span className="spinner" aria-hidden="true" />}
         {failed

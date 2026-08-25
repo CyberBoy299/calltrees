@@ -14,7 +14,7 @@
     :root:where(:not([data-theme="light"])) { color-scheme: dark; --plane:#0d0d0d; --ink:#fff; }
   }
   :root[data-theme="dark"] { color-scheme: dark; --plane:#0d0d0d; --ink:#fff; }
-  body { margin:0; background:var(--plane); color:var(--ink); padding:16px;
+  body { margin:0; background:var(--plane); color:var(--ink); padding:12px;
     font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
   /* No column cap. Every view here is a drawing rather than prose -- a graph
      that pans, a timeline, a table -- so width is not something to protect a
@@ -25,9 +25,15 @@
   .page { margin:0 auto; }
   /* The mark sits at the leading edge of the title, whichever way the page
      reads -- flex + gap, so RTL needs nothing of its own. */
-  h1 { font-size:19px; font-weight:600; margin:0 0 12px; letter-spacing:-.01em;
+  h1 { font-size:18px; font-weight:600; margin:0 0 9px; letter-spacing:-.01em;
     display:flex; align-items:center; gap:9px; }
   h1 svg { flex:none; }
+  /* Embedded in the web UI the app already has a masthead directly above this
+     one, so the page's title is a duplicate costing a row of the window --
+     viewer.js marks the document when a host says hello. The standalone file
+     never hears one and keeps its title. */
+  html.hosted h1 { display:none; }
+  html.hosted body { padding-block-start:8px; }
 </style>
 </head>
 <body>

@@ -90,12 +90,12 @@
   }
 
   .viz-root .sub { color:var(--text-secondary); font-size:13px; margin-bottom:14px; }
-  .viz-root .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .viz-root .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
   .viz-root .chip { font-size:12px; color:var(--text-secondary); background:var(--surface-1);
     border:1px solid var(--border); border-radius:999px; padding:3px 10px; }
   .viz-root .chip b { color:var(--text-primary); font-weight:600; }
 
-  .viz-root .stats { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+  .viz-root .stats { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
   .viz-root .stat { background:var(--surface-1); border:1px solid var(--border);
     border-radius:10px; padding:9px 14px; min-width:96px; }
   .viz-root .stat .v { font-size:21px; font-weight:600; letter-spacing:-0.02em; }
@@ -106,7 +106,7 @@
    * gutter-bleeding so rows pass underneath rather than through it. */
   .viz-root .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center;
     position:sticky; top:0; z-index:30; background:var(--plane);
-    margin:0 -16px 12px; padding:10px 16px; border-bottom:1px solid var(--border); }
+    margin:0 -12px 10px; padding:9px 12px; border-bottom:1px solid var(--border); }
   .viz-root.big .bar { margin:0 -20px 12px; padding:10px 20px; }   /* matches the enlarged padding */
   .viz-root .tabs { display:flex; gap:2px; background:var(--surface-1);
     border:1px solid var(--border); border-radius:8px; padding:2px; }
@@ -133,8 +133,17 @@
   .viz-root .lay-2{background:var(--L2)} .viz-root .lay-3{background:var(--L3)}
   .viz-root .lay-4{background:var(--L4)}
 
+  /* 12, not 16: the panel is a frame around a drawing that pans, so its
+   * padding is width and height the drawing does not get. */
+  /* [hidden] is a display rule, and every class in this stylesheet that sets
+   * a display outranks it -- which is how the amber "still building" banner
+   * and the focus chip, both marked hidden on a finished forest, were still
+   * drawn as two empty bars above the picture. One rule at the root, so
+   * hidden means hidden here whatever else an element is. */
+  .viz-root [hidden] { display:none !important; }
+
   .viz-root .panel { background:var(--surface-1); border:1px solid var(--border);
-    border-radius:12px; padding:16px; overflow-x:auto; }
+    border-radius:12px; padding:12px; overflow-x:auto; }
 
   /* Enlarged: whichever view is showing takes the screen. The overlay class is
    * the fallback for when the browser will not grant real fullscreen -- same
@@ -234,8 +243,8 @@
   .viz-tip b { display:block; margin-bottom:4px; font-variant-numeric:tabular-nums; }
 
   /* -- width profile: calls per layer, the shape of the forest at a glance -- */
-  .viz-root .profile { display:flex; align-items:flex-end; gap:3px; margin-bottom:16px;
-    padding:10px 12px; background:var(--surface-1); border:1px solid var(--border);
+  .viz-root .profile { display:flex; align-items:flex-end; gap:3px; margin-bottom:10px;
+    padding:8px 12px; background:var(--surface-1); border:1px solid var(--border);
     border-radius:10px; overflow-x:auto; }
   .viz-root .pcol { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:34px; }
   .viz-root .pbar { width:100%; border-radius:3px 3px 0 0; min-height:2px; }
@@ -384,15 +393,18 @@
   /* The graph behaves like a workspace -- numbers move, the background pans
    * and clears the selection -- but looks like the rest of the panel. Nothing
    * is drawn to announce that: a texture behind a diagram competes with it. */
+  /* The tallest thing on the page, deliberately: it is a drawing you pan, so
+   * every row of it that fits is a drag nobody has to make. The cap only
+   * stops it running past the window on a forest that is taller still. */
   .viz-root .gcanvas { position:relative; overflow:auto; overscroll-behavior:contain;
-    max-height:min(68vh, 760px); cursor:grab; touch-action:none; }
+    max-height:min(82vh, 1400px); cursor:grab; touch-action:none; }
   /* Belt and braces against a pan turning into a text selection: the press is
    * cancelled in JS, and while the pan runs nothing in here is selectable at
    * all. Only while it runs -- a number in the graph stays copyable when you
    * are not dragging. */
   .viz-root .gcanvas.panning { cursor:grabbing;
     -webkit-user-select:none; user-select:none; }
-  .viz-root .big .gcanvas { max-height:calc(100vh - 260px); }
+  .viz-root .big .gcanvas { max-height:calc(100vh - 210px); }
 
   .viz-root .graph { display:block; overflow:visible; }
   /* one edge per call: a thin line + arrowhead, with a fat invisible hit path
@@ -503,8 +515,9 @@
    * graph and read who it was, then click the next one -- so a details block
    * stacked above the views is a details block you scroll away from to use
    * the thing it describes. It therefore stays a column down to a width that
-   * genuinely cannot hold two (a phone), narrowing rather than jumping: 322px
-   * up to 400px on a wide screen, no less than 236px, which still fits a
+   * genuinely cannot hold two (a phone), narrowing rather than jumping: a
+   * quarter of the width, up to 520px on a wide screen, no less than 248px,
+   * which still fits a
    * card, a score and a line of transcript. The basis is a proportion rather
    * than a fixed 322px because the page is no longer capped at a reading
    * column: on a wide screen the room the views do not need is room this
@@ -515,7 +528,7 @@
    * with the first tree would be gone exactly when the reader reached the
    * calls they were curious about. Its offset clears the toolbar, which is sticky
    * at 0 and paints over this one (z-index 30 against 5). */
-  .viz-root .insp { flex:0 1 clamp(236px, 24%, 400px); min-width:236px;
+  .viz-root .insp { flex:0 1 clamp(248px, 27%, 520px); min-width:248px;
     align-self:flex-start;
     position:sticky; top:58px; z-index:5;
     background:var(--surface-1); border:1px solid var(--border);
@@ -5401,6 +5414,11 @@
         update(message.data);
       } else if (message.type === "calltrees:host") {
         speechHost = !!message.transcripts;
+        /* A host has a masthead of its own, so this page's title is a second
+         * one saying the same thing -- a row of the reader's window that the
+         * forest under it wanted. Marked only when there IS a host: the
+         * downloaded file opens alone and keeps its title. */
+        document.documentElement.classList.add("hosted");
         render();
       } else if (message.type === "calltrees:transcript") {
         takeSpeech(message.call_id, message.transcript, message.error);

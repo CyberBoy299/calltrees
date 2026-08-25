@@ -38,6 +38,13 @@ export default function App() {
   // cursor at every control is worse to use than one you scroll.
   const [hints, setHints] = useState(false)
 
+  // Whether the parameters column is showing. It is the only fixed-width
+  // thing on the page, so folding it away is the difference between a forest
+  // you drag and one you can see: the picture and the details panel beside it
+  // take every pixel it gives up. The form stays MOUNTED while it is hidden --
+  // hiding it is a change of view, never a reset of what you typed.
+  const [paramsOpen, setParamsOpen] = useState(true)
+
   // The last build that finished with calls in it -- what a re-run runs on.
   // Kept across the next build so the button does not vanish the moment you
   // press it, and cleared only when a build lands that has nothing to re-run.
@@ -129,7 +136,18 @@ export default function App() {
           </h1>
           <p>{t('app.tagline')}</p>
         </div>
-        <LanguageToggle />
+        <div className="mast-tools">
+          <button
+            type="button"
+            className="fold"
+            onClick={() => setParamsOpen((on) => !on)}
+            aria-expanded={paramsOpen}
+            title={t('app.collapseHint')}
+          >
+            {paramsOpen ? t('app.collapse') : t('app.expand')}
+          </button>
+          <LanguageToggle />
+        </div>
       </header>
 
       {loadError && (
@@ -138,7 +156,7 @@ export default function App() {
         </p>
       )}
 
-      <div className="layout">
+      <div className={`layout${paramsOpen ? '' : ' solo'}`}>
         <form className={`controls${hints ? '' : ' compact'}`} onSubmit={submit}>
           <ProviderPicker
             providers={providers}
