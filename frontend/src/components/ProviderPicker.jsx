@@ -61,8 +61,14 @@ export default function ProviderPicker({
         <>
           {/* A URL or a file path is an LTR run of its own: <bdi> keeps the
               bidi algorithm from reordering its slashes and colons against a
-              Hebrew paragraph, without pinning the line to the left. */}
-          <p className="hint">
+              Hebrew paragraph, without pinning the line to the left.
+
+              It is also arbitrarily long and often has nothing to break at --
+              an internal hostname and a path can run to a hundred characters
+              with no space in them -- so the styles clamp it and the title
+              carries the whole thing for a reader who needs to check a port
+              or a path. */}
+          <p className="hint endpoint" title={selected.target}>
             <span className="tag">{selected.type}</span>
             <bdi>{selected.target}</bdi>
           </p>

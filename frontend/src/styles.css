@@ -243,6 +243,7 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   /* The gutter is reserved whether or not there is a scrollbar in it. Left to
@@ -274,6 +275,7 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   padding: 10px 12px;
+  min-width: 0;
 }
 
 .panel h2 {
@@ -311,7 +313,15 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* form fields */
 
 .field { display: block; margin-bottom: 5px; }
-.field > span { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
+.field > span {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 4px;
+  /* Field keys are the provider's, not ours: SUBSCRIBER_MSISDN_NORMALISED is
+     a real thing to be sent, and it must wrap rather than widen the column. */
+  overflow-wrap: anywhere;
+}
 .field small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.45; }
 
 /* ---------------------------------------------------------------------------
@@ -329,7 +339,12 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 input[type="text"], input[type="number"], input[type="datetime-local"],
 select, textarea {
   width: 100%;
+  max-width: 100%;
   min-width: 0; /* let grid/flex items shrink instead of overflowing the panel */
+  /* A provider's name and description are one option's text, and neither is
+     bounded. Truncate rather than let the closed control measure itself
+     against its longest option. */
+  text-overflow: ellipsis;
   padding: 5px 9px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
@@ -503,6 +518,42 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .message { margin: 0 0 12px; }
 .warn { color: var(--warn); margin: 8px 0 0; font-size: 13px; }
 .hint { color: var(--muted); font-size: 13px; margin: 0; }
+
+/* ---------------------------------------------------------------------------
+   The provider's endpoint, which is as long as somebody's network says it is
+   ---------------------------------------------------------------------------
+   A URL or a file path has no spaces in it, so by default it is one unbreakable
+   word: it ran past the panel, over the forest beside it, and -- because an
+   unbreakable word is also an element's MINIMUM width -- shouldered the whole
+   column out of shape. Three rules, and each fixes a different half of that:
+
+     overflow-wrap: anywhere   break mid-word when there is nowhere else, and
+                               (unlike break-word) let the minimum width shrink
+                               with it, which is the part that stops the push
+     min-width: 0              the flex item may be narrower than its content
+     line clamp                two lines is enough to recognise an endpoint by;
+                               the title attribute carries the whole string for
+                               anyone checking a port or a path
+
+   The type sits in its own column rather than inline, so a wrapped URL lines
+   up under itself instead of running back under the badge. */
+.endpoint {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.endpoint .tag { flex: none; margin-inline-end: 0; }
+
+.endpoint bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 
 .tag {
   display: inline-block;
