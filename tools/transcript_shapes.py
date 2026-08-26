@@ -1,6 +1,6 @@
-"""Re-encode mocks/transcripts.json into the other two shapes a service sends.
+"""Re-encode mocks/transcripts.json into the other shapes a service sends.
 
-One corpus, three encodings. `mocks/transcripts.json` is the source of truth --
+One corpus, four encodings. `mocks/transcripts.json` is the source of truth --
 timed segments with a speaker on each -- and the other two files are derived
 from it, so the words are identical everywhere and only the shape differs. That
 is the point of having them: a reader comparing the three is looking at one
@@ -19,6 +19,9 @@ rewritten from it.
   transcripts-rows.json        a table of turns -- the call id repeating down
                                it, one thing each side said per row, and a
                                time column per side.
+  transcripts-languages.json   one answer holding the same calls twice, under
+                               a key per language. The second language is
+                               MARKED, NOT TRANSLATED -- see its own comment.
 
 Speakers become CHANNELS in both: the corpus has a call where the handset is
 passed to a third person mid-call, and in a two-channel recording that voice
@@ -108,6 +111,53 @@ ROWS_COMMENT = [
     "passed to somebody else mid-call) that voice shares side B, because that",
     "is what a two-channel recording of the call would have been.",
 ]
+
+
+LANGUAGES_COMMENT = [
+    "The same calls TWICE IN ONE ANSWER, under a key per language -- what a",
+    "service that transcribes and also translates returns for one request.",
+    "The two arrays are shaped identically; only the key differs, which is why",
+    "config names a list_key per language and nothing else changes:",
+    "",
+    '  { "results_en": [ { "call_id": "d0-c7", "segments": [...] } ],',
+    '    "results_he": [ { "call_id": "d0-c7", "segments": [...] } ] }',
+    "",
+    "To run against this instead, point config/transcripts.json at this file",
+    'and put in its "response":',
+    "",
+    '  "languages": [',
+    '    { "list_key": "results_en", "language": "en", "label": "English" },',
+    '    { "list_key": "results_he", "language": "he", "label": "עברית" } ]',
+    "",
+    "The first language listed is the primary one; the rest ride along as its",
+    "alternates and the viewer offers a switch between them.",
+    "",
+    "THE SECOND LANGUAGE IS NOT A TRANSLATION. Every line is the English one",
+    "with a marker in front of it, because this file is generated and nothing",
+    "here can translate. What it exercises is the SHAPE -- two arrays, one",
+    "request, a switch that changes which is on screen -- and marking the",
+    "lines is the only way to see at a glance that the switch worked. Do not",
+    "read the words as an example of what a translation looks like.",
+]
+
+MARK = "[he]"
+
+
+def marked(calls: list[dict]) -> list[dict]:
+    """The corpus again, every line marked -- a stand-in, never a translation."""
+    out = []
+    for call in calls:
+        copy = dict(call)
+        copy["language"] = "he"
+        if call.get("segments"):
+            copy["segments"] = [
+                {**segment, "text": f"{MARK} {segment.get('text', '')}".strip()}
+                for segment in call["segments"]
+            ]
+        if call.get("text"):
+            copy["text"] = f"{MARK} {call['text']}".strip()
+        out.append(copy)
+    return out
 
 
 def _sides(call: dict[str, Any]) -> tuple[list[dict | None], list[dict | None]]:
@@ -203,11 +253,25 @@ def _write(path: Path, comment: list[str], rows: list[dict]) -> None:
     print(f"wrote {path.relative_to(MOCKS.parent)} ({len(rows)} row(s))")
 
 
+def _write_languages(path: Path, calls: list[dict]) -> None:
+    path.write_text(
+        json.dumps(
+            {"_comment": LANGUAGES_COMMENT,
+             "results_en": calls,
+             "results_he": marked(calls)},
+            ensure_ascii=False, indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    print(f"wrote {path.relative_to(MOCKS.parent)} ({len(calls)} call(s) x2)")
+
+
 def main() -> None:
     calls = json.loads(SOURCE.read_text(encoding="utf-8"))["results"]
     _write(MOCKS / "transcripts-two-field.json", TWO_FIELD_COMMENT,
            two_field(calls))
     _write(MOCKS / "transcripts-rows.json", ROWS_COMMENT, turn_rows(calls))
+    _write_languages(MOCKS / "transcripts-languages.json", calls)
 
 
 if __name__ == "__main__":

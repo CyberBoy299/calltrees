@@ -255,6 +255,62 @@ function run(label, lang, first, then) {
           `${label}: ${chatty} drew ${stamps} offsets for ${timed} timed turns`,
         )
       }
+      // A turn is stamped with the WALL CLOCK it was said at -- the call's own
+      // start plus the offset the engine measured -- so it lines up with every
+      // other time on the page. The offset itself is not lost; it moved into
+      // the tooltip, which is where the measured quantity belongs.
+      const stamp = $('.insp-b .chat .at')
+      if (stamp) {
+        if (!/^\d{2}:\d{2}:\d{2}$/.test(stamp.textContent.trim())) {
+          problems.push(
+            `${label}: a turn reads "${stamp.textContent.trim()}", not a wall clock`,
+          )
+        }
+        if (!/\d+:\d\d/.test(stamp.getAttribute('title') || '')) {
+          problems.push(`${label}: the turn's tooltip lost the measured offset`)
+        }
+      }
+      // Where the config said the channels ARE the call's two sides, the turn
+      // is named for the party (through the same card/identification/number
+      // preference every view uses) and the engine's own label moves into the
+      // tooltip. Where it did not, the label stays and claims nothing.
+      const named = (items[chatty].segments || []).some((s) => s.party)
+      const who = $('.insp-b .chat .who')
+      if (named && who) {
+        const hint = who.getAttribute('title') || ''
+        if (!/\+?\d/.test(hint)) {
+          problems.push(`${label}: a named party does not carry its number`)
+        }
+      }
+      // One answer, two languages: a switch per language, the shown one
+      // pressed, and picking the other changes the words without emptying it.
+      const versions = (items[chatty].alternates || []).length + 1
+      const buttons = $$('.insp-b .langs2 button')
+      if (versions > 1) {
+        if (buttons.length !== versions) {
+          problems.push(
+            `${label}: ${buttons.length} language buttons for ${versions} languages`,
+          )
+        }
+        const before = $('.insp-b .chat').textContent
+        const other = buttons.find((b) => b.getAttribute('aria-pressed') !== 'true')
+        if (!other) problems.push(`${label}: no other language to switch to`)
+        else {
+          click(other, 'another transcript language')
+          const after = $('.insp-b .chat').textContent
+          if (!after.trim()) problems.push(`${label}: switching language emptied the panel`)
+          if (after === before) problems.push(`${label}: switching language changed nothing`)
+          // It is a page preference, so the next call opens in it too.
+          const pressed = $('.insp-b .langs2 button[aria-pressed="true"]')
+          if (!pressed || pressed.dataset.speechLang !== other.dataset.speechLang) {
+            problems.push(`${label}: the language switch did not stay switched`)
+          }
+          click(buttons.find((b) => b.dataset.speechLang !== other.dataset.speechLang),
+                'back to the first language')
+        }
+      } else if (buttons.length) {
+        problems.push(`${label}: a language switch with only one language`)
+      }
     }
 
     const undivided = Object.keys(items).find(
@@ -531,6 +587,86 @@ function run(label, lang, first, then) {
     if ([...captions().keys()].join('|') !== [...named.keys()].join('|')) {
       problems.push(`${label}: switching back did not restore the score order`)
     }
+  }
+
+  // -- the grade filter: a post-run narrowing, in trees and in calls -------
+  const gmin = $('.x-gmin')
+  const gbar = $('.gradebar')
+  if (!gmin || !gbar) {
+    problems.push(`${label}: no grade filter`)
+  } else if (!first.scores) {
+    if (!gbar.hidden) {
+      problems.push(`${label}: the grade filter showed with nothing to grade`)
+    }
+  } else {
+    if (gbar.hidden) problems.push(`${label}: the grade filter hid itself on a scored payload`)
+    click($('.tabs button[data-view="tree"]'), 'tab tree')
+    const treesShown = () => $$('.tsec').length
+    const before = treesShown()
+    const type = (el, value) => {
+      el.value = value
+      el.dispatchEvent(new window.Event('input', { bubbles: true }))
+    }
+    // UNSCORED IS NOT BELOW A MINIMUM. A threshold above the top of the scale
+    // keeps exactly the trees nobody judged -- reading "we did not say" as
+    // "we said low" is the one mistake this filter must not make -- and the
+    // count has to say what is left, because a filter that hid everything
+    // looks exactly like a build that found nothing.
+    const unjudged = (first.scores.trees || []).filter(
+      (t) => t.score === null || t.score === undefined,
+    ).length
+    type(gmin, '1000')
+    if (treesShown() !== unjudged) {
+      problems.push(
+        `${label}: an impossible minimum left ${treesShown()} tree(s), ` +
+          `expected the ${unjudged} nobody judged`,
+      )
+    }
+    if (!$('.gcount').textContent.trim()) {
+      problems.push(`${label}: the grade filter narrowed the forest and said nothing`)
+    }
+    // ...and the switch for whoever does want only what was judged.
+    if (unjudged) {
+      $('.x-gunscored').checked = true
+      $('.x-gunscored').dispatchEvent(new window.Event('change', { bubbles: true }))
+      if (treesShown() !== 0) {
+        problems.push(
+          `${label}: hiding unscored still left ${treesShown()} tree(s) above an ` +
+            'impossible minimum',
+        )
+      }
+      $('.x-gunscored').checked = false
+      $('.x-gunscored').dispatchEvent(new window.Event('change', { bubbles: true }))
+    }
+    type(gmin, '')
+    if (treesShown() !== before) {
+      problems.push(`${label}: clearing the grade filter did not restore the forest`)
+    }
+    // In calls mode a filtered call is hidden where it is a row and faded
+    // where it is a link: a chain cannot lose a link without lying about it.
+    const mode = $('.x-gmode')
+    mode.value = 'calls'
+    mode.dispatchEvent(new window.Event('change', { bubbles: true }))
+    type(gmin, '1000')
+    if (!$('.tree .gout')) {
+      problems.push(`${label}: no call was marked out of grade in the tree view`)
+    }
+    if (treesShown() !== before) {
+      problems.push(`${label}: filtering CALLS removed a tree`)
+    }
+    click($('.tabs button[data-view="table"]'), 'tab table')
+    const scored = Object.keys(first.scores.calls || {}).length
+    const rows = $$('table tbody tr').length
+    if (rows >= scored + 1 && scored > 0) {
+      // Every scored call should be gone; only the unjudged ones remain.
+      problems.push(
+        `${label}: the table kept ${rows} rows with every scored call filtered out`,
+      )
+    }
+    type(gmin, '')
+    mode.value = 'trees'
+    mode.dispatchEvent(new window.Event('change', { bubbles: true }))
+    click($('.tabs button[data-view="tree"]'), 'tab tree')
   }
 
   // -- the filter reaches further than what is printed -----------------------

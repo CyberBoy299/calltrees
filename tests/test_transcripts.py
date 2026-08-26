@@ -39,10 +39,12 @@ from calltrees.engine.transcripts import (
 )
 from calltrees.settings import Settings
 from calltrees.transcripts import (
+    LanguageShape,
     ResponseShape,
     TranscriptConfig,
     TranscriptConfigLoader,
     TranscriptFetcher,
+    load_transcript_config,
     load_transcript_config_or_disable,
 )
 
@@ -611,3 +613,156 @@ def test_asking_with_no_service_configured_says_so(client: TestClient):
 
 def test_asking_about_an_unknown_job_is_404(client: TestClient):
     assert client.get("/api/builds/nope/transcript/c001").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# One answer, several languages
+# ---------------------------------------------------------------------------
+# A service that transcribes a call and also translates it returns both from
+# ONE request, as an array per language shaped identically. The tests that
+# matter are about what happens when that promise is only half kept: a
+# language missing from an answer must cost that language and nothing else,
+# because the words that did come back are still worth reading.
+
+
+def _bilingual(body, **shape):
+    languages = (
+        LanguageShape("res_en", "en", "English"),
+        LanguageShape("res_he", "he", "עברית"),
+    )
+    return _fetcher([body], response=ResponseShape(languages=languages, **shape))
+
+
+class TestSeveralLanguages(unittest.TestCase):
+    BODY = {
+        "res_en": [{"call_id": "c001", "segments": [
+            {"start": 1, "end": 2, "speaker": "A", "text": "are you at the depot"},
+        ]}],
+        "res_he": [{"call_id": "c001", "segments": [
+            {"start": 1, "end": 2, "speaker": "A", "text": "אתה במוסך"},
+        ]}],
+    }
+
+    def test_the_first_language_is_primary_and_the_rest_ride_along(self):
+        talk = _bilingual(self.BODY).fetch(["c001"]).items["c001"]
+
+        self.assertEqual(talk.language, "en")
+        self.assertEqual(talk.label, "English")
+        self.assertEqual(talk.segments[0].text, "are you at the depot")
+        self.assertEqual([other.language for other in talk.alternates], ["he"])
+        self.assertEqual(talk.alternates[0].segments[0].text, "אתה במוסך")
+
+    def test_one_call_one_entry_however_many_languages(self):
+        """Not two transcripts: one conversation, rendered twice."""
+        items = _bilingual(self.BODY).fetch(["c001"]).items
+        self.assertEqual(list(items), ["c001"])
+
+    def test_alternates_never_nest(self):
+        talk = _bilingual(self.BODY).fetch(["c001"]).items["c001"]
+        self.assertEqual([other.alternates for other in talk.alternates], [()])
+
+    def test_a_language_missing_from_the_answer_costs_only_that_language(self):
+        body = {"res_en": self.BODY["res_en"]}
+        talk = _bilingual(body).fetch(["c001"]).items["c001"]
+
+        self.assertEqual(talk.language, "en")
+        self.assertEqual(talk.alternates, ())
+
+    def test_an_answer_with_none_of_them_is_an_error(self):
+        fetched = _bilingual({"something_else": []}).fetch(["c001"])
+        self.assertEqual(fetched.items, {})
+        self.assertIn("res_en", fetched.error)
+
+    def test_the_configured_language_names_the_array_it_came_out_of(self):
+        """A row that repeats a language cannot override the key it was under."""
+        body = {
+            "res_en": [{"call_id": "c001", "language": "fr", "text": "bonjour"}],
+            "res_he": [{"call_id": "c001", "text": "שלום"}],
+        }
+        talk = _bilingual(body).fetch(["c001"]).items["c001"]
+        self.assertEqual(talk.language, "en")
+
+    def test_every_language_reaches_the_payload(self):
+        payload = _bilingual(self.BODY).fetch(["c001"]).items["c001"].as_dict()
+        self.assertEqual(payload["language"], "en")
+        self.assertEqual([o["language"] for o in payload["alternates"]], ["he"])
+
+    def test_a_single_language_payload_carries_no_alternates_key(self):
+        """The shape every existing consumer already reads, untouched."""
+        talk = _fetcher([{"results": [{"call_id": "c001", "text": "hi"}]}]) \
+            .fetch(["c001"]).items["c001"]
+        self.assertNotIn("alternates", talk.as_dict())
+
+
+# ---------------------------------------------------------------------------
+# Which side of the call a speaker is
+# ---------------------------------------------------------------------------
+# Never inferred. Where a service's channels ARE the two parties, the config
+# says so and the segment carries it; where nothing says so, the label stays
+# the engine's and the views claim nothing.
+
+
+class TestSpeakerParties(unittest.TestCase):
+    PARTIES = {"A": "caller", "B": "receiver"}
+
+    def test_segments_carry_the_party_the_config_named(self):
+        fetched = _fetcher([{"results": [{"call_id": "c001", "segments": [
+            {"speaker": "A", "text": "one"},
+            {"speaker": "B", "text": "two"},
+            {"speaker": "C", "text": "three"},
+        ]}]}], response=ResponseShape(speaker_parties=self.PARTIES))
+
+        said = fetched.fetch(["c001"]).items["c001"].segments
+        self.assertEqual([s.party for s in said], ["caller", "receiver", ""])
+        # The engine's own label is kept, not replaced.
+        self.assertEqual([s.speaker for s in said], ["A", "B", "C"])
+
+    def test_the_two_channel_shape_carries_it_too(self):
+        fetched = _fetcher(
+            [{"results": [{"call_id": "c001", "a_text": "one", "b_text": "two"}]}],
+            response=ResponseShape(a_text_key="a_text", b_text_key="b_text",
+                                   speaker_parties=self.PARTIES),
+        )
+        said = fetched.fetch(["c001"]).items["c001"].segments
+        self.assertEqual([(s.speaker, s.party) for s in said],
+                         [("A", "caller"), ("B", "receiver")])
+
+    def test_without_the_config_nothing_is_claimed(self):
+        fetched = _fetcher([{"results": [{"call_id": "c001", "segments": [
+            {"speaker": "A", "text": "one"},
+        ]}]}])
+        said = fetched.fetch(["c001"]).items["c001"].segments
+        self.assertEqual(said[0].party, "")
+        self.assertEqual(said[0].speaker, "A")
+
+
+class TestNewConfigIsChecked(unittest.TestCase):
+    def test_a_party_that_is_neither_side_is_refused(self):
+        with self.assertRaises(ConfigError) as raised:
+            TranscriptConfig(
+                enabled=True, url="http://x",
+                response=ResponseShape(speaker_parties={"A": "the caller"}),
+            ).validate()
+        self.assertIn("caller, receiver", str(raised.exception))
+
+    def test_a_language_needs_a_key_and_a_name(self):
+        for entry in (LanguageShape(language="en"), LanguageShape(list_key="res")):
+            with self.assertRaises(ConfigError):
+                TranscriptConfig(
+                    enabled=True, url="http://x",
+                    response=ResponseShape(languages=(entry,)),
+                ).validate()
+
+    def test_one_language_one_key(self):
+        with self.assertRaises(ConfigError) as raised:
+            TranscriptConfig(
+                enabled=True, url="http://x",
+                response=ResponseShape(languages=(
+                    LanguageShape("a", "en"), LanguageShape("b", "en"),
+                )),
+            ).validate()
+        self.assertIn("twice", str(raised.exception))
+
+    def test_the_example_config_reads(self):
+        config = load_transcript_config("config/transcripts.example.json")
+        self.assertEqual(config.response.speaker_parties, {})

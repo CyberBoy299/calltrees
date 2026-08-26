@@ -20,6 +20,7 @@ there imports this.
 
 from .client import TranscriptFetch, TranscriptFetcher
 from .config import (
+    LanguageShape,
     RequestShape,
     ResponseShape,
     TranscriptConfig,
@@ -29,6 +30,7 @@ from .config import (
 )
 
 __all__ = [
+    "LanguageShape",
     "RequestShape",
     "ResponseShape",
     "TranscriptConfig",

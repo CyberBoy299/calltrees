@@ -32,6 +32,7 @@ from calltrees import ConfigError
 from ..configfile import load_or_disable, read_config_object
 
 __all__ = [
+    "LanguageShape",
     "RequestShape",
     "ResponseShape",
     "TranscriptConfig",
@@ -55,6 +56,41 @@ class RequestShape:
 
     ids_key: str = "call_ids"
     body_template: dict[str, object] | None = None
+
+
+PARTIES = ("caller", "receiver")
+
+
+@dataclass(frozen=True)
+class LanguageShape:
+    """One language of the same answer, under a key of its own.
+
+    A service that transcribes a call and also translates it answers one
+    request with two arrays -- `results_he` and `results_en`, say -- shaped
+    identically. So a language is exactly two things: where its array is, and
+    what language it is. Everything else (`id_key`, `segments_key`, the segment
+    keys) is shared, because the arrays are the same shape.
+
+    `label` is only what a reader sees on the switch; without one the code is
+    shown, which is already meaningful to whoever chose it.
+    """
+
+    list_key: str = ""
+    language: str = ""
+    label: str = ""
+
+    def validate(self) -> None:
+        if not self.list_key:
+            raise ConfigError(
+                "transcripts config: every entry in 'response.languages' needs "
+                "a 'list_key' -- it is where that language's array is"
+            )
+        if not self.language:
+            raise ConfigError(
+                f"transcripts config: the language under {self.list_key!r} has "
+                f"no 'language' -- without it a reader cannot be told which "
+                f"one they are looking at"
+            )
 
 
 @dataclass(frozen=True)
@@ -113,11 +149,43 @@ class ResponseShape:
     # claims to know; see engine/transcripts.py.
     a_speaker: str = "A"
     b_speaker: str = "B"
+    # Which side of the CALL each speaker label is: {"A": "caller",
+    # "B": "receiver"}. Empty by default, and empty means the labels stay
+    # exactly what the engine called them. Setting it is a statement about
+    # this service -- that its channels are the two parties -- made by
+    # somebody who knows that it is; nothing here infers it. See
+    # engine/transcripts.py.
+    speaker_parties: dict[str, str] = field(default_factory=dict)
+    # The same answer in more than one language, each under its own key.
+    # Empty means the single `list_key` above, which is every existing config.
+    languages: tuple[LanguageShape, ...] = ()
 
     @property
     def two_channel(self) -> bool:
         """True when this service answers with a field per side."""
         return bool(self.a_text_key or self.b_text_key)
+
+    def party_of(self, speaker: str) -> str:
+        """Which side of the call this label is, or "" if nobody said."""
+        return self.speaker_parties.get(speaker, "") if speaker else ""
+
+    def validate(self) -> None:
+        for name, party in self.speaker_parties.items():
+            if party not in PARTIES:
+                raise ConfigError(
+                    f"transcripts config: 'response.speaker_parties' maps "
+                    f"{name!r} to {party!r} -- it must be one of "
+                    f"{', '.join(PARTIES)}"
+                )
+        seen: set[str] = set()
+        for entry in self.languages:
+            entry.validate()
+            if entry.language in seen:
+                raise ConfigError(
+                    f"transcripts config: 'response.languages' names "
+                    f"{entry.language!r} twice -- one language, one key"
+                )
+            seen.add(entry.language)
 
 
 @dataclass(frozen=True)
@@ -144,6 +212,7 @@ class TranscriptConfig:
     response: ResponseShape = field(default_factory=ResponseShape)
 
     def validate(self) -> None:
+        self.response.validate()
         if self.batch_size < 1:
             raise ConfigError("transcripts config: 'batch_size' must be at least 1")
         if self.max_calls < 1:
@@ -184,10 +253,19 @@ class TranscriptConfigLoader:
         if raw is None:
             return TranscriptConfig(enabled=False)
 
+        response = dict(raw.pop("response", None) or {})
+        listed = response.pop("languages", None) or []
         try:
+            if not isinstance(listed, list):
+                raise TypeError("'response.languages' must be a list")
             config = TranscriptConfig(
                 request=RequestShape(**(raw.pop("request", None) or {})),
-                response=ResponseShape(**(raw.pop("response", None) or {})),
+                response=ResponseShape(
+                    languages=tuple(
+                        LanguageShape(**entry) for entry in listed
+                    ),
+                    **response,
+                ),
                 **raw,
             )
         except (TypeError, ValueError) as exc:

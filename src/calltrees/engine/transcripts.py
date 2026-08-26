@@ -16,10 +16,30 @@ where the service gave no time, which is a different thing from zero.
 
 `speaker` is whatever the engine labelled the turn: "A"/"B", "caller", a
 diarisation id, a name. It is never assumed to be one of two, because a
-conference bridge is not, and never mapped onto the call's parties here -- a
-mapping the engine did not make is a guess, and a guess about who said what is
-the worst kind to make silently. A view may offer it as a colour; it must not
-present it as fact the tool established.
+conference bridge is not, and it is never *guessed* onto the call's parties --
+a mapping nobody made is a guess, and a guess about who said what is the worst
+kind to make silently. A view may offer it as a colour; it must not present it
+as fact the tool established.
+
+`party` is the exception, and it is an exception because somebody said so.
+Where a service's channels ARE the two sides of the call -- which is exactly
+what "the A field and the B field" means to a telephony vendor -- the operator
+says so in `response.speaker_parties` ("A" -> "caller", "B" -> "receiver") and
+the segment carries `"caller"` or `"receiver"`. A view may then name the party
+and show the identification already known for that number. The distinction that
+matters is not whether the mapping is allowed but where it comes from: config
+is a statement about this service, made by someone who knows it. An empty
+`party` means nobody made that statement, and the view falls back to the label.
+
+One call, several languages
+---------------------------
+A service can return the same call transcribed more than once -- the spoken
+language and a translation, say -- as a second array under a second key. Those
+arrive as `alternates` on the primary transcript rather than as separate
+entries: it is one call and one conversation, and a book keyed by call id
+twice over would make every existing reader pick. The first language configured
+is the primary one, so a payload from a single-language service is byte for
+byte what it always was.
 
 Everything is optional
 ----------------------
@@ -67,6 +87,9 @@ class TranscriptSegment:
     end: float | None = None
     speaker: str = ""
     text: str = ""
+    # "caller", "receiver", or "" where nothing said which side this is. Set
+    # only from `response.speaker_parties` -- see the module docstring.
+    party: str = ""
     # The engine's own confidence in this stretch, 0..1, or None where it does
     # not say. None is not zero: a view must not draw "did not say" as "sure it
     # is wrong".
@@ -77,6 +100,7 @@ class TranscriptSegment:
             "start": self.start,
             "end": self.end,
             "speaker": self.speaker,
+            "party": self.party,
             "text": self.text,
             "confidence": self.confidence,
         }
@@ -84,13 +108,51 @@ class TranscriptSegment:
 
 @dataclass(frozen=True)
 class Transcript:
-    """One call's speech, as the engine returned it."""
+    """One call's speech, as the engine returned it.
+
+    `alternates` holds the same call in the other languages the service was
+    asked for, never nested further: one call, one conversation, several
+    renderings of it. Empty for every service that answers in one language,
+    which is why nothing downstream had to change for this.
+    """
 
     call_id: str
     segments: tuple[TranscriptSegment, ...] = ()
     language: str = ""
+    # What to call that language on screen, where the config named it. The
+    # code is what identifies a language; this is only what a reader reads.
+    label: str = ""
     engine: str = ""
     confidence: float | None = None
+    alternates: tuple[Transcript, ...] = ()
+
+    def with_alternate(self, other: Transcript) -> Transcript:
+        """This transcript, plus one more language of the same call.
+
+        The other's own alternates are flattened in rather than nested: they
+        are all renderings of one call, and a tree of them would make every
+        reader walk it.
+        """
+        more = (*self.alternates, other.without_alternates(), *other.alternates)
+        return Transcript(
+            call_id=self.call_id,
+            segments=self.segments,
+            language=self.language,
+            label=self.label,
+            engine=self.engine,
+            confidence=self.confidence,
+            alternates=more,
+        )
+
+    def without_alternates(self) -> Transcript:
+        return Transcript(
+            call_id=self.call_id,
+            segments=self.segments,
+            language=self.language,
+            label=self.label,
+            engine=self.engine,
+            confidence=self.confidence,
+        )
 
     @property
     def text(self) -> str:
@@ -98,13 +160,21 @@ class Transcript:
         return " ".join(segment.text for segment in self.segments if segment.text)
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "call_id": self.call_id,
             "language": self.language,
+            "label": self.label,
             "engine": self.engine,
             "confidence": self.confidence,
             "segments": [segment.as_dict() for segment in self.segments],
         }
+        # Only when there are any, so a single-language payload is exactly the
+        # shape every existing consumer already reads.
+        if self.alternates:
+            payload["alternates"] = [
+                other.as_dict() for other in self.alternates
+            ]
+        return payload
 
 
 @dataclass

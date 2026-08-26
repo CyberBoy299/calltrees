@@ -17,6 +17,7 @@ the real thing answers in.
 | speech | `transcripts.json` | the speech service's answer | see below |
 | speech | `transcripts-two-field.json` | the same answer, one field per side | see below |
 | speech | `transcripts-rows.json` | the same answer, a table of turns with times | see below |
+| speech | `transcripts-languages.json` | the same calls twice, one array per language | see below |
 
 All three answer files are wired the same way, and it is worth understanding
 once: `config/<feature>.json` points `url` at the file with an **absolute**
@@ -248,6 +249,39 @@ a word.
 Unlike `transcripts-two-field.json`, **this shape does carry times**, because
 the table has a column for them; drop the two `*_time_key` lines and the turns
 arrive with none, which the viewer draws as no time rather than as `0:00`.
+
+### The same calls in two languages, from one request
+
+`transcripts-languages.json` is what a service that transcribes *and*
+translates returns: the same calls twice in one answer, under an array per
+language, identically shaped.
+
+```json
+{ "results_en": [ { "call_id": "d0-c7", "segments": [ ... ] } ],
+  "results_he": [ { "call_id": "d0-c7", "segments": [ ... ] } ] }
+```
+
+To run against it, point `config/transcripts.json` at this file and put in its
+`response`:
+
+```json
+"languages": [
+  { "list_key": "results_en", "language": "en", "label": "English" },
+  { "list_key": "results_he", "language": "he", "label": "עברית" } ]
+```
+
+The **request does not change** and neither does any other key: only where each
+array is, and what language it holds. The first entry is the primary language —
+what a reader sees before choosing — and the rest ride along with it as
+`alternates`, which is what the switch in a call's details moves between. A
+language missing from an answer costs that language and nothing else.
+
+**The second language is not a translation.** Every line is the English one
+with `[he]` in front of it, because this file is generated and nothing here can
+translate. What it exercises is the *shape* — two arrays, one request, a switch
+that changes which is on screen — and the marker is how you see at a glance
+that the switch worked. Do not read the words as an example of what a
+translation looks like.
 Within one row the two times decide who spoke first; across rows the order is
 the service's own and is never re-sorted. The calls `transcripts.json` returns
 as whole undivided text are one row here with no time columns at all.

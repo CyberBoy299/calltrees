@@ -30,13 +30,11 @@
     "engine did not make is a guess, and a guess about who said what is the",
     "worst kind to make quietly. The view colours by it; it does not claim it."
   ],
-
   "enabled": true,
   "url": "http://speech.internal/api/transcripts",
   "auth_token": "",
   "headers": {},
   "timeout_seconds": 60,
-
   "_comment_limits": [
     "batch_size is smaller than the scorer's on purpose: a transcript is",
     "orders of magnitude more text than a number, and a batch that takes a",
@@ -50,7 +48,6 @@
   "batch_size": 25,
   "max_calls": 200,
   "time_scale": 1,
-
   "request": {
     "_comment_ids_key": [
       "Flat body: {\"call_ids\": [...]}. Rename the key here, or use",
@@ -59,7 +56,6 @@
     ],
     "ids_key": "call_ids"
   },
-
   "response": {
     "_comment": [
       "Where each part of a transcript is. A row like:",
@@ -79,7 +75,6 @@
       "list_key walks a dotted path, or set it to \"\" for a bare object",
       "mapping call id to transcript."
     ],
-
     "_comment_two_channel": [
       "A THIRD SHAPE: ONE FIELD PER SIDE OF THE CALL. Common where the two",
       "channels were recorded separately and never diarised -- each side's",
@@ -108,7 +103,6 @@
       "the engine measured. A service that sends segments AND these fields",
       "is read from its segments, which say more."
     ],
-
     "_comment_row_per_turn": [
       "AND THE SAME SHAPE AS A TABLE OF TURNS. The service that answers",
       "out of a database sends a ROW PER TURN rather than a row per call:",
@@ -134,7 +128,6 @@
       "",
       "mocks/transcripts-rows.json is the sample corpus in this shape."
     ],
-
     "a_text_key": "",
     "b_text_key": "",
     "a_time_key": "",
@@ -142,7 +135,52 @@
     "turn_separator": "#stop#",
     "a_speaker": "A",
     "b_speaker": "B",
-
+    "_comment_parties": [
+      "WHICH SIDE OF THE CALL A SPEAKER IS -- speaker_parties.",
+      "",
+      "By default a speaker label is left exactly as the engine said it, and",
+      "the view claims nothing about who it was. Where a service's channels",
+      "ARE the call's two sides -- which is what \"the A field and the B",
+      "field\" means to a telephony vendor -- say so:",
+      "",
+      "  \"speaker_parties\": { \"A\": \"caller\", \"B\": \"receiver\" }",
+      "",
+      "and each turn carries \"caller\" or \"receiver\". The views then name the",
+      "party and show the identification already known for that number (the",
+      "directory's card, else the CDR's own identification, else the number",
+      "itself). Only \"caller\" and \"receiver\" are accepted.",
+      "",
+      "This is config rather than inference on purpose: a mapping nobody made",
+      "is a guess, and a guess about who said what is the worst kind. Setting",
+      "it is a statement about THIS service, by somebody who knows it is true",
+      "of it. Leave it out and nothing is claimed."
+    ],
+    "speaker_parties": {},
+    "_comment_languages": [
+      "MORE THAN ONE LANGUAGE IN ONE ANSWER -- languages.",
+      "",
+      "A service that transcribes a call and also translates it answers ONE",
+      "request with an array per language, identically shaped. The request",
+      "does not change and neither does any other key here: name each array",
+      "and say which language it holds.",
+      "",
+      "  \"languages\": [",
+      "    { \"list_key\": \"results_he\", \"language\": \"he\", \"label\": \"עברית\" },",
+      "    { \"list_key\": \"results_en\", \"language\": \"en\", \"label\": \"English\" }",
+      "  ]",
+      "",
+      "The FIRST entry is the primary language -- what a reader sees before",
+      "choosing -- and the rest ride along with it, one switch per language in",
+      "the call's details. label is only what that switch reads; without one",
+      "the code is shown.",
+      "",
+      "A language whose array is missing from an answer costs that language",
+      "and nothing else: the words that did come back are still shown. Leave",
+      "languages out entirely and the single list_key above is used, which is",
+      "every config that existed before this.",
+      "",
+      "See mocks/transcripts-languages.json for an answer in this shape."
+    ],
     "list_key": "results",
     "id_key": "call_id",
     "segments_key": "segments",

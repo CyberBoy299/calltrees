@@ -136,10 +136,58 @@ class TranscriptFetcher:
         )
 
     def _parse(self, body: Any) -> dict[str, Transcript]:
+        """One answer, one transcript per call -- in every language it holds.
+
+        A service that transcribes and also translates answers ONE request with
+        an array per language, identically shaped. So each configured language
+        is read with the same keys from its own array, and the results are
+        joined per call: the first language configured is the primary one and
+        the rest ride along as its alternates, which is why a single-language
+        config produces exactly the payload it always did.
+
+        A language whose array is missing costs that language and nothing else.
+        A service can reasonably answer in one language and not the other for a
+        given batch, and failing the batch over it would cost the reader the
+        words they DO have. Only an answer with none of the configured arrays
+        in it is an error, because then the response is not the shape the
+        config describes.
+        """
+        shape = self._config.response
+        if not shape.languages:
+            return self._one_language(body, shape.list_key, "")
+
+        found: dict[str, Transcript] = {}
+        complaints: list[str] = []
+        for entry in shape.languages:
+            try:
+                items = self._one_language(
+                    body, entry.list_key, entry.language, entry.label
+                )
+            except RuntimeError as exc:
+                logger.info(
+                    "no %s transcripts in this answer: %s", entry.language, exc,
+                    extra={"event": "transcripts.language_missing",
+                           "language": entry.language,
+                           "list_key": entry.list_key},
+                )
+                complaints.append(str(exc))
+                continue
+            for call_id, transcript in items.items():
+                found[call_id] = (
+                    found[call_id].with_alternate(transcript)
+                    if call_id in found else transcript
+                )
+        if not found and complaints:
+            raise RuntimeError(complaints[0])
+        return found
+
+    def _one_language(
+        self, body: Any, list_key: str, language: str, label: str = ""
+    ) -> dict[str, Transcript]:
         shape = self._config.response
         rows: list[dict[str, Any]] = []
 
-        if not shape.list_key:
+        if not list_key:
             if not isinstance(body, dict):
                 raise RuntimeError(
                     "expected an object mapping call id to transcript, got "
@@ -150,11 +198,11 @@ class TranscriptFetcher:
                     rows.append({**row, shape.id_key: call_id})
         else:
             found: Any = body
-            for step in shape.list_key.split("."):
+            for step in list_key.split("."):
                 if not isinstance(found, dict) or step not in found:
                     keys = ", ".join(sorted(body)) if isinstance(body, dict) else body
                     raise RuntimeError(
-                        f"the response has no {shape.list_key!r} -- top-level "
+                        f"the response has no {list_key!r} -- top-level "
                         f"keys were: {keys!r}"
                     )
                 found = found[step]
@@ -166,7 +214,7 @@ class TranscriptFetcher:
                 rows = [row for row in found if isinstance(row, dict)]
             else:
                 raise RuntimeError(
-                    f"{shape.list_key!r} holds {type(found).__name__}, not a list"
+                    f"{list_key!r} holds {type(found).__name__}, not a list"
                 )
 
         # Rows that share a call id are ONE call, read in arrival order.
@@ -186,13 +234,14 @@ class TranscriptFetcher:
 
         items: dict[str, Transcript] = {}
         for call_id, group in grouped.items():
-            transcript = self._transcript(call_id, group, shape)
+            transcript = self._transcript(call_id, group, shape, language, label)
             if transcript is not None:
                 items[call_id] = transcript
         return items
 
     def _transcript(
-        self, call_id: str, group: list[dict[str, Any]], shape: ResponseShape
+        self, call_id: str, group: list[dict[str, Any]], shape: ResponseShape,
+        language: str = "", label: str = "",
     ) -> Transcript | None:
         segments: tuple[TranscriptSegment, ...] = ()
         for row in group:
@@ -207,7 +256,10 @@ class TranscriptFetcher:
         return Transcript(
             call_id=call_id,
             segments=segments,
-            language=_first(group, shape.language_key),
+            # The configured language names the array this row came out of, so
+            # it is the one that is certainly right about which array it was.
+            language=language or _first(group, shape.language_key),
+            label=label,
             engine=_first(group, shape.engine_key),
             confidence=_first_number(group, shape.confidence_key),
         )
@@ -228,10 +280,12 @@ class TranscriptFetcher:
                     end = _scaled(item.get(shape.segment_end_key), scale)
                     if start is not None and end is not None:
                         end = max(end, start)
+                    who = _text(item.get(shape.segment_speaker_key))
                     out.append(TranscriptSegment(
                         start=start,
                         end=end if end is not None else start,
-                        speaker=_text(item.get(shape.segment_speaker_key)),
+                        speaker=who,
+                        party=shape.party_of(who),
                         text=text,
                         confidence=_number(item.get(shape.segment_confidence_key)),
                     ))
@@ -314,7 +368,8 @@ class TranscriptFetcher:
                 if said:
                     when = at if index == 0 else None
                     out.append(TranscriptSegment(
-                        start=when, end=when, speaker=speaker, text=said,
+                        start=when, end=when, speaker=speaker,
+                        party=shape.party_of(speaker), text=said,
                     ))
         return tuple(out)
 

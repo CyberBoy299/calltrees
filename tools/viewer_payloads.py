@@ -33,9 +33,13 @@ from calltrees.identity import IdentityConfig, IdentityFetcher
 from calltrees.scoring import ResponseShape
 from calltrees.scoring.client import _logics
 from calltrees.transcripts import (
+    LanguageShape,
+    TranscriptConfig,
+    TranscriptFetcher,
+)
+from calltrees.transcripts import (
     ResponseShape as SpeechShape,  # the scorer has one of these too
 )
-from calltrees.transcripts import TranscriptConfig, TranscriptFetcher
 
 ROOT = Path(__file__).resolve().parent.parent
 MOCKS = ROOT / "mocks"
@@ -105,8 +109,22 @@ def build(out: Path) -> None:
     cards = identity._parse(_load("identities.json"))
     result.identities = apply_identities(result, cards, asked=len(cards))
 
-    speech = TranscriptFetcher(TranscriptConfig(enabled=True, url="http://mock"))
-    items = speech._parse(_load("transcripts.json"))
+    # Everything the speech feature can carry, because this is the payload
+    # that stands for "all of it on": two languages out of one answer, and
+    # channels the config says are the call's own two sides. The untimed
+    # payload below keeps the plain shape, so the fallback -- an engine label
+    # nobody has mapped to a party -- is still exercised too.
+    speech = TranscriptFetcher(TranscriptConfig(
+        enabled=True, url="http://mock",
+        response=SpeechShape(
+            speaker_parties={"A": "caller", "B": "receiver"},
+            languages=(
+                LanguageShape("results_en", "en", "English"),
+                LanguageShape("results_he", "he", "עברית"),
+            ),
+        ),
+    ))
+    items = speech._parse(_load("transcripts-languages.json"))
     result.transcripts = apply_transcripts(result, items, asked=len(items))
 
     full = _payload(result)

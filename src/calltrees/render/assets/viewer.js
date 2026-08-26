@@ -123,6 +123,45 @@
     padding:8px 9px; }
   .viz-root .ghost.icon svg { display:block; }
 
+  /* -- the grade filter, a band under the toolbar ------------------------
+   * Its own row rather than another control in the bar: it is a statement
+   * about what the page is showing, so it belongs where the reader can see it
+   * standing while they read, next to the count of what it left. */
+  .viz-root .gradebar { display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    margin-bottom:10px; font-size:12px; color:var(--text-secondary); }
+  .viz-root .gradebar .glab { font-weight:600; color:var(--text-primary); }
+  .viz-root .gradebar select, .viz-root .gradebar input[type="number"] {
+    font:inherit; font-size:12px; padding:5px 8px; border:1px solid var(--border);
+    border-radius:8px; background:var(--surface-1); color:var(--text-primary); }
+  .viz-root .gradebar input[type="number"] { width:72px;
+    font-variant-numeric:tabular-nums; }
+  .viz-root .gradebar .gdash { color:var(--muted); }
+  .viz-root .gradebar .gunsc { display:flex; align-items:center; gap:5px;
+    cursor:pointer; }
+  .viz-root .gradebar .gcount { color:var(--muted); min-width:0; }
+  /* A filter that has hidden everything looks exactly like a build that found
+   * nothing. This line is the only thing on screen that tells them apart, so
+   * when it is the whole answer it stops being a quiet aside. */
+  .viz-root .gradebar .gcount.empty-hit { color:var(--text-primary);
+    font-weight:600; }
+
+  /* Filtered out, but still drawn: see applyGradeMarks. Faded rather than
+   * removed, and never so faint that it cannot be read or clicked -- it is
+   * still part of the chain, which is the whole reason it is still here. */
+  .viz-root .gout { opacity:.28; }
+  .viz-root .gout:hover { opacity:.7; }
+
+  /* The transcript's language switch: the same segmented shape as the view
+   * tabs, so a reader who has used one has used the other. */
+  .viz-root .langs2 { display:inline-flex; gap:2px; margin-bottom:8px;
+    padding:2px; background:var(--surface-1); border:1px solid var(--border);
+    border-radius:8px; }
+  .viz-root .langs2 button { font:inherit; font-size:11.5px; border:0;
+    background:transparent; color:var(--text-secondary); cursor:pointer;
+    padding:3px 10px; border-radius:6px; }
+  .viz-root .langs2 button[aria-pressed="true"] { background:var(--plane);
+    color:var(--text-primary); font-weight:600; }
+
   .viz-root .legend { display:flex; align-items:center; gap:14px; flex-wrap:wrap;
     margin-bottom:12px; font-size:12px; color:var(--text-secondary); }
   .viz-root .legend .items { display:flex; gap:12px; flex-wrap:wrap; }
@@ -1082,6 +1121,21 @@
         "keeps its number, so tree 3 is tree 3 in either order.",
       "sort.score": "by grade",
       "sort.time": "chronological",
+      "grade.label": "Grade",
+      "grade.what": "what the grade filter applies to",
+      "grade.trees": "trees",
+      "grade.calls": "calls",
+      "grade.min": "min",
+      "grade.max": "max",
+      "grade.unscored": "hide unscored",
+      "grade.unscored.t": "Unscored is not a score of zero, so it is not below " +
+        "a minimum either — trees and calls the service had no opinion about " +
+        "are kept until you say otherwise.",
+      "grade.clear": "clear",
+      "grade.countTrees": "showing {shown} of {total} tree(s)",
+      "grade.countCalls": "showing {shown} of {total} call(s) — a filtered " +
+        "call is hidden where it is listed and faded where it is a link, " +
+        "because a chain cannot lose a link without lying about the chain",
       "btn.depth.all": "all",
       "btn.details": "Details",
       "btn.details.t": "The panel that keeps a call, a number or a tree on screen " +
@@ -1256,7 +1310,12 @@
 
       "speech.load": "Fetch transcript",
       "speech.loading": "Fetching…",
-      "speech.at.t": "seconds after this call started",
+      "speech.at.t": "the engine measured this {offset} after the call started",
+      "speech.langs": "Transcript language",
+      "speech.caller": "caller",
+      "speech.receiver": "receiver",
+      "speech.party": "the {side} on this call, {number} — the service labelled " +
+        "this channel {speaker}",
       "speech.failed": "Could not fetch it: {reason}",
       "speech.offline": "This page carries the transcripts it was built with. " +
         "Fetching one now needs the live app.",
@@ -1453,6 +1512,20 @@
         "שלו, כך שעץ 3 הוא עץ 3 בשני הסדרים.",
       "sort.score": "לפי דירוג",
       "sort.time": "כרונולוגי",
+      "grade.label": "ציון",
+      "grade.what": "על מה חל סינון הציון",
+      "grade.trees": "עצים",
+      "grade.calls": "שיחות",
+      "grade.min": "מ־",
+      "grade.max": "עד",
+      "grade.unscored": "הסתר ללא ציון",
+      "grade.unscored.t": "היעדר ציון אינו ציון אפס, ולכן גם אינו מתחת למינימום " +
+        "— עצים ושיחות שלשירות לא הייתה עליהם דעה נשארים עד שמבקשים אחרת.",
+      "grade.clear": "ניקוי",
+      "grade.countTrees": "מוצגים {shown} מתוך {total} עצים",
+      "grade.countCalls": "מוצגות {shown} מתוך {total} שיחות — שיחה שסוננה " +
+        "מוסתרת היכן שהיא שורה ודהויה היכן שהיא קישור, כי שרשרת אינה יכולה " +
+        "לאבד חוליה בלי לשקר על עצמה",
       "btn.depth.all": "הכול",
       "btn.details": "פרטים",
       "btn.details.t": "החלונית שמשאירה שיחה, מספר או עץ על המסך אחרי הלחיצה, " +
@@ -1625,7 +1698,12 @@
 
       "speech.load": "שליפת תמלול",
       "speech.loading": "שולף…",
-      "speech.at.t": "שניות מתחילת השיחה הזו",
+      "speech.at.t": "המנוע מדד זאת {offset} אחרי תחילת השיחה",
+      "speech.langs": "שפת התמלול",
+      "speech.caller": "המתקשר",
+      "speech.receiver": "הנמען",
+      "speech.party": "{side} בשיחה הזו, {number} — השירות סימן את הערוץ הזה " +
+        "כ‑{speaker}",
       "speech.failed": "לא ניתן לשלוף: {reason}",
       "speech.offline": "הדף הזה נושא את התמלולים שאיתם נבנה. שליפה עכשיו דורשת " +
         "את היישום החי.",
@@ -2143,13 +2221,45 @@
       return !!(TRANSCRIPT_META || (TRANSCRIPTS && Object.keys(TRANSCRIPTS).length));
     }
 
+    /* -- one call, several languages --------------------------------------
+     *
+     * A service can transcribe a call and translate it in the same answer, so
+     * a transcript may carry `alternates`: the same conversation, rendered
+     * again. They are versions of one call rather than separate transcripts,
+     * which is why they ride on the primary one.
+     *
+     * The choice is a PAGE preference, not a per-call one. A reader who wants
+     * English wants it for the next call too, and having to say so again on
+     * every call is the kind of small tax that stops a feature being used. It
+     * is view state like the folds: a payload replaced mid-build keeps it, and
+     * a call that has no version in the chosen language simply shows the one
+     * it has -- switching languages must never empty the panel. */
+    var speechLang = null;
+
+    function versionsOf(found) {
+      if (!found) return [];
+      return [found].concat(found.alternates || []);
+    }
+
+    function pickSpeech(found) {
+      var all = versionsOf(found);
+      if (!speechLang) return all[0] || null;
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].language === speechLang) return all[i];
+      }
+      return all[0] || null;
+    }
+
     /* The whole of one transcript as searchable text, so the filter box finds
      * a call by something that was said on it and not only by its number. */
     function transcriptText(callId) {
-      var found = transcriptOf(callId);
-      if (!found) return "";
-      return (found.segments || []).map(function (s) { return s.text || ""; })
-        .join(" ");
+      // Every language of it, not just the one on screen: a reader searching
+      // for a word should find the call whether or not they happen to be
+      // reading the language it was said in.
+      return versionsOf(transcriptOf(callId)).map(function (v) {
+        return (v.segments || []).map(function (s) { return s.text || ""; })
+          .join(" ");
+      }).join(" ");
     }
 
     /* -- the run of calls an arrow stands for ------------------------------
@@ -2335,17 +2445,72 @@
       setZoom(available / natural);
     }
 
-    function visibleTrees(f) {
-      var list = orderedTrees(f);
-      return focus ? list.filter(function (t) { return t.__key === focus; }) : list;
+    /* -- narrowing a finished forest by what it scored --------------------
+     *
+     * The build parameters that drop trees -- `minimal_tree_layers`,
+     * `minimal_tree_width` -- are decided before a single call is fetched, and
+     * a score is not knowable then. This is the same narrowing, made after the
+     * fact and costing nothing: no provider traffic, no re-run, and reversible
+     * by emptying a box.
+     *
+     * TREES or CALLS, because they are different questions. "Which episodes
+     * are worth reading" is about a tree's folded number; "which calls did the
+     * scorer flag" is about each call's own. Neither is a substitute for the
+     * other, and a control that quietly picked one would answer the question
+     * nobody asked.
+     *
+     * UNSCORED IS NOT ZERO, so it is not below a minimum either. A tree the
+     * service had no opinion about is kept by default -- dropping it would be
+     * reading "we did not say" as "we said low" -- and there is a switch for
+     * whoever does want the forest cut down to what was actually judged.
+     *
+     * It is view state, like the folds and the sort: a payload replaced
+     * mid-build keeps it. */
+    var grade = { mode: "trees", min: null, max: null, hideUnscored: false };
+
+    function gradeOn() {
+      return !!SCORES &&
+        (grade.min !== null || grade.max !== null || grade.hideUnscored);
     }
 
-    /* The calls on screen right now -- the table and the speech list read the
-     * forest flat, and both have to respect a focus the other views obey. */
+    function inGrade(value) {
+      if (value === null || value === undefined) return !grade.hideUnscored;
+      if (grade.min !== null && value < grade.min) return false;
+      if (grade.max !== null && value > grade.max) return false;
+      return true;
+    }
+
+    function treeInGrade(t) {
+      if (!gradeOn() || grade.mode !== "trees") return true;
+      var s = t.__score;
+      return inGrade(s && s.score !== null && s.score !== undefined
+        ? s.score : null);
+    }
+
+    function callInGrade(n) {
+      if (!gradeOn() || grade.mode !== "calls") return true;
+      return inGrade(callScore(n.call_id));
+    }
+
+    function visibleTrees(f) {
+      var list = orderedTrees(f);
+      if (focus) list = list.filter(function (t) { return t.__key === focus; });
+      return grade.mode === "trees" && gradeOn()
+        ? list.filter(treeInGrade) : list;
+    }
+
+    /* The calls on screen right now -- the table and the analysis read the
+     * forest flat, and both have to respect what the other views are showing:
+     * the focus, the trees the grade filter dropped, and the calls it dropped.
+     */
     function visibleCalls() {
-      return focus
-        ? flat.filter(function (n) { return n.__tree === focus; })
-        : flat;
+      var keys = Object.create(null);
+      data.forests.forEach(function (f) {
+        visibleTrees(f).forEach(function (t) { keys[t.__key] = 1; });
+      });
+      return flat.filter(function (n) {
+        return keys[n.__tree] && callInGrade(n);
+      });
     }
 
     function setFocus(key) {
@@ -2398,6 +2563,22 @@
       'aria-label="' + esc(T("btn.enlarge")) + '" ' +
       'title="' + esc(T("btn.enlarge.t")) + '">' +
       ICON_ENLARGE + "</button></div>" +
+      '<div class="gradebar" hidden>' +
+      '<span class="glab">' + esc(T("grade.label")) + "</span>" +
+      '<select class="x-gmode" aria-label="' + esc(T("grade.what")) + '">' +
+      '<option value="trees">' + esc(T("grade.trees")) + "</option>" +
+      '<option value="calls">' + esc(T("grade.calls")) + "</option>" +
+      "</select>" +
+      '<input type="number" class="x-gmin" dir="ltr" aria-label="' +
+      esc(T("grade.min")) + '" placeholder="' + esc(T("grade.min")) + '">' +
+      '<span class="gdash">–</span>' +
+      '<input type="number" class="x-gmax" dir="ltr" aria-label="' +
+      esc(T("grade.max")) + '" placeholder="' + esc(T("grade.max")) + '">' +
+      '<label class="gunsc" title="' + esc(T("grade.unscored.t")) + '">' +
+      '<input type="checkbox" class="x-gunscored"> <span>' +
+      esc(T("grade.unscored")) + "</span></label>" +
+      '<button class="ghost x-gclear">' + esc(T("grade.clear")) + "</button>" +
+      '<span class="gcount"></span></div>' +
       '<div class="legend"></div><div class="focused" hidden></div>' +
       '<div class="lineage idle"></div>' +
       '<div class="work"><div class="panel"></div>' +
@@ -3085,12 +3266,21 @@
      *
      * The layout is the one everybody already reads -- bubbles, sides, the
      * time tucked under the last line. What it borrows is the shape, never the
-     * claim: the two sides are the ENGINE's speaker labels, and each run of
-     * turns says which label it is, because mapping a diarisation id onto the
-     * caller or the receiver would be a guess presented as a fact.
+     * claim: a side is named for the party ONLY where the service said its
+     * channels are the parties (`party` on the segment, from
+     * `response.speaker_parties`); everywhere else it stays the engine's own
+     * label, because mapping a diarisation id onto the caller or the receiver
+     * is a guess, and a guess about who said what is the worst kind.
+     *
+     * The times are wall clock -- the call's own start plus the offset the
+     * engine measured -- so a turn can be lined up against everything else on
+     * the page, which is in wall clock too. The offset is not lost: it is in
+     * the tooltip, which is where the thing that was actually measured
+     * belongs.
      */
     function transcriptSection(n, run) {
-      var found = transcriptOf(n.call_id);
+      var whole = transcriptOf(n.call_id);
+      var found = pickSpeech(whole);
       var failed = speechErrors[n.call_id];
       if (!hasSpeech() && !found && !canFetchSpeech()) return "";
 
@@ -3131,32 +3321,92 @@
 
       var sides = Object.create(null), next = 0, previous = null;
       var bubbles = segments.map(function (s) {
-        var who = s.speaker || "";
-        if (!(who in sides)) sides[who] = next++;
+        // Who this turn belongs to. Where the service's channels ARE the
+        // call's two sides -- and it is the config that says so, never a
+        // guess here -- the turn is named for the party, using the same
+        // three-step preference every other view uses: the directory's card,
+        // else the CDR's own identification, else the number. Everywhere else
+        // it stays the engine's label, unresolved and unclaimed.
+        var party = partyOf(n, s);
+        var who = party ? party.title : (s.speaker || "");
+        var seat = party ? party.seat : who;
+        if (!(seat in sides)) sides[seat] = next++;
+        var lane = party ? party.seat : sides[seat] % 2;
         // The label is written once per run, the way a group chat does it --
         // repeating it on every consecutive turn is noise, dropping it
         // entirely would leave the side making a claim on its own.
-        var opening = who !== previous;
-        previous = who;
-        return '<div class="bub side-' + (sides[who] % 2) + '">' +
+        var opening = seat !== previous;
+        previous = seat;
+        return '<div class="bub side-' + lane + '">' +
           (opening && who
             ? '<div class="who" title="' +
-              esc(T("speech.speaker", { speaker: who })) + '"><bdi>' +
-              esc(who) + "</bdi></div>"
+              esc(party ? party.hint
+                        : T("speech.speaker", { speaker: s.speaker || "" })) +
+              '"><bdi>' + esc(who) + "</bdi></div>"
             : "") +
           // Only where the service gave one. A turn from a shape that carries
           // no times would otherwise read "0:00", which is a measurement, and
           // one nobody made -- see engine/transcripts.py.
           (s.start === null || s.start === undefined
             ? ""
-            : '<span class="at" title="' + esc(T("speech.at.t")) + '">' +
-              esc(offset(s.start)) + "</span>") +
+            : '<span class="at" dir="ltr" title="' +
+              esc(T("speech.at.t", { offset: offset(s.start) })) + '">' +
+              esc(clock(n.start + s.start)) + "</span>") +
           '<span class="tx"><bdi>' + esc(s.text) + "</bdi></span></div>";
       }).join("");
 
-      return head +
+      return head + languageSwitch(whole, found) +
         '<div class="chat-meta">' + esc(meta.join(" · ")) + "</div>" +
         '<div class="chat">' + bubbles + "</div></section>";
+    }
+
+    /* Which side of THIS call a turn belongs to, or null where nothing said.
+     *
+     * `party` is set only from `response.speaker_parties` -- a statement by
+     * whoever configured the service that its channels are the call's two
+     * sides. Without it this returns null and the view falls back to the
+     * engine's own label, which is the honest thing to draw.
+     *
+     * The seat is the party rather than the label, so the caller is always on
+     * the same side of the conversation and the two bubbles cannot swap
+     * places between one call and the next. */
+    function partyOf(n, s) {
+      if (!s || !s.party) return null;
+      var caller = s.party === "caller";
+      if (!caller && s.party !== "receiver") return null;
+      var number = caller ? n.caller : n.receiver;
+      var ident = caller ? n.caller_name : n.receiver_name;
+      var shown = displayFor(number, ident) || number;
+      return {
+        seat: caller ? 0 : 1,
+        title: shown,
+        // The number always, because a name is a lookup and a number is the
+        // record -- and the engine's own label, so nothing is hidden by
+        // resolving it.
+        hint: T("speech.party", {
+          side: T(caller ? "speech.caller" : "speech.receiver"),
+          number: number || "?",
+          speaker: s.speaker || "?"
+        })
+      };
+    }
+
+    /* The language switch, drawn only where there is a choice to make.
+     *
+     * One button per language the service answered in, the chosen one pressed.
+     * It sets the page's preference rather than this call's, so the next call
+     * opens in the same language -- see `speechLang`. */
+    function languageSwitch(whole, showing) {
+      var all = versionsOf(whole);
+      if (all.length < 2) return "";
+      return '<div class="langs2" role="group" aria-label="' +
+        esc(T("speech.langs")) + '">' +
+        all.map(function (v) {
+          var on = showing && v.language === showing.language;
+          return '<button type="button" data-speech-lang="' + esc(v.language) +
+            '" aria-pressed="' + (on ? "true" : "false") + '"><bdi>' +
+            esc(v.label || v.language) + "</bdi></button>";
+        }).join("") + "</div>";
     }
 
     /* -- one tab per call in a merged run ---------------------------------
@@ -5206,6 +5456,73 @@
       });
     }
 
+    /* The scale is the service's, so the boxes are bounded by it and say so
+     * -- a minimum of 500 on a 0..100 scale is a filter that hides everything
+     * for no reason a reader can see. */
+    function syncGrade() {
+      [".x-gmin", ".x-gmax"].forEach(function (sel) {
+        var box = $(sel);
+        box.min = SCALE_MIN;
+        box.max = SCALE_MAX;
+      });
+      $(".x-gmin").placeholder = SCALE_MIN;
+      $(".x-gmax").placeholder = SCALE_MAX;
+
+      // What the filter is doing, in things rather than in settings. A filter
+      // that has hidden the whole forest looks exactly like a build that found
+      // nothing, and the only difference on screen is this line.
+      var trees = 0, shown = 0;
+      data.forests.forEach(function (f) {
+        trees += f.trees.length;
+        shown += visibleTrees(f).length;
+      });
+      var text = "";
+      if (gradeOn()) {
+        text = grade.mode === "calls"
+          ? T("grade.countCalls", { shown: visibleCalls().length,
+                                    total: flat.length })
+          : T("grade.countTrees", { shown: shown, total: trees });
+      }
+      $(".gcount").textContent = text;
+      $(".gcount").classList.toggle("empty-hit", gradeOn() &&
+        (grade.mode === "calls" ? !visibleCalls().length : !shown));
+    }
+
+    /* Where a call is a LINK rather than a row, the filter marks instead of
+     * removing.
+     *
+     * A tree is a chain: take a call out of the middle of it and the two calls
+     * either side appear to link to each other, which is a claim the data does
+     * not make. So in the views where a call IS a row -- the table, the
+     * analysis -- a filtered call is gone, and in the views where it is a line
+     * between two numbers it is faded instead, still drawn, still clickable,
+     * plainly not part of what you asked to see. */
+    function applyGradeMarks() {
+      var on = gradeOn() && grade.mode === "calls";
+      root.querySelectorAll("[data-vid],[data-vids]").forEach(function (el) {
+        var out = false;
+        if (on) {
+          var vids = el.dataset.vids
+            ? el.dataset.vids.split(",") : [el.dataset.vid];
+          out = vids.length > 0 && vids.every(function (v) {
+            var n = flat[Number(v)];
+            return !!n && !callInGrade(n);
+          });
+        }
+        el.classList.toggle("gout", out);
+      });
+    }
+
+    function readGrade() {
+      var min = parseFloat($(".x-gmin").value);
+      var max = parseFloat($(".x-gmax").value);
+      grade.min = isNaN(min) ? null : min;
+      grade.max = isNaN(max) ? null : max;
+      grade.mode = $(".x-gmode").value === "calls" ? "calls" : "trees";
+      grade.hideUnscored = $(".x-gunscored").checked;
+      render();
+    }
+
     function setAll(collapsed) {
       root.querySelectorAll(".tree li").forEach(function (li) {
         if (!li.querySelector("ul")) return;
@@ -5247,8 +5564,11 @@
       var drawn = view === "graph" || view === "cards";   // the two SVG views
       // Nothing to choose between without scores: the forest is already in
       // the order it happened, so a control offering that is a control that
-      // does nothing.
+      // does nothing. The grade filter is hidden for the same reason.
       $(".x-sortwrap").hidden = !SCORES;
+      $(".gradebar").hidden = !SCORES;
+      if (SCORES) syncGrade();
+      applyGradeMarks();
       $(".x-expand").hidden = view !== "tree";
       $(".x-collapse").hidden = view !== "tree";
       $(".x-depthwrap").hidden = view !== "tree";
@@ -5378,6 +5698,16 @@
     $(".x-sort").addEventListener("change", function () {
       setSort(this.value);
     });
+    [".x-gmode", ".x-gmin", ".x-gmax", ".x-gunscored"].forEach(function (sel) {
+      $(sel).addEventListener("input", readGrade);
+      $(sel).addEventListener("change", readGrade);
+    });
+    $(".x-gclear").addEventListener("click", function () {
+      $(".x-gmin").value = "";
+      $(".x-gmax").value = "";
+      $(".x-gunscored").checked = false;
+      readGrade();
+    });
     $(".x-details").addEventListener("click", function () {
       inspectorSet(this.getAttribute("aria-pressed") !== "true");
     });
@@ -5427,6 +5757,14 @@
       if (toTree) { pickTree(toTree.dataset.goTree); return; }
       var onlyTree = e.target.closest("[data-focus-tree]");
       if (onlyTree) { setFocus(onlyTree.dataset.focusTree); return; }
+      var lang = e.target.closest("[data-speech-lang]");
+      if (lang) {
+        // A page preference rather than this call's: see `speechLang`. Only
+        // the panel is redrawn, because nothing outside it reads the choice.
+        speechLang = lang.dataset.speechLang;
+        renderInspector();
+        return;
+      }
       var load = e.target.closest("[data-load-speech]");
       if (load) askForSpeech(load.dataset.loadSpeech, load);
     });
