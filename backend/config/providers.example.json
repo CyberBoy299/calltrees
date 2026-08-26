@@ -24,23 +24,32 @@
     "the numbers. The keys keep the older _name spelling because they are the",
     "wire contract.",
     "",
-    "Copy to providers.json and edit."
+    "Copy to providers.json and edit.",
+    "",
+    "A \"file\" provider's relative path is resolved against the process's",
+    "WORKING DIRECTORY -- backend/ when you run `python src/main.py` from",
+    "there, and /app inside the image, where only src/ is copied. So a file",
+    "provider in a container needs its export mounted and an absolute path."
   ],
-
   "providers": {
     "acme-cdr": {
       "description": "Primary switch CDR export",
       "source": {
         "type": "http",
         "url": "https://acme.internal/api/calls",
-        "headers": { "Authorization": "Bearer ${ACME_TOKEN}" },
+        "headers": {
+          "Authorization": "Bearer ${ACME_TOKEN}"
+        },
         "chunk_size": 50,
         "max_workers": 4,
         "start_rate": 2.0,
         "max_rate": 25.0,
         "numbers_key": "msisdns",
         "role_key": "direction",
-        "role_values": ["terminating", "originating"],
+        "role_values": [
+          "terminating",
+          "originating"
+        ],
         "since_key": "from_ts",
         "until_key": "to_ts",
         "records_key": "rows"
@@ -55,38 +64,58 @@
         "receiver_name": "b_name"
       }
     },
-
     "billing-cdr": {
       "description": "Billing warehouse - renamed some columns, so each field lists both",
       "source": {
         "type": "http",
         "url": "https://billing.internal/v2/cdr/search",
-        "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+        "headers": {
+          "X-Api-Key": "${BILLING_TOKEN}"
+        },
         "chunk_size": 200,
         "numbers_key": "subscribers",
         "records_key": "data"
       },
       "fields": {
-        "call_id": ["cdr_ref", "id"],
-        "caller": ["calling_party", "a_number"],
-        "receiver": ["called_party", "b_number"],
-        "start": ["connect_time", "start_ts"],
-        "end": ["disconnect_time", "end_ts"]
+        "call_id": [
+          "cdr_ref",
+          "id"
+        ],
+        "caller": [
+          "calling_party",
+          "a_number"
+        ],
+        "receiver": [
+          "called_party",
+          "b_number"
+        ],
+        "start": [
+          "connect_time",
+          "start_ts"
+        ],
+        "end": [
+          "disconnect_time",
+          "end_ts"
+        ]
       }
     },
-
     "nested-cdr": {
       "description": "A service whose body is nested, not a flat object",
       "source": {
         "type": "http",
         "url": "https://nested.internal/query",
-        "headers": { "Authorization": "Bearer ${NESTED_TOKEN}" },
+        "headers": {
+          "Authorization": "Bearer ${NESTED_TOKEN}"
+        },
         "chunk_size": 100,
         "body_template": {
           "field": "{{numbers}}",
           "role": "{{role}}",
           "time_field": {
-            "match": { "start_time": "{{since}}", "end_time": "{{until}}" }
+            "match": {
+              "start_time": "{{since}}",
+              "end_time": "{{until}}"
+            }
           }
         },
         "time_format": "iso",
@@ -100,7 +129,6 @@
         "end": "end_ts"
       }
     },
-
     "billing-routed": {
       "description": "One billing DB, two endpoints partitioned by phone prefix",
       "fields": {
@@ -112,11 +140,15 @@
       },
       "routes": [
         {
-          "prefixes": ["+1"],
+          "prefixes": [
+            "+1"
+          ],
           "source": {
             "type": "http",
             "url": "https://billing-na.internal/v2/cdr/search",
-            "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+            "headers": {
+              "X-Api-Key": "${BILLING_TOKEN}"
+            },
             "body_template": {
               "start_time": "{{since}}",
               "end_time": "{{until}}",
@@ -130,11 +162,16 @@
           }
         },
         {
-          "prefixes": ["+972", "+44"],
+          "prefixes": [
+            "+972",
+            "+44"
+          ],
           "source": {
             "type": "http",
             "url": "https://billing-intl.internal/v2/cdr/search",
-            "headers": { "X-Api-Key": "${BILLING_TOKEN}" },
+            "headers": {
+              "X-Api-Key": "${BILLING_TOKEN}"
+            },
             "body_template": {
               "start_time": "{{since}}",
               "end_time": "{{until}}",
@@ -149,10 +186,12 @@
         }
       ]
     },
-
     "local-sample": {
       "description": "A local export on disk, for trying things out. The shipped mock provider (mocks/sample-records.json) is one of these",
-      "source": { "type": "file", "path": "mocks/sample-records.json" },
+      "source": {
+        "type": "file",
+        "path": "mocks/sample-records.json"
+      },
       "fields": {
         "call_id": "call_id",
         "caller": "caller",

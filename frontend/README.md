@@ -1,7 +1,20 @@
 # calltrees frontend
 
 React + Vite single-page app for the calltrees service. Static files only — it
-talks to the backend over `/api` and holds no state of its own.
+talks to the backend over HTTP and holds no state of its own.
+
+It is **one of the repository's two deployables**: `docker build ./frontend`
+produces an nginx image that serves the built bundle, and `backend/` is a
+separate image and a separate Deployment. The two meet only over HTTP; see
+[`deploy/openshift`](../deploy/openshift).
+
+**Where the API is, is a run-time setting.** `public/config.js` defines
+`window.__CALLTREES__` before the bundle loads, and the container rewrites that
+file from `CALLTREES_API_BASE` when it starts — so one image works against any
+backend. Empty means same origin (`/api` on whatever host served the page),
+which is what `npm run dev` and the nginx `/api` proxy both provide. Point it
+at the backend's own URL and the browser talks to it directly, which needs that
+origin in the backend's `CALLTREES_CORS_ORIGINS`.
 
 ## Run it
 

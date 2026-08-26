@@ -1,0 +1,133 @@
+# The backend: the API and the analysis engine.
+#
+# Everything here is namespace-agnostic on purpose -- no hard-coded hostnames,
+# no image registry baked into the file. Set the image and apply:
+#
+#   oc apply -f deploy/openshift/backend.yaml
+#   oc set image deploy/calltrees-backend backend=<registry>/calltrees-backend:<tag>
+#
+# The config is NOT in the image (it names real hosts and carries tokens), so
+# it arrives as a ConfigMap or Secret mounted at /app/config -- see README.md.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calltrees-backend
+  labels:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: calltrees
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: calltrees
+        app.kubernetes.io/component: backend
+    spec:
+      containers:
+        - name: backend
+          image: calltrees-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            # Every interface of THIS pod. Not the Service name and not
+            # 127.0.0.1: a loopback socket is one nothing outside the pod can
+            # reach, and a Service name does not resolve to an interface here.
+            - name: CALLTREES_HOST
+              value: "0.0.0.0"
+            - name: CALLTREES_PORT
+              value: "8000"
+            - name: CALLTREES_REGISTRY
+              value: /app/config/providers.json
+            # One JSON object per line, for a log collector.
+            - name: CALLTREES_LOG_FORMAT
+              value: json
+            - name: CALLTREES_LOG_LEVEL
+              value: info
+            # The browser calls this service from the UI's own origin, which is
+            # a different host, so that origin has to be allowed. "*" is fine
+            # on a closed network; name the UI's Route to be strict, e.g.
+            #   https://calltrees.apps.example.com
+            - name: CALLTREES_CORS_ORIGINS
+              value: "*"
+            # Uncomment to require X-API-Key on every /api call but /api/health.
+            # - name: CALLTREES_API_KEY
+            #   valueFrom:
+            #     secretKeyRef: { name: calltrees-api-key, key: key }
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          # Liveness answers "is the process up", readiness "should it get
+          # traffic". Both are the same cheap endpoint here, because the
+          # service holds no state that can go bad while the process is fine.
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          # A build holds its forest in memory and the engine expands a layer
+          # per request, so CPU matters more than it looks. These are a
+          # starting point, not a measurement of your data.
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: ["ALL"] }
+            # The image writes nothing: jobs live in memory and no output is
+            # rendered to disk.
+            readOnlyRootFilesystem: true
+      volumes:
+        - name: config
+          configMap:
+            name: calltrees-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calltrees-backend
+  labels:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+# The API's own Route: the browser talks to it directly (see README.md), and
+# it is also where /docs lives for anyone driving the API by hand.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: calltrees-backend
+  labels:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: backend
+  annotations:
+    # A build can run for minutes against a paced provider, and the progress
+    # stream stays open for the whole of it.
+    haproxy.router.openshift.io/timeout: 600s
+spec:
+  to:
+    kind: Service
+    name: calltrees-backend
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

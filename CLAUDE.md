@@ -6,14 +6,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `calltrees` builds **call trees** from call detail records (CDRs): chains of calls linked in time that either converge on a number (up-tree, "who fed into it") or diverge from one (down-tree, "how it spread"). Given seed numbers and a `start_time`/`end_time` search range, it links calls into trees and renders them as text, JSON, CSV, DOT, or a self-contained interactive HTML page. A wide range can surface several unrelated trees per seed, not just one.
 
-It ships as one Python package plus a UI: the **analysis engine + FastAPI service** (`src/calltrees`, with the analytics under `calltrees.engine` and the HTTP layers as sibling packages) and a **React frontend** (`frontend/`). The single entry point is `src/main.py`, which runs uvicorn; all runtime configuration is `CALLTREES_*` environment variables. Python dependencies live in `requirements.txt` (fastapi, uvicorn, pydantic); dev/test tools in `requirements-dev.txt`.
+**The repository is two deployable things, and the directories say so.** `backend/` is the analysis engine + FastAPI service (`backend/src/calltrees`, analytics under `calltrees.engine`, the HTTP layers as sibling packages) with its own `Dockerfile`, `pyproject.toml`, tests, tools, config and mocks; `frontend/` is the React UI with its own `Dockerfile` and nginx config; `deploy/openshift/` holds the manifests that run them as two Deployments. Nothing in one imports from the other — the only edge between them is HTTP, plus one development borrow (`backend/tools/viewer_smoke.mjs` uses the frontend's jsdom).
+
+The backend's single entry point is `backend/src/main.py`, which runs uvicorn; all runtime configuration is `CALLTREES_*` environment variables. Python dependencies live in `backend/requirements.txt` (fastapi, uvicorn, pydantic); dev/test tools in `backend/requirements-dev.txt`.
+
+**Neither image knows where the other is.** The UI reads its API address at *run time* from `window.__CALLTREES__` (written into `config.js` by `frontend/docker-entrypoint.sh` from `CALLTREES_API_BASE`), so one image works in any namespace; empty means same origin. The backend binds `CALLTREES_HOST` — an interface of its own pod, never the Service or Route name in front of it. Both topologies are supported by the same two images: two Routes with the browser calling the API directly (what `deploy/openshift` sets up, and it needs `CALLTREES_CORS_ORIGINS`), or one Route with nginx proxying `/api` (what `docker compose` does, via `BACKEND_URL`).
 
 One hard design constraint shapes the output: **offline output.** HTML output inlines all JS/CSS; it makes no CDN, font, or XHR requests. The environments this runs in cannot reach the internet, and a chart that silently fails to load is worse than none.
 
 ## Commands
 
+**Every backend command below runs in `backend/`**, every frontend one in `frontend/`. That is the whole cost of the split, and it buys build contexts that cannot reach each other's files.
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+cd backend
+python3 -m venv ../.venv && source ../.venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 
 PYTHONPATH=src pytest tests -q            # whole suite (core + API)
@@ -23,47 +30,52 @@ node --check src/calltrees/render/assets/viewer.js   # syntax-check the viewer
 
 # Drive the viewer in a real DOM -- every view, a selection of each kind,
 # folding, focusing, the filter, and a payload replaced mid-build. Needs
-# `cd frontend && npm install` for jsdom.
+# `cd ../frontend && npm install` for jsdom, which is the one thing the
+# backend borrows from the UI.
 PYTHONPATH=src python tools/viewer_payloads.py build/viewer-fixtures
 node tools/viewer_smoke.mjs build/viewer-fixtures
 
-# Backend -- the one entry point (config via CALLTREES_* env vars)
+# The service -- the one entry point (config via CALLTREES_* env vars)
 cp config/providers.example.json   config/providers.json     # then edit
 cp config/scoring.example.json     config/scoring.json       # optional: tree scores
 cp config/identity.example.json    config/identity.json      # optional: identity cards
 cp config/transcripts.example.json config/transcripts.json   # optional: speech to text
-python src/main.py                        # UI + API on :8000, /docs for API docs
+python src/main.py                        # API on :8000, /docs for API docs
 CALLTREES_LOG_LEVEL=debug python src/main.py   # logs every outgoing provider body
 
-# Mocks -- one stand-in per outside service, see mocks/README.md
+# Mocks -- one stand-in per outside service, see backend/mocks/README.md
 #   mocks/sample-records.json  a CDR provider (wired as `local-sample`). Day 0
 #     is what the UI's default parameters build, and holds the runs of repeated
 #     calls and the one over-long call, so the default search shows them.
-#   tools/transcript_shapes.py regenerates the two derived transcript mocks
-#     from mocks/transcripts.json -- one corpus, three encodings, never hand-synced
+#   tools/transcript_shapes.py regenerates the three derived transcript mocks
+#     from mocks/transcripts.json -- one corpus, four encodings, never hand-synced
 #   mocks/scores.json          the scoring service's answer for those calls.
 #     Reached by pointing scoring.json's `url` at file:///abs/path/to it --
 #     urllib reads a file: URL and ignores the body, so no file mode was
 #     needed and the client/fold/colours run as they do over HTTP.
 
-# Frontend
-cd frontend && npm install && npm run dev      # :5173, proxies /api to :8000
-BACKEND_URL=http://localhost:8077 npm run dev  # point at another backend port
-cd frontend && npm run build                   # after this, main.py serves the UI too
-
-# Whole stack
-docker compose up --build                      # UI on :8080, proxies /api
-
-# Lint / types
-ruff check src tests
+# Lint / types (still in backend/)
+ruff check src tests tools
 mypy       # strict; files = src/calltrees, service excluded, per pyproject
+
+# Frontend
+cd ../frontend && npm install && npm run dev   # :5173, proxies /api to :8000
+BACKEND_URL=http://localhost:8077 npm run dev  # point at another backend port
+npm run build                                  # dist/, what the UI image serves
+
+# Both, as the two containers they deploy as
+docker compose up --build                      # UI on :8080, proxies /api
+docker build -t calltrees-backend ./backend    # each from its own context
+docker build -t calltrees-frontend ./frontend
 ```
 
-CI (`.github/workflows/ci.yml`) installs requirements, runs the full pytest suite on 3.11/3.12 × ubuntu/windows, smoke-imports the app, syntax-checks the viewer, and lints (ruff enforcing, mypy tolerated).
+CI (`.github/workflows/ci.yml`) is grouped the same way: the backend suite on 3.11/3.12 × ubuntu/windows with a smoke import, the viewer syntax check, ruff/mypy, the frontend build, and both images built from their own contexts — which is also the check that neither has grown a dependency on the other's files.
+
+**Deploying** is two Deployments, two Services, two Routes: `deploy/openshift/` holds the manifests, a `deploy.sh` that wires them to each other, and a README covering the ConfigMap, CORS, the arbitrary-UID rules both images are built for, and the one-Route alternative.
 
 ## Architecture
 
-The package tree reads in pipeline order — `src/main.py` → `app.py` (composition root) → `api/` → `registry/` → `jobs/` → `builds/` → `engine/` → `render/`. Inside the engine, strict one-directional dependency flow (see `docs/architecture.md`):
+The package tree reads in pipeline order — `backend/src/main.py` → `app.py` (composition root) → `api/` → `registry/` → `jobs/` → `builds/` → `engine/` → `render/`. Inside the engine, strict one-directional dependency flow (see `docs/architecture.md`):
 
 ```
 domain ──▶ parsing ──▶ sources ──▶ builder ──▶ metrics ──▶ render
@@ -73,7 +85,7 @@ domain ──▶ parsing ──▶ sources ──▶ builder ──▶ metrics �
 
 Nothing points back up. `domain` and `linking` import nothing from the package but each other, so the analytical core can be tested without touching a file or socket.
 
-The engine's modules (`src/calltrees/engine/`):
+The engine's modules (`backend/src/calltrees/engine/`):
 
 - **`domain.py`** — pure data: `Call`, `TreeNode`, `Tree`, `TreeParams`, `FieldMap`, `Lookup`. `Call` sorts by `(start, end, call_id)`, which is what makes output deterministic regardless of the order a source returns rows. A `Tree` holds a **list** of roots, not one.
 - **`linking.py`** — the temporal predicate (`links`, `pivot`, `is_root_call`) and `search_bounds`. This is the analytical core; everything else is plumbing. Pure, and pinned hard by `test_linking.py`.
@@ -104,7 +116,7 @@ Builds are **async jobs**: `POST /api/builds` resolves config synchronously (so 
 Three rules hold this together:
 
 - **The payload says it is partial.** `BuildResult.partial` → `"partial": true` → a standing banner in the viewer. A half-built tree read as a finding is the failure mode this feature could introduce, and the only defence is saying so everywhere.
-- **Publishing must not change the build.** `_regroup` **assigns** `roots_merged` rather than accumulating it — a counter that added up would multiply itself by the number of times anyone looked. `tests/test_live.py` compares a watched build against an unwatched one, byte for byte.
+- **Publishing must not change the build.** `_regroup` **assigns** `roots_merged` rather than accumulating it — a counter that added up would multiply itself by the number of times anyone looked. `backend/tests/test_live.py` compares a watched build against an unwatched one, byte for byte.
 - **The page loads once.** The React app sets `srcdoc` for the first snapshot and pushes every later one as `postMessage({type: "calltrees:data"})`; `viewer.js:ingest()` swaps the payload and rebuilds everything derived from it while leaving view state (tab, dragged nodes, selection, focus, folds, filter) alone. Re-setting `srcDoc` per layer would reload the frame and cost the reader all of that, at exactly the moment they are watching. **Nothing in the viewer may capture `data` in a closure** — read the variables `ingest` maintains.
 
 ### Re-running on calls already fetched
@@ -117,13 +129,13 @@ Only the calls that build **kept** are available, so widening the range or raisi
 
 Two more optional services, split exactly like the scores — `engine/identity.py` and `engine/transcripts.py` are pure (plan what to ask, fold what comes back, stdlib only); `identity/` and `transcripts/` hold the config and an HTTP client; the engine never imports them. Both attach to `BuildResult` after the build and both `as_dict()` only when non-empty.
 
-- **A card is open on purpose.** Only the keys named in `config/identity.json` get a place of their own (photo, display, subtitle, tags, note); **every other key in the row becomes a labelled field**, in arrival order. Adding a field to what a directory returns must not require a release here — that is the feature.
+- **A card is open on purpose.** Only the keys named in `backend/config/identity.json` get a place of their own (photo, display, subtitle, tags, note); **every other key in the row becomes a labelled field**, in arrival order. Adding a field to what a directory returns must not require a release here — that is the feature.
 - **Pictures are carried, never linked.** The HTML output makes no external requests, so `inline_photos` fetches a remote photo once at build time and writes it in as a `data:` URI, capped by `max_photo_bytes`. Unreachable, oversized or non-image: left off. It is a picture.
 - **Segment times are offsets from the start of the call, in seconds** — never epochs. That is what engines emit and the only form that survives a CDR clock disagreeing with the audio's; `time_scale` converts an engine that answers in milliseconds. They are **`None` where the service gave none**, and None is not zero: a shape that carries no times would otherwise have every turn claiming 0:00, which is a measurement nobody made. The viewer draws **wall clock** — the call's own `start` plus the offset — so a turn lines up with every other time on the page, and keeps the measured offset in the tooltip; where there is no offset it draws nothing at all. Adding is a *view* step on purpose: the stored quantity stays the one the engine actually measured, so a CDR clock corrected later corrects every transcript with it.
 - **Speaker labels are the engine's, and a party is a statement somebody made.** Nothing here *infers* that a label is one of the call's two sides — a mapping nobody made is a guess, and a guess about who said what is the worst kind to make quietly. But where a service's channels ARE the parties (which is exactly what "the A field and the B field" means to a telephony vendor), `response.speaker_parties` says so — `{"A": "caller", "B": "receiver"}` — and each segment carries `party`. The viewer then names that side with `displayFor(number, ident)`, the same card→identification→number preference every other view uses, and puts the number and the engine's own label in the tooltip. Empty `speaker_parties` (the default) means the label stays the engine's and the view claims nothing. The seat is the party, not the label, so the caller does not swap sides between one call and the next.
-- **Three response shapes, one `Transcript`.** Timed `segments` is the rich one; whole `text` becomes a single segment; and **one field per side of the call** (`response.a_text_key` / `b_text_key`, cut on `response.turn_separator`, default `"#stop#"`) is what a lot of telephony vendors answer with — the two fields are read alternately, A first, back into ordinary segments. The separator is config and never assumed: guessed wrong it glues two people into one turn silently. Both sides are split *first* and paired **by index**, because a side that sat a turn out leaves an empty piece, and dropping it as you walk shifts every later line onto the wrong speaker — a transcript that reads perfectly and is wrong throughout. The shape is off while both keys are `""`, and loses to `segments` where a service sends both. `mocks/transcripts-two-field.json` is the same corpus in it.
-- **One call, several languages, one request.** A service that transcribes *and* translates answers with an array per language, identically shaped: `response.languages` names each `list_key` and the `language` it holds (plus an optional `label` for the switch). The first entry is primary and the rest ride along as `Transcript.alternates` — one call is one conversation, so a book keyed twice over would make every existing reader choose. `as_dict()` emits `alternates` **only when there are any**, so a single-language deployment produces the payload it always did. A language missing from an answer costs that language and nothing else; only an answer with none of the configured arrays is an error. In the viewer the switch sets a *page* preference (`speechLang`), not a per-call one, and a call with no version in the chosen language shows the one it has — switching languages must never empty the panel. The filter box searches every language, so a word finds its call whichever one you are reading. `mocks/transcripts-languages.json` is the corpus in this shape.
-- **Rows sharing a call id are one call**, concatenated in arrival order — which is the whole of the fourth shape and the reason it needed no fourth code path. A service answering out of a database sends **a row per turn** rather than a row per call (`id, A_speaker_text, B_speaker_text`, the id repeating down the table); a field holding one turn splits into one piece and everything downstream is unchanged. Keying rows straight into a dict by id, as `_parse` used to, would have kept the *last* row of each conversation and dropped the rest silently. `a_time_key` / `b_time_key` name an optional time column per side (seconds after the call started, `time_scale` applied). **Within one row the two times decide who spoke first; across rows the order is the service's own and is never re-sorted** — it is the only party that heard the call. Without those keys the turns carry no times, because a made-up even division would look measured. `mocks/transcripts-rows.json` is the same corpus again, with times.
+- **Three response shapes, one `Transcript`.** Timed `segments` is the rich one; whole `text` becomes a single segment; and **one field per side of the call** (`response.a_text_key` / `b_text_key`, cut on `response.turn_separator`, default `"#stop#"`) is what a lot of telephony vendors answer with — the two fields are read alternately, A first, back into ordinary segments. The separator is config and never assumed: guessed wrong it glues two people into one turn silently. Both sides are split *first* and paired **by index**, because a side that sat a turn out leaves an empty piece, and dropping it as you walk shifts every later line onto the wrong speaker — a transcript that reads perfectly and is wrong throughout. The shape is off while both keys are `""`, and loses to `segments` where a service sends both. `backend/mocks/transcripts-two-field.json` is the same corpus in it.
+- **One call, several languages, one request.** A service that transcribes *and* translates answers with an array per language, identically shaped: `response.languages` names each `list_key` and the `language` it holds (plus an optional `label` for the switch). The first entry is primary and the rest ride along as `Transcript.alternates` — one call is one conversation, so a book keyed twice over would make every existing reader choose. `as_dict()` emits `alternates` **only when there are any**, so a single-language deployment produces the payload it always did. A language missing from an answer costs that language and nothing else; only an answer with none of the configured arrays is an error. In the viewer the switch sets a *page* preference (`speechLang`), not a per-call one, and a call with no version in the chosen language shows the one it has — switching languages must never empty the panel. The filter box searches every language, so a word finds its call whichever one you are reading. `backend/mocks/transcripts-languages.json` is the corpus in this shape.
+- **Rows sharing a call id are one call**, concatenated in arrival order — which is the whole of the fourth shape and the reason it needed no fourth code path. A service answering out of a database sends **a row per turn** rather than a row per call (`id, A_speaker_text, B_speaker_text`, the id repeating down the table); a field holding one turn splits into one piece and everything downstream is unchanged. Keying rows straight into a dict by id, as `_parse` used to, would have kept the *last* row of each conversation and dropped the rest silently. `a_time_key` / `b_time_key` name an optional time column per side (seconds after the call started, `time_scale` applied). **Within one row the two times decide who spoke first; across rows the order is the service's own and is never re-sorted** — it is the only party that heard the call. Without those keys the turns carry no times, because a made-up even division would look measured. `backend/mocks/transcripts-rows.json` is the same corpus again, with times.
 - **An empty transcript is not a silent call.** A call the service said nothing about gets no entry at all — "nothing was said" and "nobody listened" are different, and only the second is true.
 - **Transcripts alone may grow after the build.** `GET /builds/{id}/transcript/{call_id}` fetches one on demand (`cap=False`: the cap bounds a *speculative* sweep, and a call somebody opened is the opposite of speculative) and caches it back onto the result. In the app the viewer asks its host by `postMessage` and `ResultView` calls the API; the standalone page has no host, so it says so rather than offering a button that does nothing. The button lives in the call's details, beside where the words will appear.
 
@@ -151,11 +163,11 @@ One short sentence per **hop** — "John called 3 taxi drivers and his brother" 
 
 Split so the engine keeps its rules: `engine/summary.py` is **pure** (`plan_hops` → `HopGroup`s, stdlib only, no model); `llm/` is a service package holding the config and the Anthropic client. The engine never imports `llm/`. Sentences reach the viewer as `BuildResult.summaries` (keyed `"<forest>:<tree>:<layer>:<number>"`), which `as_dict()` emits **only when non-empty**, so every existing consumer of that payload sees the shape it always saw.
 
-**Four independent switches**, outermost first — the feature has to be hideable at every level: no `config/llm.json` (or `"enabled": false`) → off for the deployment; `anthropic` not installed (it is in `requirements-llm.txt`, not `requirements.txt`) → off, with a logged warning; `"summarize": false` on the build request (the default) → off for that build; no sentences in the result → the views render nothing. `GET /api/health` reports `features.summaries` so the UI hides the checkbox rather than offering one that would do nothing.
+**Four independent switches**, outermost first — the feature has to be hideable at every level: no `backend/config/llm.json` (or `"enabled": false`) → off for the deployment; `anthropic` not installed (it is in `requirements-llm.txt`, not `requirements.txt`) → off, with a logged warning; `"summarize": false` on the build request (the default) → off for that build; no sentences in the result → the views render nothing. `GET /api/health` reports `features.summaries` so the UI hides the checkbox rather than offering one that would do nothing.
 
 **A failed summary is never a failed build.** The forest is the product and the sentences are commentary on it, so every error — missing package, unreachable endpoint, refusal — is caught, logged, reported in the job's progress lines, and the trees are returned. Batches ask for structured output keyed by hop id, never prose to be parsed, so a sentence cannot be attributed to the wrong hop.
 
-Config lives in `config/llm.json` rather than `CALLTREES_*` because the model, endpoint, effort and prompt are what you retune while using it. It borrows `providers.json`'s `${ENV_VAR}` interpolation, and `base_url` points at an Anthropic-compatible gateway for the networks that cannot reach `api.anthropic.com`.
+Config lives in `backend/config/llm.json` rather than `CALLTREES_*` because the model, endpoint, effort and prompt are what you retune while using it. It borrows `providers.json`'s `${ENV_VAR}` interpolation, and `base_url` points at an Anthropic-compatible gateway for the networks that cannot reach `api.anthropic.com`.
 
 **A broken `llm.json` disables the feature; it does not stop the service** — the one place this deliberately parts company with the registry, which *is* fatal on a bad file because nothing works without providers. `LlmConfigLoader.load()` still raises so callers can validate deliberately; `load_llm_config_or_disable()` is what `app.py` uses, and it logs the reason at ERROR. Anything that can only stop an optional feature must only stop that feature.
 
@@ -313,7 +325,7 @@ which is visible. The same rule holds for calls: a selection remembers a
 `call_id`, never a `__vid`, because `__vid`s are reassigned by traversal order
 on every re-ingest.
 
-Config is `config/scoring.json` (gitignored, `${ENV_VAR}`, example committed),
+Config is `backend/config/scoring.json` (gitignored, `${ENV_VAR}`, example committed),
 and the request/response **key names are configuration** for the same reason
 `providers.json` pairs each CDR service with its own `FieldMap`. Any key
 starting with `_comment` is stripped at every depth, so the example can explain
@@ -325,11 +337,11 @@ English and Hebrew, and **direction is a property of the language, not a second 
 
 Both stylesheets are written in **logical properties** (`padding-inline-start`, `text-align: start`, `margin-inline-end`), so RTL is `dir="rtl"` on the root and nothing else. Two things logical CSS cannot reach mirror explicitly in `viewer.js`: the graph's SVG (node columns are computed from the right, so a tree still grows outwards from its seed in the reading direction — mirroring the finished SVG with a transform would have flipped the labels too) and the timeline's percentages (`startEdge()` picks `left`/`right`). Phone numbers, call ids and timestamps are never translated and are pinned LTR with `<bdi>` or `dir="ltr"`; the tree row's arrow flips (`T("arrow")`) because in an RTL flex row the caller sits on the right.
 
-`T()` falls back to English for a missing key, so a half-translation would ship silently — `tests/test_render.py:TestViewerStrings` reads the asset as text and fails on any key present in one language and not the other.
+`T()` falls back to English for a missing key, so a half-translation would ship silently — `backend/tests/test_render.py:TestViewerStrings` reads the asset as text and fails on any key present in one language and not the other.
 
 ### The linking rule (the core invariant)
 
-For an up-tree, child call Q extends parent P when: `Q.receiver == P.caller`, `Q.start <= P.end`, and `P.start - Q.end <= window`. The gap goes **negative when calls overlap**, so concurrent calls link naturally. Down-trees are the mirror image. `tests/test_linking.py` pins the boundary conditions — treat it as the spec.
+For an up-tree, child call Q extends parent P when: `Q.receiver == P.caller`, `Q.start <= P.end`, and `P.start - Q.end <= window`. The gap goes **negative when calls overlap**, so concurrent calls link naturally. Down-trees are the mirror image. `backend/tests/test_linking.py` pins the boundary conditions — treat it as the spec.
 
 ### One call, one place (the other core invariant)
 
@@ -347,7 +359,7 @@ Depth-first against a rate-limited service is pathological (requests scale with 
 
 ## The viewer — one copy
 
-`src/calltrees/render/assets/viewer.js` is the single source of HTML rendering: `render/html.py` inlines it into the self-contained page, and the React frontend embeds that page in an iframe rather than keeping its own renderer. Don't introduce a second copy anywhere.
+`backend/src/calltrees/render/assets/viewer.js` is the single source of HTML rendering: `render/html.py` inlines it into the self-contained page, and the React frontend embeds that page in an iframe rather than keeping its own renderer. Don't introduce a second copy anywhere.
 
 Six views (graph, cards, tree, timeline, table, analysis) plus two panels beside them:
 
@@ -373,7 +385,7 @@ What the layout borrows is the **shape, never the claim**: the sides are the eng
 
 The page talks to its host by `postMessage` and works with no host at all — `calltrees:ready` / `calltrees:host` / `calltrees:data` / `calltrees:transcript`. That channel is the *only* way the page reaches the network, and the standalone file simply never uses it.
 
-`node --check` proves the file parses and nothing at all about a click. **Run `tools/viewer_smoke.mjs` after any substantial change here** — it loads the asset into jsdom with payloads the library itself built (`tools/viewer_payloads.py`) and then uses it: every view, a selection of each kind, folding, focusing, the depth control, the filter, the details toggle, and a payload replaced mid-build — in both languages, and once with a payload that has no scores, cards or speech. It is not in CI (it needs `npm install` in `frontend/`), so it is on you to run it.
+`node --check` proves the file parses and nothing at all about a click. **Run `backend/tools/viewer_smoke.mjs` after any substantial change here** — it loads the asset into jsdom with payloads the library itself built (`backend/tools/viewer_payloads.py`) and then uses it: every view, a selection of each kind, folding, focusing, the depth control, the filter, the details toggle, and a payload replaced mid-build — in both languages, and once with a payload that has no scores, cards or speech. It is not in CI (it needs `npm install` in `frontend/`), so it is on you to run it.
 
 ## Conventions
 

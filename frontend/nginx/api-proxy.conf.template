@@ -1,16 +1,9 @@
-server {
-    listen 80;
-    server_name _;
-    root /usr/share/nginx/html;
-
-    # Single-page app: unknown paths are the app's, not 404s.
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    # Everything under /api belongs to the backend.
+    # Same-origin API, for the topology where the browser only ever talks to
+    # this host. Written into the server block above ONLY when BACKEND_URL is
+    # set -- an nginx that proxies to a name it cannot resolve refuses to
+    # start, so a UI deployed beside no backend must not carry this at all.
     location /api/ {
-        proxy_pass http://backend:8000;
+        proxy_pass ${BACKEND_URL};
         proxy_http_version 1.1;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
@@ -25,8 +18,3 @@ server {
         proxy_buffering off;
         proxy_cache off;
     }
-
-    gzip on;
-    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
-    gzip_min_length 1024;
-}

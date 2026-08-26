@@ -7,8 +7,19 @@ pinned to the same expectations.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from calltrees import FieldMap, LocalCallSource, TreeParams, parse_records
+
+# The committed example configs, resolved from this file rather than from the
+# shell's working directory: `pytest` is run from the repository root as often
+# as from `backend/`, and a test that only passes from one of them is a trap.
+CONFIGS = Path(__file__).resolve().parents[1] / "config"
+
+
+def example(name: str) -> str:
+    """The path to one of the shipped example config files."""
+    return str(CONFIGS / name)
 
 ANCHOR = datetime(2026, 7, 20, 12, 0, 0, tzinfo=UTC)
 ANCHOR_ISO = "2026-07-20T12:00:00Z"

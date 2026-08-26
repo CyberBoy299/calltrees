@@ -4,14 +4,16 @@ Build **call trees** from call detail records (CDRs): chains of calls linked in
 time that either converge on a number — who fed into it — or diverge from one —
 how something spread outward.
 
-- **One entry point.** `python src/main.py` serves the HTTP API and the web UI.
+- **Two deployables, one repository.** `backend/` is the service and the engine,
+  `frontend/` is the UI, and they meet over HTTP — one Deployment each, with the
+  OpenShift manifests in `deploy/openshift/`.
 - **Connect your own providers by config.** Point it at your CDR providers in a
   JSON file — each with its own field names and request shape — no code changes.
 - **Built for rate-limited providers.** Batched, cached, adaptively paced — and
   a closed **circle** search prefetches every possible number in one batch.
 - **Offline by design.** The HTML output inlines everything; nothing fetches a CDN.
 - **Measurable.** Every build reports its runtime and provider query counts, and
-  `tools/bench.py` runs whole suites of cases and diffs two versions.
+  `backend/tools/bench.py` runs whole suites of cases and diffs two versions.
 
 ```
 --- tree 1: 8 call(s), 2 root call(s), 4 tier(s), width 3
@@ -30,37 +32,33 @@ root calls rather than two trees telling you about the same event twice.
 
 ## Install
 
-Once, from the repo root:
+The two halves install separately, because they deploy separately.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+# the service
+cd backend
+python3 -m venv ../.venv && source ../.venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
-
 cp config/providers.example.json config/providers.json   # point it at your providers
-cd frontend && npm install && npm run build && cd ..   # builds the UI
+
+# the UI
+cd ../frontend && npm install
 ```
 
 ## Running
 
-One entry point — `src/main.py`. One process serves the API *and* the web UI:
-
 ```bash
-python src/main.py             # UI + API on :8000, API docs at /docs
+cd backend  && python src/main.py    # API on :8000, API docs at /docs
+cd frontend && npm run dev           # UI on :5173, proxying /api to :8000
 ```
 
-Everything configurable is an environment variable (all optional):
-`CALLTREES_HOST`, `CALLTREES_PORT`, `CALLTREES_REGISTRY`,
+Everything configurable on the backend is an environment variable (all
+optional): `CALLTREES_HOST`, `CALLTREES_PORT`, `CALLTREES_REGISTRY`,
 `CALLTREES_LOG_LEVEL` (`debug` logs every outgoing provider request body),
 `CALLTREES_LOG_FORMAT` (`json` for Filebeat → Elastic) — full list in
-`docs/service.md`.
-
-For frontend development with hot reload, run vite alongside instead:
-
-```bash
-python src/main.py                           # API on :8000
-cd frontend && npm run dev                   # UI on :5173, proxies /api
-```
+`docs/service.md`. The UI needs one thing, and only when the API is not on the
+same origin: `CALLTREES_API_BASE`, read at container start-up rather than baked
+into the bundle, so one image works against any backend.
 
 **Everything in one go, docker:**
 
@@ -68,17 +66,30 @@ cd frontend && npm run dev                   # UI on :5173, proxies /api
 docker compose up --build      # UI on :8080, API proxied under /api
 ```
 
+**On OpenShift**, as two Deployments:
+
+```bash
+docker build -t <registry>/calltrees-backend:1.0.0  ./backend
+docker build -t <registry>/calltrees-frontend:1.0.0 ./frontend
+./deploy/openshift/deploy.sh <registry>/calltrees 1.0.0
+```
+
+New to OpenShift? [`deploy/openshift/README.md`](deploy/openshift/README.md)
+opens with a click-by-click walkthrough in the **web UI** that assumes no
+Kubernetes background — no command line at all — and the `oc` version above is
+the second half of the same page.
+
 **The tests:**
 
 ```bash
-PYTHONPATH=src pytest tests -q     # engine + API in one suite
+cd backend && PYTHONPATH=src pytest tests -q     # engine + API in one suite
 ```
 
-**Mocks**, to try it before wiring anything real: `mocks/` holds a stand-in for
+**Mocks**, to try it before wiring anything real: `backend/mocks/` holds a stand-in for
 each outside service — `sample-records.json` for a CDR provider, `scores.json`
 for the scoring service's answer, `identities.json` for the identity
 directory's and `transcripts.json` for the speech service's (see
-`mocks/README.md`). Each is a mock of a *contract*, and all three answer files
+`backend/mocks/README.md`). Each is a mock of a *contract*, and all three answer files
 are wired by pointing the feature's `url` at an absolute `file:` URL — `urllib`
 reads it and ignores the body it would have POSTed, so the client, the fold and
 the views run exactly as they do over HTTP.
@@ -86,7 +97,7 @@ the views run exactly as they do over HTTP.
 The CDR sample is 10 numbers (each with an identification) across scenario
 bands, one per calendar day, so different cases never bleed into each
 other. Point a registry entry of type `file` at it (the `local-sample` entry in
-`config/providers.example.json` shows the shape) and build from the UI with
+`backend/config/providers.example.json` shows the shape) and build from the UI with
 seed `+15550000001`, range `2026-07-20T11:00:00Z`–`13:00:00Z`, window `600`,
 min call length `30`. Other days hold a fan-out hub (`07-21`), a 6-hop chain
 (`07-22`), cycles (`07-23`), a down-tree (`07-24`), overlapping calls
@@ -106,7 +117,7 @@ python -c "import json, sys; sys.path.insert(0, 'src'); \
 This is the point of the tool: run it on an internal network and query your own
 CDR providers, each with its own field names and request shape.
 
-**Providers are configuration, not code.** Each entry in `config/providers.json`
+**Providers are configuration, not code.** Each entry in `backend/config/providers.json`
 pairs how to reach a provider with how *that provider* names its fields, so
 several services returning the same kind of rows under different key names all
 work unchanged — and per-provider `chunk_size` / `start_rate` / `max_rate`
@@ -180,6 +191,7 @@ reached in one step, so each sentence is about one caller rather than a whole
 tier.
 
 ```bash
+cd backend
 cp config/llm.example.json config/llm.json    # then set your key / endpoint
 pip install -r requirements-llm.txt           # the one optional dependency
 ```
@@ -208,7 +220,7 @@ then what every view calls that party, and the whole card is laid out in the
 details panel beside the forest.
 
 ```bash
-cp config/identity.example.json config/identity.json    # then point it at your directory
+cp backend/config/identity.example.json backend/config/identity.json   # then point it at your directory
 ```
 
 Tick **Identify numbers**, or send `"identify": true`. Two things are worth
@@ -234,7 +246,7 @@ rather than in a view of its own, because a transcript is only ever *about* one
 call and a separate tab made you pick the call twice.
 
 ```bash
-cp config/transcripts.example.json config/transcripts.json
+cp backend/config/transcripts.example.json backend/config/transcripts.json
 ```
 
 Tick **Fetch transcripts**, or send `"transcribe": true`. Segment times are
@@ -383,7 +395,7 @@ You configure all of this per provider in the registry (`chunk_size`,
 `RemoteCallSource` the service builds for you; if a provider's request body is
 more than payload-key renaming can express, give it a `body_template`, and if it
 differs by even more, write a `fetch_batch` (contract documented on
-`RemoteCallSource` in `src/calltrees/engine/sources/remote.py`: take a list of
+`RemoteCallSource` in `backend/src/calltrees/engine/sources/remote.py`: take a list of
 numbers, return records for all of them, raise `RateLimited` on a 429).
 
 ### Closed-circle searches
@@ -417,7 +429,7 @@ For systematic testing — many use cases, against the real providers on your
 internal network — there is a benchmark harness:
 
 ```bash
-# Run a suite of cases against a deployment, save the measurements
+# Run a suite of cases against a deployment, save the measurements (from backend/)
 python tools/bench.py run config/bench-cases.example.json -o baseline.json \
     --base-url http://calltrees.internal:8000 --api-key "$KEY" --label "v1.0"
 
@@ -654,24 +666,35 @@ but the rules are the textbook ones:
 On disk:
 
 ```
-src/main.py            the entry point -- python src/main.py runs everything below
-src/calltrees/
-    app.py             composition root: settings -> registry -> jobs -> routes
-    settings.py        environment variables -> Settings
-    log.py             logging setup
-    exceptions.py      service errors, translated to HTTP statuses in api/
-    api/               PL: routes, schemas, auth, SSE progress
-    registry/          DAL: your providers -- how to reach each, how it names fields
-    jobs/              BL: background execution -- Job, store, worker pool
-    builds/            BL: one build -- pick source strategy -> run engine -> render
-    engine/            BL core + DAL: parsing, linking rule, tree builder, metrics,
+backend/               one deployable: the engine and the service
+    Dockerfile         its image, built from this directory alone
+    src/main.py        the entry point -- python src/main.py runs everything below
+    src/calltrees/
+        app.py         composition root: settings -> registry -> jobs -> routes
+        settings.py    environment variables -> Settings
+        log.py         logging setup
+        exceptions.py  service errors, translated to HTTP statuses in api/
+        api/           PL: routes, schemas, auth, SSE progress
+        registry/      DAL: your providers -- how to reach each, how it names fields
+        jobs/          BL: background execution -- Job, store, worker pool
+        builds/        BL: one build -- pick source strategy -> run engine -> render
+        engine/        BL core + DAL: parsing, linking rule, tree builder, metrics,
                        and sources/ (local, remote, rate limiting)
-    render/            output formats: text, json/csv/dot, html (+ assets/)
-tests/                 one pytest suite: engine + HTTP API
-frontend/              React UI, talks only to the backend's /api
-config/                providers.json -- the registry of your CDR providers
+        render/        output formats: text, json/csv/dot, html (+ assets/)
+    tests/             one pytest suite: engine + HTTP API
+    tools/             fixtures, the viewer smoke test, the bench
+    config/            providers.json -- the registry of your CDR providers
+    mocks/             a stand-in per outside service, for running with no network
+frontend/              the other deployable: the React UI, over HTTP only
+    Dockerfile         nginx serving the built bundle
+    docker-entrypoint.sh   writes config.js from the environment at start-up
+deploy/openshift/      two Deployments, two Services, two Routes
 docs/                  why the design is the way it is
 ```
+
+Nothing in `backend/` imports from `frontend/` or the other way round: the only
+edge between them is HTTP, and each image is built from its own directory, so
+neither build context can even see the other's files.
 
 A request flows PL → BL → DAL and back: `POST /api/builds` → `BuildService`
 resolves which provider and queues a job → the worker runs the engine, which

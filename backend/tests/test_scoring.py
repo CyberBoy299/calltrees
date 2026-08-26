@@ -37,7 +37,7 @@ from calltrees.scoring import (
 )
 from calltrees.scoring.client import _fill, _logics, _numbers, _reasons
 
-from .fixtures import SINK, number, source_for, up_params
+from .fixtures import SINK, example, number, source_for, up_params
 
 
 def _built(records=None, **overrides):
@@ -584,11 +584,11 @@ class TestBuildResultCarriesScores(unittest.TestCase):
 
 class TestScoringConfig(unittest.TestCase):
     def test_a_missing_file_disables_the_feature(self):
-        config = ScoringConfigLoader().load("config/definitely-not-here.json")
+        config = ScoringConfigLoader().load(example("definitely-not-here.json"))
         self.assertFalse(config.enabled)
 
     def test_the_shipped_example_is_valid(self):
-        config = ScoringConfigLoader().load("config/scoring.example.json")
+        config = ScoringConfigLoader().load(example("scoring.example.json"))
         self.assertTrue(config.enabled)
         self.assertEqual(config.aggregate, "mean")
         self.assertEqual(config.response.list_key, "results")
@@ -596,7 +596,7 @@ class TestScoringConfig(unittest.TestCase):
     def test_the_shipped_example_needs_no_environment(self):
         """An example that needs a secret set before it will parse is not an
         example. Pinned so nobody puts a ${VAR} back into it."""
-        ScoringConfigLoader().load("config/scoring.example.json")
+        ScoringConfigLoader().load(example("scoring.example.json"))
 
     def test_comments_are_stripped_at_every_depth(self):
         with TemporaryDirectory() as folder:

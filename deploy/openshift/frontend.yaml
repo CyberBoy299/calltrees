@@ -1,0 +1,118 @@
+# The UI: static files, and nothing else.
+#
+#   oc apply -f deploy/openshift/frontend.yaml
+#   oc set image deploy/calltrees-frontend frontend=<registry>/calltrees-frontend:<tag>
+#
+# The one thing it needs to know is where the API is, and it learns that at
+# START-UP rather than at build time -- so this image is the same one in every
+# namespace. Point it at the backend's Route:
+#
+#   oc set env deploy/calltrees-frontend \
+#     CALLTREES_API_BASE=https://$(oc get route calltrees-backend -o jsonpath='{.spec.host}')/api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calltrees-frontend
+  labels:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: calltrees
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: calltrees
+        app.kubernetes.io/component: frontend
+    spec:
+      containers:
+        - name: frontend
+          image: calltrees-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # What the BROWSER calls. Empty means same origin, which is the
+            # other topology (nginx proxying /api); with two Routes this must
+            # be the backend's own URL, and that origin must appear in the
+            # backend's CALLTREES_CORS_ORIGINS.
+            - name: CALLTREES_API_BASE
+              value: ""   # set by `oc set env`, see the header
+            # Uncomment for a deployment that guards the API with an API key.
+            # Anything here reaches the browser: a shared key for a closed
+            # network, never a secret.
+            # - name: CALLTREES_API_KEY
+            #   value: ""
+            #
+            # Leave BACKEND_URL unset in this topology. Setting it makes nginx
+            # ALSO proxy /api to that address -- useful when you would rather
+            # have one Route -- but an nginx told about an upstream it cannot
+            # resolve refuses to start, so it must not be set speculatively.
+            # - name: BACKEND_URL
+            #   value: http://calltrees-backend:8000
+          # Not the app's own "/" -- a probe should not depend on the SPA
+          # fallback, and it should not log a line a second either.
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: { drop: ["ALL"] }
+          # NOT read-only: nginx renders its server block and writes config.js
+          # from the environment at every start, and it needs its own caches.
+          # Those are the only writes, and they are all in these three paths.
+          volumeMounts:
+            - { name: nginx-conf, mountPath: /etc/nginx/conf.d }
+            - { name: nginx-cache, mountPath: /var/cache/nginx }
+            - { name: nginx-run, mountPath: /run }
+      volumes:
+        - { name: nginx-conf, emptyDir: {} }
+        - { name: nginx-cache, emptyDir: {} }
+        - { name: nginx-run, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calltrees-frontend
+  labels:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: frontend
+spec:
+  selector:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: calltrees
+  labels:
+    app.kubernetes.io/name: calltrees
+    app.kubernetes.io/component: frontend
+spec:
+  to:
+    kind: Service
+    name: calltrees-frontend
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

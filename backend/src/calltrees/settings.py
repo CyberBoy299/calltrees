@@ -45,8 +45,13 @@ class Settings:
     identity_config_path: str = "config/identity.json"
     transcripts_config_path: str = "config/transcripts.json"
     # Built frontend to serve at "/". Ignored when the directory does not
-    # exist (dev mode: vite serves the UI itself and proxies /api here).
-    frontend_dir: str = "frontend/dist"
+    # exist, which is the normal case in both deployments that matter: in
+    # development vite serves the UI itself and proxies /api here, and in a
+    # cluster the UI is a container of its own. It stays for the third case --
+    # one process on a laptop, or an air-gapped box where two is one too many
+    # -- and the default is where `npm run build` puts it relative to THIS
+    # directory, since the service runs from `backend/`.
+    frontend_dir: str = "../frontend/dist"
     # When set, every /api request must carry this in X-API-Key.
     api_key: str | None = None
     # Browser origins allowed to call the API. "*" is fine on a closed network.
@@ -71,7 +76,7 @@ class Settings:
             transcripts_config_path=_env(
                 "TRANSCRIPTS_CONFIG", "config/transcripts.json"
             ),
-            frontend_dir=_env("FRONTEND", "frontend/dist"),
+            frontend_dir=_env("FRONTEND", "../frontend/dist"),
             api_key=_env("API_KEY") or None,
             cors_origins=_split(_env("CORS_ORIGINS", "*")) or ["*"],
             max_workers=int(_env("MAX_WORKERS", "4")),

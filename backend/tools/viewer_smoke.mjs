@@ -24,9 +24,11 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const ROOT = join(HERE, '..')
-// jsdom is a dev dependency of the frontend package, not of this script.
-const require = createRequire(join(ROOT, 'frontend', 'package.json'))
+const ROOT = join(HERE, '..')          // backend/
+const REPO = join(ROOT, '..')          // the repository, holding frontend/
+// jsdom is a dev dependency of the frontend package, not of this script -- the
+// two deploy separately, and this is the one place the backend borrows from it.
+const require = createRequire(join(REPO, 'frontend', 'package.json'))
 const { JSDOM } = require('jsdom')
 
 const fixtures = resolve(process.argv[2] || join(ROOT, 'build', 'viewer-fixtures'))

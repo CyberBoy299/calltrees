@@ -23,7 +23,7 @@ from calltrees.llm import (
     load_llm_config_or_disable,
 )
 
-from .fixtures import number, record, source_for, up_params
+from .fixtures import example, number, record, source_for, up_params
 
 
 def _down_params(**overrides):
@@ -158,7 +158,7 @@ class TestBuildResultCarriesSummaries(unittest.TestCase):
 class TestLlmConfig(unittest.TestCase):
     def test_a_missing_file_disables_the_feature(self):
         """The outermost switch: no config, no feature, no dependency."""
-        config = LlmConfigLoader().load("config/definitely-not-here.json")
+        config = LlmConfigLoader().load(example("definitely-not-here.json"))
         self.assertFalse(config.enabled)
 
     def test_loads_and_interpolates_env(self):
@@ -221,7 +221,7 @@ class TestLlmConfig(unittest.TestCase):
         os.environ.clear()
         os.environ.update(clean)
         try:
-            config = LlmConfigLoader().load("config/llm.example.json")
+            config = LlmConfigLoader().load(example("llm.example.json"))
             self.assertTrue(config.enabled)
         finally:
             os.environ.clear()
@@ -229,7 +229,7 @@ class TestLlmConfig(unittest.TestCase):
 
     def test_the_shipped_example_is_valid(self):
         """It is the file users copy; a broken one fails at their startup."""
-        config = LlmConfigLoader().load("config/llm.example.json")
+        config = LlmConfigLoader().load(example("llm.example.json"))
         self.assertTrue(config.enabled)
         self.assertEqual(config.model, "claude-opus-5")
 

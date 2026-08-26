@@ -1,0 +1,19 @@
+# The build context is this directory, and the image wants source and
+# requirements from it -- nothing else. Keeping the rest out is not only
+# tidiness: mocks and configs carry data that has no business in an image.
+tests/
+tools/
+mocks/
+config/
+build/
+.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+README.md
+pyproject.toml
+requirements-dev.txt

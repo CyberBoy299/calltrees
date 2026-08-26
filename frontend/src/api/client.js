@@ -3,10 +3,46 @@
  *
  * Everything else in the app calls these functions, so if the API moves or
  * grows an auth scheme, this is the single file that changes.
+ *
+ * ---------------------------------------------------------------------------
+ * Where the API is, is decided at RUN time
+ * ---------------------------------------------------------------------------
+ * The UI and the service deploy as two separate things, and the same image has
+ * to work in every namespace it is rolled into -- so the backend's address
+ * cannot be baked into the bundle at build time. `public/config.js` sets
+ * `window.__CALLTREES__` before the app loads, and the container writes that
+ * file from `CALLTREES_API_BASE` when it starts. One image, any backend.
+ *
+ * Empty is the useful default, and it means "same origin": with nothing set
+ * the app calls `/api` on whatever host served it, which is what the dev
+ * server proxies and what an ingress or the bundled nginx routes. Point it at
+ * the backend's own URL (`https://calltrees-api.apps.example.com/api`) and the
+ * browser talks to it directly -- which needs that origin in the backend's
+ * CALLTREES_CORS_ORIGINS, since it is then a cross-origin request.
+ *
+ * The build-time VITE_* variables still win where somebody set them, because
+ * a developer pointing one tab at another backend should not have to touch a
+ * file the container overwrites.
  */
 
-const BASE = import.meta.env.VITE_API_BASE ?? '/api'
-const API_KEY = import.meta.env.VITE_API_KEY ?? ''
+/** Runtime settings, if the page carried any. Never throws: a page served
+ *  without config.js is the ordinary same-origin case. */
+function runtime() {
+  try {
+    return (typeof window !== 'undefined' && window.__CALLTREES__) || {}
+  } catch {
+    return {}
+  }
+}
+
+/* Empty means SAME ORIGIN, and that is `/api` on this host -- not "" as a
+ * base, which would send every call to the page's own root and get index.html
+ * back. `??` alone will not do it: an unset env var is undefined, but an unset
+ * *runtime* setting is the empty string config.js always defines, and `??`
+ * does not fall back on empty. */
+const CONFIGURED = import.meta.env.VITE_API_BASE || runtime().apiBase || ''
+const BASE = CONFIGURED ? CONFIGURED.replace(/\/+$/, '') : '/api'
+const API_KEY = import.meta.env.VITE_API_KEY || runtime().apiKey || ''
 
 function headers(extra = {}) {
   return API_KEY ? { ...extra, 'X-API-Key': API_KEY } : extra

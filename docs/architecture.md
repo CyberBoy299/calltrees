@@ -2,7 +2,7 @@
 
 Why the boundaries fall where they do.
 
-The package reads in pipeline order from the entry point: `src/main.py` runs
+The package reads in pipeline order from the entry point: `backend/src/main.py` runs
 uvicorn on `calltrees/app.py` (the composition root), which wires `api/` (HTTP
 in/out) -> `registry/` (which provider) -> `jobs/` (background execution) ->
 `builds/` (one build, end to end) -> `engine/` (the analysis below) ->

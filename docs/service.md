@@ -6,8 +6,12 @@ the core never imports from it.
 
 ## Run it
 
+Everything here lives in `backend/`, which is a deployable of its own — the UI
+in `frontend/` is a separate image that talks to this one over HTTP.
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+cd backend
+python3 -m venv ../.venv && source ../.venv/bin/activate
 pip install -r requirements.txt
 
 cp config/providers.example.json config/providers.json   # then edit
@@ -18,14 +22,15 @@ python src/main.py         # environment variables below override the defaults
 Interactive API docs at `http://localhost:8000/docs`. (`main.py` wraps
 `uvicorn calltrees.app:app`, which works too.)
 
-If a built frontend exists (`cd frontend && npm run build`, or set
-`CALLTREES_FRONTEND` to its `dist/`), the same process serves the UI at `/` —
-one port, one origin, no CORS, and an API key never blocks the UI itself.
+`CALLTREES_FRONTEND` still points at a built `dist/` if you want one process
+serving both — handy on a laptop, and it is what makes an API key never block
+the UI. In a cluster the two are separate Deployments and this is left unset;
+see [`deploy/openshift`](../deploy/openshift).
 
 Tests:
 
 ```bash
-pytest tests/test_api.py -q
+PYTHONPATH=src pytest tests/test_api.py -q
 ```
 
 ## The provider catalog
@@ -74,7 +79,7 @@ under different key names.
 - Adding or re-pointing a provider is a config change plus a restart. No rebuild.
 - If your provider differs by more than body shape (signed requests, pagination),
   write a `fetch_batch` (contract documented on `RemoteCallSource` in
-  `src/calltrees/engine/sources/remote.py`) rather than bending the catalog.
+  `backend/src/calltrees/engine/sources/remote.py`) rather than bending the catalog.
 
 The catalog may be empty or absent — the API still accepts inline sources and
 uploaded records, which is how you try it before wiring anything real.
@@ -250,15 +255,19 @@ All environment variables, prefix `CALLTREES_`:
 | `CALLTREES_LOG_LEVEL` | `info` | `debug` logs every outgoing provider request body |
 | `CALLTREES_LOG_FORMAT` | `text` | `json` for one object per line (Filebeat → Elastic) |
 | `CALLTREES_API_KEY` | unset | When set, every `/api` call needs `X-API-Key` (except `/api/health`) |
-| `CALLTREES_CORS_ORIGINS` | `*` | Comma-separated allowed origins |
+| `CALLTREES_CORS_ORIGINS` | `*` | Comma-separated allowed origins. The UI's own origin, when the browser calls this service directly |
+| `CALLTREES_FRONTEND` | `../frontend/dist` | A built UI to serve at `/`, for one process serving both. Ignored when the directory is absent, which is the normal case |
 | `CALLTREES_MAX_WORKERS` | `4` | Concurrent builds |
 | `CALLTREES_JOB_TTL_SECONDS` | `3600` | How long finished jobs are kept |
 | `CALLTREES_MAX_JOBS` | `200` | Cap on remembered jobs |
 
 ### In a cluster (OpenShift, Kubernetes)
 
-Two settings decide whether the pod is reachable, and both fail in ways that
-read like something else.
+The manifests are in [`deploy/openshift`](../deploy/openshift): two
+Deployments, two Services, two Routes, and a `deploy.sh` that wires them to
+each other. That README is the deployment guide; this section is the *why*
+behind the two settings that decide whether the pod is reachable at all, both
+of which fail in ways that read like something else.
 
 **Bind to every interface.** `CALLTREES_HOST` is an interface of *this
 container*, never the name of the Service or Route in front of it. The default
@@ -296,9 +305,17 @@ no service without providers. The four optional feature configs are the
 opposite: missing means the feature is simply off.
 
 **Arbitrary UID.** OpenShift runs the container as a random UID in the `root`
-group, so nothing may depend on the `calltrees` user existing or on writing
-inside the image. It does not: the service writes no files, and keeps jobs in
-memory.
+group, so nothing may depend on a named user existing or on writing inside the
+image. Nothing does: the image hands `/app` to group 0, the service writes no
+files, and its manifest therefore asks for a read-only root filesystem.
+
+**The UI is a separate Deployment**, and it learns where this service is at
+*run time* — `CALLTREES_API_BASE`, written into the page when its container
+starts, so one image works in any namespace. With the browser calling this
+service directly from the UI's own origin, that origin has to appear in
+`CALLTREES_CORS_ORIGINS`; with nginx proxying `/api` instead (`BACKEND_URL` on
+the UI), it is one origin and CORS never comes up. Both work with the same two
+images — see the deploy README.
 
 ## API
 
@@ -450,8 +467,8 @@ One package per responsibility; `app.py` is the composition root where they
 are wired together, and the only place objects are constructed.
 
 ```
-src/main.py           the entry point
-src/calltrees/
+backend/src/main.py   the entry point
+backend/src/calltrees/
     app.py            composition root: settings -> registry -> jobs -> BuildService -> routers
     settings.py       environment -> Settings
     log.py            structured logging (text/json) + contextvar correlation ids

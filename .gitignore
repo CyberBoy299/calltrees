@@ -40,14 +40,14 @@ node_modules/
 
 # --- service -----------------------------------------------------------
 # The live registry names real hosts; only the example is committed.
-config/providers.json
+backend/config/providers.json
 # Likewise the live LLM config: it holds the API key or an internal gateway URL.
-config/llm.json
+backend/config/llm.json
 # And the scoring service: an internal host and its token.
-config/scoring.json
+backend/config/scoring.json
 # The identity directory and the speech service, for the same reason.
-config/identity.json
-config/transcripts.json
+backend/config/identity.json
+backend/config/transcripts.json
 
 # --- editors / os ------------------------------------------------------
 .vscode/

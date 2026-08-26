@@ -13,6 +13,12 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Runtime settings, before the app: where the API is, for a UI image
+         that is rolled into a namespace it was not built for. The container
+         writes this file from CALLTREES_API_BASE at start-up; in development
+         it is the empty defaults in public/config.js. Not a module, and not
+         deferred, so window.__CALLTREES__ exists before anything reads it. -->
+    <script src="/config.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

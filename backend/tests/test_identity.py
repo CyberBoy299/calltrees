@@ -35,7 +35,7 @@ from calltrees.identity import (
     load_identity_config_or_disable,
 )
 
-from .fixtures import SINK, source_for, up_params
+from .fixtures import SINK, example, source_for, up_params
 
 PIXEL = (
     "data:image/gif;base64,"
@@ -275,7 +275,7 @@ class TestIdentityConfig(unittest.TestCase):
         self.assertFalse(config.enabled)
 
     def test_the_shipped_example_is_valid(self):
-        config = IdentityConfigLoader().load("config/identity.example.json")
+        config = IdentityConfigLoader().load(example("identity.example.json"))
         self.assertTrue(config.enabled)
         self.assertTrue(config.url)
         self.assertTrue(config.inline_photos)

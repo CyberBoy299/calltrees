@@ -1,16 +1,20 @@
-# The deployable unit for an internal network.
+# The whole stack on one machine, in the same two pieces it deploys as.
 #
-#   cp config/providers.example.json config/providers.json
+#   cp backend/config/providers.example.json backend/config/providers.json
 #   # edit it to name your CDR services, then:
 #   docker compose up --build
 #
 # The UI is on http://localhost:8080 and proxies /api to the backend, so the
-# browser only ever talks to one origin and CORS never enters the picture.
+# browser talks to one origin and CORS never enters the picture. That is the
+# one-Route topology; the OpenShift manifests use the other one, where the
+# browser calls the API's own host directly -- see deploy/openshift/README.md.
+# The same two images do both, which is the point of neither of them baking in
+# an address.
 
 services:
   backend:
     build:
-      context: .
+      context: ./backend
     environment:
       CALLTREES_REGISTRY: /app/config/providers.json
       # Uncomment to require X-API-Key on every /api call except /api/health.
@@ -21,11 +25,13 @@ services:
       # ACME_TOKEN: ${ACME_TOKEN}
       # BILLING_TOKEN: ${BILLING_TOKEN}
     volumes:
-      # The registry is configuration, not image content: re-point a service
-      # by editing this file and restarting, with no rebuild.
-      - ./config:/app/config:ro
-      # Only needed for registry entries of type "file".
-      # - /path/to/exports:/data:ro
+      # The config is configuration, not image content: re-point a service by
+      # editing this directory and restarting, with no rebuild.
+      - ./backend/config:/app/config:ro
+      # The mocks, so `local-sample` and the file-backed service stand-ins work
+      # in a container. A real deployment mounts its own exports here instead,
+      # or none at all.
+      - ./backend/mocks:/app/mocks:ro
     restart: unless-stopped
     expose:
       - "8000"
@@ -33,8 +39,11 @@ services:
   frontend:
     build:
       context: ./frontend
+    environment:
+      # Same origin: the browser calls /api on this host and nginx forwards it.
+      BACKEND_URL: http://backend:8000
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
       - backend
     restart: unless-stopped

@@ -2,15 +2,21 @@
 
 ## Running things
 
+The repository is two deployable things — `backend/` (the engine and the
+service) and `frontend/` (the UI) — so the commands live in one or the other.
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+cd backend
+python3 -m venv ../.venv && source ../.venv/bin/activate
 pip install -e ".[dev]"
 
 pytest tests -q             # whole suite
 pytest tests -k linking     # only matching tests
 
-ruff check src tests
+ruff check src tests tools
 mypy
+
+cd ../frontend && npm install && npm run dev    # the UI, against :8000
 ```
 
 ## The rules that matter

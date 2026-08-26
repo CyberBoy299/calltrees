@@ -48,7 +48,7 @@ from calltrees.transcripts import (
     load_transcript_config_or_disable,
 )
 
-from .fixtures import source_for, up_params
+from .fixtures import example, source_for, up_params
 
 
 def _built(**overrides):
@@ -502,7 +502,7 @@ class TestTranscriptConfig(unittest.TestCase):
         self.assertFalse(TranscriptConfigLoader().load("nope.json").enabled)
 
     def test_the_shipped_example_is_valid(self):
-        config = TranscriptConfigLoader().load("config/transcripts.example.json")
+        config = TranscriptConfigLoader().load(example("transcripts.example.json"))
         self.assertTrue(config.enabled)
         self.assertEqual(config.time_scale, 1)
 
@@ -764,5 +764,5 @@ class TestNewConfigIsChecked(unittest.TestCase):
         self.assertIn("twice", str(raised.exception))
 
     def test_the_example_config_reads(self):
-        config = load_transcript_config("config/transcripts.example.json")
+        config = load_transcript_config(example("transcripts.example.json"))
         self.assertEqual(config.response.speaker_parties, {})
