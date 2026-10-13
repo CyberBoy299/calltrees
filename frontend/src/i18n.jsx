@@ -40,6 +40,10 @@ const STRINGS = {
 
     'lang.label': 'Language',
 
+    'theme.dark': 'Dark mode',
+    'theme.light': 'Light mode',
+    'theme.hint': 'Switches the page and the forest between light and dark. Remembered in this browser.',
+
     'provider.heading': 'Provider',
     'provider.none':
       'No providers configured. Point CALLTREES_REGISTRY at a providers.json on the backend, or use inline records.',
@@ -172,6 +176,10 @@ const STRINGS = {
       'מקפל את הפרמטרים ונותן את כל החלון לעצים. מה שהוגדר נשמר; הצגה חוזרת אינה משנה דבר.',
 
     'lang.label': 'שפה',
+
+    'theme.dark': 'מצב כהה',
+    'theme.light': 'מצב בהיר',
+    'theme.hint': 'מחליף את הדף ואת העצים בין בהיר לכהה. נשמר בדפדפן הזה.',
 
     'provider.heading': 'ספק',
     'provider.none':

@@ -14,6 +14,7 @@ import { getHealth, listProviders } from './api/client.js'
 import { useI18n } from './i18n.jsx'
 import { useBuild } from './useBuild.js'
 import LanguageToggle from './components/LanguageToggle.jsx'
+import ThemeToggle from './components/ThemeToggle.jsx'
 import Logo from './components/Logo.jsx'
 import ProviderPicker from './components/ProviderPicker.jsx'
 import ParamsForm, { DEFAULT_PARAMS, toApiParams } from './components/ParamsForm.jsx'
@@ -146,6 +147,7 @@ export default function App() {
           >
             {paramsOpen ? t('app.collapse') : t('app.expand')}
           </button>
+          <ThemeToggle />
           <LanguageToggle />
         </div>
       </header>

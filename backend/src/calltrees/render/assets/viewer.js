@@ -5817,14 +5817,27 @@
      *   calltrees:data        a newer payload -- a layer landed, or the build
      *                         finished
      *   calltrees:transcript  the answer to something we asked for
+     *   calltrees:theme       the host's light/dark choice (also sent with
+     *                         calltrees:host), so the frame matches the app
      */
+    /* The stylesheet already keys dark mode on <html data-theme>; anything
+     * other than the two names leaves the page following the system. */
+    function setTheme(theme) {
+      if (theme === "light" || theme === "dark") {
+        document.documentElement.setAttribute("data-theme", theme);
+      }
+    }
+
     window.addEventListener("message", function (e) {
       var message = e && e.data;
       if (!message || typeof message !== "object") return;
       if (message.type === "calltrees:data" && message.data) {
         update(message.data);
+      } else if (message.type === "calltrees:theme") {
+        setTheme(message.theme);
       } else if (message.type === "calltrees:host") {
         speechHost = !!message.transcripts;
+        setTheme(message.theme);
         /* A host has a masthead of its own, so this page's title is a second
          * one saying the same thing -- a row of the reader's window that the
          * forest under it wanted. Marked only when there IS a host: the

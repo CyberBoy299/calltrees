@@ -1,0 +1,111 @@
+{
+  "_comment": [
+    "The scoring service this deployment sends finished forests to.",
+    "It takes call ids and returns a score for each; calltrees folds those",
+    "into one score per tree, which the HTML view ranks and colours by.",
+    "",
+    "Copy to scoring.json and edit. A missing file means the feature is off,",
+    "and so does \"enabled\": false. A BROKEN file also only turns the feature",
+    "off -- it never stops the service, unlike a broken providers.json.",
+    "",
+    "${ENV_VAR} anywhere in a string is substituted at startup, so this file",
+    "can be committed while the token stays out of it. scoring.json itself is",
+    "gitignored regardless, like providers.json and llm.json. In your copy:",
+    "",
+    "  \"auth_token\": \"${SCORING_TOKEN}\"",
+    "",
+    "which is sent as `Authorization: Bearer <token>`. Anything less ordinary",
+    "goes in `headers` instead. Left empty here so this example loads on a",
+    "machine with nothing set -- an example that needs a secret to parse is",
+    "not an example.",
+    "",
+    "Batches ignore tree boundaries: one request carries whatever call ids come",
+    "next, from any tree. Nothing depends on the ORDER of the response -- every",
+    "score is reattached by its own call id -- so a service that returns them",
+    "shuffled, deduplicated or short is handled correctly. Ids you did not ask",
+    "about are dropped rather than trusted, and counted in the build progress.",
+    "",
+    "aggregate: how one tree's score comes from the scores of its calls.",
+    "  max  -- as high as its highest-scoring call. One notable call cannot be",
+    "          diluted by the ordinary ones around it. The default.",
+    "  mean -- the tree's overall character rather than its extreme.",
+    "  sum  -- intensity and size at once; inherently favours large trees.",
+    "",
+    "scale: the ends of the colour gradient, FIXED rather than taken from the",
+    "data. A colour that meant 'worst in this build' would mean something",
+    "different in the next one; the point of colouring by score is that the",
+    "same colour means the same thing every time. Scores outside are clamped.",
+    "",
+    "A tree none of whose calls came back scored is UNSCORED, which is not a",
+    "score of zero: it sorts after every scored tree and is drawn in neutral",
+    "grey rather than at the cold end of the gradient."
+  ],
+
+  "_comment_mock": [
+    "Currently pointed at the mock answer in mocks/scores.json rather than at a",
+    "service. urllib reads a file:// URL and ignores the body it would have",
+    "POSTed, so the client, the fold and the colours all run exactly as they do",
+    "over HTTP -- what changes is only where the bytes come from. Every batch",
+    "reads the whole file and keeps the ids it asked about, which is why this",
+    "stays correct at any batch_size.",
+    "",
+    "The path is absolute because a file: URL has no notion of the working",
+    "directory. This file is gitignored, so that is nobody else's problem.",
+    "",
+    "To point it at the real service, put its URL back:",
+    "",
+    "  \"url\": \"http://scoring.internal/api/score\"",
+    "",
+    "and nothing else here changes -- mocks/scores.json is written in the shape",
+    "the keys below declare, so the service that replaces it answers the same",
+    "way or those keys are edited to match it."
+  ],
+
+  "enabled": true,
+  "url": "file:///home/dean/Documents/Code/Projects/calltrees/mocks/scores.json",
+  "auth_token": "",
+  "headers": {},
+  "timeout_seconds": 30,
+  "batch_size": 200,
+  "max_calls": 5000,
+  "aggregate": "mean",
+  "scale": { "min": 0, "max": 100 },
+
+  "request": {
+    "_comment_ids_key": "Flat body: {\"call_ids\": [...]}. Rename the key here.",
+    "ids_key": "call_ids"
+  },
+
+  "response": {
+    "_comment_list_key": [
+      "Where the scores are. A dotted path walks nested objects ('data.scores').",
+      "Set list_key to \"\" when the service answers with a bare object mapping",
+      "call id to score, in which case id_key and score_key are unused."
+    ],
+    "list_key": "results",
+    "id_key": "call_id",
+    "score_key": "score",
+
+    "_comment_logics": [
+      "mocks/scores.json carries the named rules each call was judged by, and",
+      "they were being read past: without logics_key the fold never looks for",
+      "them, so the details panel and the Analysis rollup had nothing to show.",
+      "logic_name_key/logic_score_key match the mock's own spelling."
+    ],
+    "logics_key": "logics",
+    "logic_name_key": "logic",
+    "logic_score_key": "score"
+  },
+
+  "_comment_nested_body": [
+    "For a service whose request body is nested rather than flat, drop ids_key",
+    "and give the exact JSON it expects, with {{call_ids}} where the batch goes:",
+    "",
+    "  \"request\": {",
+    "    \"body_template\": {",
+    "      \"query\": { \"ids\": \"{{call_ids}}\" },",
+    "      \"include_features\": false",
+    "    }",
+    "  }"
+  ]
+}

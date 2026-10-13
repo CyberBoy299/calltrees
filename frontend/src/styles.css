@@ -45,8 +45,10 @@
   --radius-sm: 8px;
 }
 
+/* Dark: the system setting, unless the theme button pinned light -- or the
+   button pinned dark. Same selectors as the viewer's stylesheet. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
     --plane: #0d0d0d;
     --panel: #1a1a19;
@@ -64,6 +66,25 @@
     --warn-mark: #fab219;
     --good: #0ca30c;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --plane: #0d0d0d;
+  --panel: #1a1a19;
+  --sunken: #131312;
+  --ink: #ffffff;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --line: #2c2c2a;
+  --edge: rgba(255, 255, 255, 0.1);
+  --accent: #3987e5;
+  --accent-ink: #0b0b0b;
+  --accent-wash: rgba(57, 135, 229, 0.2);
+  --danger: #e66767;
+  --warn: #e0a63d;
+  --warn-mark: #fab219;
+  --good: #0ca30c;
 }
 
 * { box-sizing: border-box; }
@@ -185,6 +206,16 @@ code, pre, .log { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   color: var(--ink);
   font-weight: 600;
 }
+
+/* theme switch: the same box as .fold, squared up around an icon, so it
+   sits the same height as the buttons beside it. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+}
+.theme-toggle svg { display: block; }
 
 /* language switch: a two-up segmented control, each label in its own script.
    Same shape as the viewer's view tabs, so the two toolbars rhyme. */
@@ -359,10 +390,14 @@ input[type="datetime-local"] { box-sizing: border-box; max-width: 100%; }
 
 /* the native calendar/clock icon is nearly invisible on the dark theme */
 @media (prefers-color-scheme: dark) {
-  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  :root:where(:not([data-theme="light"])) input[type="datetime-local"]::-webkit-calendar-picker-indicator {
     filter: invert(1);
     opacity: 0.6;
   }
+}
+:root[data-theme="dark"] input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.6;
 }
 
 textarea { resize: vertical; }
